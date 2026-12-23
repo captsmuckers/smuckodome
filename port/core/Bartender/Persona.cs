@@ -24,6 +24,9 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>Which mood fits what (persona "mood_rules"): told to the line call so the snap to bitchy happens.</summary>
         public string MoodRules = "";
         public List<string> LikedLines = new List<string>();
+        /// <summary>What people say to her and an approved line of hers that answers it (persona "tone"), in every prompt: how a joke of hers
+        /// works. With these, no liked lines are drawn as examples.</summary>
+        public List<(string Said, string Line)> Tone = new List<(string, string)>();
         public int ExamplesPerPrompt = 2;
         public int HistoryTurns = 3;
         public double SayTemperature = 1.0;
@@ -50,6 +53,10 @@ namespace SmuckoDome.Core.Bartender
             p.StyleRules = Str(d, "style_rules", "");
             p.MoodRules = Str(d, "mood_rules", "");
             p.LikedLines = Strs(d.Get("liked_lines", null));
+            if (d.Get("tone", null) is List<object?> tl)
+                foreach (var t in tl)
+                    if (t is List<object?> pair && pair.Count == 2 && pair[0] is string said && pair[1] is string answer)
+                        p.Tone.Add((said, answer));
             p.ExamplesPerPrompt = (int)GdVar.Int(d.Get("examples_per_prompt", 2.0));
             p.HistoryTurns = (int)GdVar.Int(d.Get("history_turns", 3.0));
             p.SayTemperature = GdVar.Float(d.Get("say_temperature", 1.0));

@@ -131,7 +131,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void TheFactsRuleNamesBets()
         {
             StringAssert.Contains("claim no past or bets they don't show", Prompts.FactsRule);
-            Assert.Less(Prompts.PersonaSystem(Repo.Persona(), new List<string> { "L1", "L2" }).Length, 1500, "still short");
+            Assert.Less(Prompts.PersonaSystem(Repo.Persona(), new List<string> { "L1", "L2" }).Length, 2900, "still short (the tone pairs since 2026-12-22)");
         }
 
         [Test]

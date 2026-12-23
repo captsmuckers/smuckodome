@@ -106,7 +106,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.Contains("bend none", Prompts.FactsRule);
             var p = Repo.Persona();
             StringAssert.DoesNotContain("never happened", p.Brief, "the brief's 'some that never happened' is gone");
-            Assert.Less(Prompts.PersonaSystem(p, new List<string> { "L1", "L2" }).Length, 1500, "still short");
+            Assert.Less(Prompts.PersonaSystem(p, new List<string> { "L1", "L2" }).Length, 2900, "still short (the tone pairs since 2026-12-22)");
         }
 
         // ------------------------------------------------------------------ 1b. scripted lines: history only when she snaps
@@ -406,6 +406,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             // #5 "spent seventy chips on a whiskey sour" passes: an annoyed insult reply may gaslight (owner, 2026-12-20);
             // ADrinkNamedAsHisMustHaveBeenServed shows it caught on any other turn
             "5 fixed: Says the one who spent seventy chips on a whiskey sour and still thinks they're entitled to a free pour.", // no guess at who he is (2026-12-22)
+            "9 fixed: You're still broke, Vinny.",          // "Pretty please?": his words back, twice in four lines (2026-12-22)
             "10 scripted ok",                                // "Say it again, slower..." (no past claimed)
             "12 fixed: Five chips for the Grandma? You're a sweet little clown.", // "fool" 4 lines after #8's
             "14 scripted ok",                                // "That's not what you said last night...": an insult, annoyed

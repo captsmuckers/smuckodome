@@ -114,13 +114,15 @@ namespace SmuckoDome.Core.Tests.Bartender
             var seen = new List<string>();
             for (int i = 0; i < 24; i++)
                 seen.Add(f.Angle(i % 2 == 0 ? "talk" : "question"));
-            Assert.AreEqual(12, seen.Take(12).Distinct().Count(), "the whole deck before one comes back");
+            Assert.AreEqual(10, seen.Take(10).Distinct().Count(), "the whole deck before one comes back");
             for (int i = 1; i < seen.Count; i++)
                 Assert.AreNotEqual(seen[i - 1], seen[i]);
             Assert.AreEqual("", f.Angle("insult"), "an insult has its comeback shapes");
             var (b, llm) = Make();
             Say(b, "Nice place.");
-            StringAssert.Contains(" This time: ", User(llm));
+            string hint = User(llm).Split('\n').Last(l => !l.StartsWith("Not that"));
+            StringAssert.StartsWith("Answer what they said, about that. ", hint);
+            Assert.Greater(hint.Length, 45, "and one angle");
         }
 
         [Test]
@@ -158,7 +160,11 @@ namespace SmuckoDome.Core.Tests.Bartender
             f.Said("Shadows suit you.");
             for (int i = 0; i < Freshness.Lines; i++)
                 f.Said("Plain line.");
-            Assert.IsFalse(f.Cooldown(new HashSet<string>()).Exists(kv => kv.Key == " shadows"));
+            Assert.AreEqual(-2.0, f.Cooldown(new HashSet<string>()).Find(kv => kv.Key == " shadows").Value, "back to where pictures always are");
+            f.Said("Buttons suit you.");
+            for (int i = 0; i < Freshness.Lines; i++)
+                f.Said("Plain line.");
+            Assert.IsFalse(f.Cooldown(new HashSet<string>()).Exists(kv => kv.Key == " buttons"));
             Assert.IsTrue(f.Cooldown(new HashSet<string>()).TrueForAll(kv => kv.Value >= Freshness.Never && kv.Value < 0));
         }
 
@@ -211,13 +217,13 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void TheThirdDrinkFirstLineIsTurnedRound()
         {
             var (b, llm) = Make(action: "pour");
-            llm.Lines.Enqueue(Line("Pacifico. Bright as a drowned city."));
+            llm.Lines.Enqueue(Line("Pacifico. Bright, for someone who isn't."));
             Say(b, "A Pacifico.");
-            llm.Lines.Enqueue(Line("Bubbly. It whispers when it's lying."));
+            llm.Lines.Enqueue(Line("Bubbly. It giggles so you don't have to."));
             Say(b, "A Bubbly.");
-            llm.Lines.Enqueue(Line("Suds, darling. Cold as a winter grave."));
+            llm.Lines.Enqueue(Line("Suds, darling. Cheap, pale and flat by ten."));
             var r = Say(b, "A beer.");
-            Assert.AreEqual("Cold as a winter grave. Suds, darling.", r.Say);
+            Assert.AreEqual("Cheap, pale and flat by ten. Suds, darling.", r.Say);
             Assert.AreEqual(0, r.Retries);
         }
 

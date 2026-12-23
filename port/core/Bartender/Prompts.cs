@@ -142,7 +142,13 @@ namespace SmuckoDome.Core.Bartender
             if (p.MoodRules != "")
                 sys += " " + p.MoodRules;
             sys += " " + FactsRule;
-            if (examples.Count > 0)
+            if (p.Tone.Count > 0)
+            {
+                sys += "\nThis is how you answer (never say these again):";
+                foreach (var (said, line) in p.Tone)
+                    sys += "\n" + Repr(said) + " -> " + Repr(line);
+            }
+            else if (examples.Count > 0)
                 sys += "\nThe kind of thing you say (never repeat these):\n- " + string.Join("\n- ", examples);
             sys += "\nAnswer with JSON: {\"say\": \"...\", \"mood\": one of " + string.Join("|", p.Moods) + "}";
             return sys;

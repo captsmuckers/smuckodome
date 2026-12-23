@@ -134,7 +134,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Pacifico again. Predictable, and I adore predictable."));
             Say(b, "Another Pacifico.", new BarState { Chips = 90, LastOrder = "pacifico", Tab = 10 });
             string user = User(llm.Bodies[3]);
-            StringAssert.Contains("Tonight: 1 exchange, 1 served; spent 10 chips here, all paid; ordered Pacifico earlier tonight too.", user);
+            StringAssert.Contains("Tonight: 1 exchange, 1 served; ordered Pacifico earlier tonight too.", user);
 
             llm.Action = "wipe_glass";
             llm.Lines.Enqueue(Line("Lousy? Two Pacificos in and that's your best line?", "annoyed"));

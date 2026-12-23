@@ -15,9 +15,9 @@ namespace SmuckoDome.Core.Bartender
     public sealed class Freshness
     {
         /// <summary>Her lines (to anyone) that cool words down, and how many words at most go in a request.</summary>
-        public const int Lines = 14, MaxWords = 60;
+        public const int Lines = 14, MaxWords = 24;
         /// <summary>The bias for one use (it adds up, less for older lines), and the floor.</summary>
-        public const double PerUse = 1.6, PerOpener = 1.8, Floor = -5.0, Never = -12.0;
+        public const double PerUse = 1.2, PerOpener = 1.8, Floor = -5.0, Never = -12.0;
 
         readonly GodotRng _rng;
         readonly List<string> _said = new List<string>();
@@ -25,31 +25,37 @@ namespace SmuckoDome.Core.Bartender
 
         public Freshness(GodotRng rng) { _rng = rng; }
 
-        // (No vivid nouns: "a threat in velvet" gets her velvet.) Each is about her, the drink, the room or what they just said: things she knows. None asks for their past.
+        // Each makes a joke about them or their words, as her approved lines do (2026-12-22: the first deck asked for moods, "a soft
+        // threat", "something from your centuries", and got moons and ghosts). Whole instructions, no label she could read out.
         static readonly string[] Order =
         {
-            "judge the drink itself, not the drinker", "say what this drink does to people", "a mock toast", "a soft warning about the drink",
-            "how you pour it, proud of your hands", "gossip about the drink as if it were a guest", "admit what you think of it", "a dare",
-            "insult it fondly", "its colour, its cold or its smell",
+            "Say what choosing this drink says about them.", "Doubt that they can handle it.", "Praise their taste in a way that isn't praise.", "Make fun of how they asked.",
+            "Tell them what they'll be like after it.", "Say what kind of customer picks this.", "Be proud of the pour and not of the customer.", "Say which problem of theirs this drink is for.",
         };
         static readonly string[] Talk =
         {
-            "dry understatement", "a mock compliment", "something from your centuries", "a soft threat", "ask them something back", "bored honesty",
-            "wicked advice", "an absurd comparison", "pretend to be touched", "boast about yourself", "blame the house", "a small confession of yours",
+            "Take their words literally.", "Turn what they said back on them.", "Agree, then take it back.", "Find the flaw in what they said.", "Answer honestly, so they're sorry they asked.",
+            "Say what that tells you about them.", "Be unimpressed by it, for one good reason.", "Guess why they're really telling you.", "Offer help you clearly won't give.", "Compliment them and ruin it.",
+        };
+        /// <summary>A question gets its answer first (2026-12-22: "What's your name?" got jokes and no name).</summary>
+        static readonly string[] Question =
+        {
+            "Answer it honestly, so they're sorry they asked.", "Answer it, then turn it on them.", "Answer it as if it were obvious.", "Answer it, and say why that's beyond them.",
+            "Answer it in three words, then one dig.", "Answer it, then say what asking it says about them.",
         };
         static readonly string[] Thanks =
         {
-            "wave it off", "manners surprise you", "be briefly, suspiciously kind", "one dry sentence", "accept it as your due",
+            "Doubt that they mean it.", "Say how they could really thank you: a tip.", "Accept it and add one dig.", "Say what you'd do for a better tip.",
         };
         static readonly string[] Bye =
         {
-            "a curse dressed as a blessing", "mock relief", "warn them about the dark outside", "let them dream of you", "be glad of the quiet",
+            "Say who'll miss them, and it isn't you.", "One last dig, then goodnight.", "Doubt that they'll find the door.", "Say goodnight and how the room improves.",
         };
 
         /// <summary>The next angle for an intent (BartenderBrain.IntentOf, or "thanks"), "" none (an insult has its comeback shapes).</summary>
         public string Angle(string intent)
         {
-            string[]? all = intent == "order" ? Order : intent == "question" || intent == "talk" || intent == "compliment" ? Talk : intent == "thanks" ? Thanks : intent == "goodbye" ? Bye : null;
+            string[]? all = intent == "order" ? Order : intent == "question" ? Question : intent == "talk" || intent == "compliment" ? Talk : intent == "thanks" ? Thanks : intent == "goodbye" ? Bye : null;
             if (all == null)
                 return "";
             string key = all == Talk ? "talk" : intent;
@@ -95,8 +101,39 @@ namespace SmuckoDome.Core.Bartender
             return bias.FindAll(kv => _single.TryGetValue(kv.Key, out bool s) && s);
         }
 
+        /// <summary>Lines in which one picture is enough.</summary>
+        public const int PictureWindow = 10;
+
+        /// <summary>How many of her last <paramref name="n"/> lines had imagery or a comparison.</summary>
+        public int Pictures(int n)
+        {
+            int c = 0;
+            for (int i = Math.Max(0, _said.Count - n); i < _said.Count; i++)
+                c += LineText.Picture(_said[i], "") != null ? 1 : 0;
+            return c;
+        }
+
+        readonly List<string> _long = new List<string>();
+
+        /// <summary>Her lines to anyone checked for a four-word phrase said again ("I've poured you the strong one", three times in a
+        /// night on the PC).</summary>
+        public const int PhraseLines = 80;
+        public IReadOnlyList<string> PhrasesSaid => _long;
+
+        /// <summary>How many of her last <paramref name="n"/> lines opened with this interjection ("mm").</summary>
+        public int OpenedWith(string opener, int n)
+        {
+            int c = 0;
+            for (int i = Math.Max(0, _said.Count - n); i < _said.Count; i++)
+                c += LineText.OpenerOf(_said[i]) == opener ? 1 : 0;
+            return c;
+        }
+
         public void Said(string line)
         {
+            _long.Add(line);
+            if (_long.Count > PhraseLines)
+                _long.RemoveAt(0);
             _said.Add(line);
             if (_said.Count > Lines)
                 _said.RemoveAt(0);
@@ -129,6 +166,16 @@ namespace SmuckoDome.Core.Bartender
                     open.Remove(n);
                     bias.Add(new KeyValuePair<string, double>(n, Never));
                 }
+            // (pictures of the night are kept rare all the time, and further off after one)
+            bool pictured = _said.Count > 0 && Pictures(PictureWindow) > 0;
+            foreach (var w in LineText.ImageWords)
+                if (!free.Contains(w))
+                {
+                    heat.Remove(w);
+                    bias.Add(new KeyValuePair<string, double>(" " + w, pictured ? Floor : -2.0));
+                }
+            hot.RemoveAll(kv => !heat.ContainsKey(kv.Key));
+            bias.Add(new KeyValuePair<string, double>("Like", Floor));   // (only as an opening: " like" is a verb too)
             foreach (var kv in open)
                 bias.Add(new KeyValuePair<string, double>(kv.Key, Math.Max(Floor, -kv.Value)));
             for (int i = 0; i < hot.Count && i < MaxWords; i++)

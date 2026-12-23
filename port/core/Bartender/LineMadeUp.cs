@@ -25,7 +25,7 @@ namespace SmuckoDome.Core.Bartender
         static readonly Regex Back = new Regex(@"\b(?:you're|you are|so you're|look who's|you came|crawl(?:ed|ing)|keep coming)\s+back\b(?!\s*(?:to the wall|at it))|(?:^|[.?]\s*)back\s+(?:for|with|to)\b", I);
         static readonly Regex YouDid = new Regex(
             @"\b(?:you|who)\s+(?:just\s+|already\s+|once\s+|nearly\s+|almost\s+|finally\s+)?(?<rest>(?:left|spilled|spilt|tried|ruined|pushed|broke|danced|walked|sat|came|showed|paid|forgot|missed|cried|sang|kissed|threw|dropped|stole|spent|started|stumbled|fell|used"
-            + @"|didn't|did not|were\s+(?!saying|born|always)|weren't|owe|owes|owed)(?:\s+[\w']+){0,3})", I);
+            + @"|(?:didn't|did not)(?! (?:even )?(?:ask|say|answer|mean|come here to))|were\s+(?!saying|born|always)|weren't|owe|owes|owed)(?:\s+[\w']+){0,3})", I);
         static readonly Regex TheirLast = new Regex(
             @"\byour\s+(?:last|first|second|third|previous|usual|favou?rite|old)\s+(?!few\b|one\b|chips?\b|breath\b|chance\b|words?\b|name\b|call\b|coins?\b|hope\b)(?<rest>[a-z']+)", I);
         static readonly Regex Company = new Regex(@"\byour\s+(?<rest>ex|wife|husband|boss|mother|father|mum|mom|dad|girlfriend|boyfriend|friends?|buddy|brother|sister|kids?)\b", I);
@@ -38,6 +38,12 @@ namespace SmuckoDome.Core.Bartender
             @"(?<!\b(?:do|if|will|would|can|should|don't|won't) )\byou\s+(?:still\s+)?remember\s+(?:how|when|what|that|the|my|me)\b|\b(?:the|these)\s+(?:last|past|other)\s+(?:" + Num + @"|few|couple of|dozen)\s+times\b"
             + @"|\b(?:to|since|like|after) the (?:night|time|day|first time)\s+(?:when\s+|that\s+)?you\b|\b(?:just|exactly)?\s*(?:like|how|the way) you (?:like|love|always|prefer) (?:it|them|your)\b"
             + @"|\b(?:served|poured|ordered|asked|seen|heard|said)\s+(?:\w+\s+){0,2}?" + Num + @"\s+times\b", I);
+        /// <summary>"Your chips are gone.", "The shot was already gone.", "Your glass is already dry.": how their things are.</summary>
+        static readonly Regex TheirThings = new Regex(
+            @"\b(?:your|the)\s+(?:last\s+)?(?<what>chips?|money|wallet|pockets?|glass|drink|shot|beer|bottle)\s+(?:is|are|was|were)\s+(?:\w+\s+)?(?:gone|empty|dry|finished|done|spent|over|mine|warm|flat)\b", I);
+        /// <summary>"You're the first to say my name in centuries.", "the only one who...": who else did what. "Not the first" is fine.</summary>
+        static readonly Regex FirstToDo = new Regex(@"\b(?:you're|you are|that's)\s+(?:certainly\s+|only\s+)?the\s+(?:very\s+)?(?:first|second|third|only)\s+(?:one\s+|person\s+|customer\s+)?(?:to|who|that|in|tonight|all)\b", I);
+        static readonly Regex Spent = new Regex(@"\b(?:spend|spent|paid|blew|dropped|burned)\s+(?:only\s+|just\s+)?(?<n>\d+|" + Num + @"(?:[ -](?:hundred|" + Num + @"))*)\s+chips?\b", I);
         /// <summary>A number of chips told to them as theirs ("your chips are down to 370", "with three chips left").</summary>
         static readonly Regex ChipCount = new Regex(@"\b(?:down to|only|just|got|have|with|your last|are)\s+(?<n>\d+|[a-z]+(?:[ -](?:hundred|" + Num + @"))*)(?:\s+chips?\b(?!\s+(?:first|on))|\s+left\b)"
             + @"|\bchips?\s+(?:are|is|just\s+\w+)\s+(?:\w+\s+)?(?:down to|at)\s+(?<n>\d+|[a-z]+)\b", I);
@@ -46,6 +52,17 @@ namespace SmuckoDome.Core.Bartender
         {
             "here", "there", "standing", "sitting", "talking", "drinking", "waiting", "awake", "breathing", "alive", "upright", "smiling", "looking", "asking",
         };
+
+        static readonly Regex Compared = new Regex(@"\b(?:like|of|as|than)\s+(?:a\s+(?:\w+\s+)?(?:man|woman|person|guy|customer)|someone|somebody|people|the kind)\s+(?:who|that)?[^.?]*", I);
+
+        /// <summary>Inside a comparison ("the grace of someone who's just won at roulette"): it claims nothing about them.</summary>
+        static bool InComparison(string s, int at)
+        {
+            foreach (Match m in Compared.Matches(s))
+                if (at >= m.Index && at < m.Index + m.Length)
+                    return true;
+            return false;
+        }
 
         /// <summary>What her line says they did or keep doing that tonight doesn't show, as (where it starts, the words), or null.</summary>
         public static (int At, string Text)? MadeUpPast(string s, TonightFacts f)
@@ -62,6 +79,8 @@ namespace SmuckoDome.Core.Bartender
             (int, string)? best = null;
             void Hit(Match m)
             {
+                if (InComparison(s, m.Index))
+                    return;
                 int at = m.Index;
                 while (at < s.Length && !char.IsLetter(s[at]))
                     at++;
@@ -87,6 +106,14 @@ namespace SmuckoDome.Core.Bartender
                     Hit(m);
             foreach (Match m in Memory.Matches(s))
                 Hit(m);
+            foreach (Match m in FirstToDo.Matches(s))
+                Hit(m);
+            foreach (Match m in TheirThings.Matches(s))
+                if (!(f.Chips == 0 && Regex.IsMatch(m.Groups["what"].Value, "^(?:chips?|money|wallet|pockets?)$", I)) && !InHisWords(ContentWords(m.Value), f))
+                    Hit(m);
+            foreach (Match m in Spent.Matches(s))
+                if (AboutThem(s, m.Index) && Count(m.Groups["n"].Value) != f.Tab)
+                    Hit(m);
             foreach (Match m in HowLong.Matches(s))
                 if (AboutThem(s, m.Index) && f.KnockedOut == 0 && !f.JustWokeUp && !InHisWords(ContentWords(m.Value), f))
                     Hit(m);

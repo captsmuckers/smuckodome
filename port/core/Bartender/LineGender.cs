@@ -23,6 +23,11 @@ namespace SmuckoDome.Core.Bartender
         static readonly Regex TheySaid = new Regex(
             @"\b(?:i(?:'?m| am)|as|being) (?:just |only |also )*(?:a|an|the|your) (?:[a-z-]+ ){0,2}(?:man|woman|boy|girl|guy|lad|bloke|gentleman|lady|dude|king|queen)\b|\bmy pronouns\b|\bi(?:'?m| am) (?:male|female)\b", I);
 
+        /// <summary>Talks about the customer by name as a he or a she ("Vinny usually orders that when he thinks..."), or "a man who calls
+        /// himself Vinny".</summary>
+        public static bool NamesAsHeOrShe(string say, string player) => player.Length >= 2 && Regex.IsMatch(say.Replace('’', '\''),
+            @"\b" + Regex.Escape(player) + @"\b[^.?]*\b(?:he|she|his|her|him|he's|she's|himself|herself)\b|\b(?:man|woman|guy|girl|boy)\b[^.?]*\b" + Regex.Escape(player) + @"\b", I);
+
         /// <summary>They've told her ("I'm a married man").</summary>
         public static bool SaysGender(string text) => TheySaid.IsMatch(text.Replace('’', '\''));
 
@@ -53,6 +58,12 @@ namespace SmuckoDome.Core.Bartender
                 return lead + (lead == "" || lead.TrimEnd().EndsWith(".", StringComparison.Ordinal) || lead.TrimEnd().EndsWith("?", StringComparison.Ordinal)
                     ? char.ToUpperInvariant(put[0]) + put.Substring(1) : put);
             });
+            // ("someone who thinks he's got the edge")
+            var some = Regex.Match(t, @"\bsomeone who\b[^.?]*\b(?:he|she|his|her|him)\b[^.?]*", I);
+            if (some.Success)
+                from = Math.Min(from, some.Index);
+            if (some.Success && t == s)
+                t = t.Substring(0, some.Index) + Theirs(some.Value) + t.Substring(some.Index + some.Length);
             t = Better.Replace(t, "$1 people");
             t = Called.Replace(t, "");
             if (from < t.Length && t != s)

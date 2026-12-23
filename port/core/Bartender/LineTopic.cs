@@ -136,17 +136,21 @@ namespace SmuckoDome.Core.Bartender
         }
 
         static readonly HashSet<string> NeverCool = new HashSet<string>(
-            ("goodnight night board menu credit first vampire that this your youre with have dont cant isnt arent what when they them than then there here from just like into been were will "
-            + "would could should about because where which while").Split(' '));
+            ("goodnight board menu credit vampire like love loves enjoy hope mean means care cares help helps thank seem seems start starts stop stops turn turns live lives serve serves drown try tries wait waits "
+            + "smile win wins lose loses matter matters remember forget forgets sound sounds talk talks watch notice deserve").Split(' '));
+        /// <summary>Not rare, but she leans on them.</summary>
+        static readonly HashSet<string> Leaned = new HashSet<string>("still always never already again luck chips darling bold eager quaint sweet lovely house welcome predictable charming bet bets lovely".Split(' '));
 
-        /// <summary>The words of a line that cool down after it (<see cref="Freshness"/>): 4+ letters, not grammar, a drink, a fact or a
-        /// word in <paramref name="free"/>.</summary>
+        /// <summary>The words of a line that cool down after it (<see cref="Freshness"/>): the colourful ones (uncommon nouns and adjectives)
+        /// and the few she leans on. Never a common verb or a small word: with "like" and "love" cooled, "Do you like it here?" got "I
+        /// don't it. I it." on the PC (2026-12-22). Nor a drink, or a word in <paramref name="free"/>.</summary>
         public static IEnumerable<string> CoolWords(string say, ICollection<string> free)
         {
             var seen = new HashSet<string>();
-            foreach (var w in WordsOf(say.Replace("'", " ").Replace("’", " ")))
-                if (w.Length >= 4 && !SmallWords.Contains(w) | w == "darling" && !NeverCool.Contains(w) && !DrinkWordSet.Contains(w) && !free.Contains(w)
-                    && Array.IndexOf(NumberWords, w) < 0 && seen.Add(w))
+            var rare = RareWords(say);
+            foreach (var w in WordsOf(say))
+                if ((Leaned.Contains(w) || (rare.Contains(Stem(w)) && !CommonWords.Contains(w) && !SmallWords.Contains(w) && !Verbs.Contains(w)))
+                    && !NeverCool.Contains(w) && !DrinkWordSet.Contains(w) && !free.Contains(w) && seen.Add(w))
                     yield return w;
         }
 

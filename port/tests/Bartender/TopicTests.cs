@@ -245,6 +245,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         [TestCase("Still looking like a man who thinks he's charming.", "Still looking like someone who thinks they're charming.")]
         [TestCase("That's the look of a man who's lost his nerve.", "That's the look of someone who's lost their nerve.")]
         [TestCase("I prefer the drama of a man who can't quit.", "I prefer the drama of someone who can't quit.")]
+        [TestCase("Perfect for someone who thinks he's got the edge.", "Perfect for someone who thinks they've got the edge.")]
         [TestCase("Says the man who tips in lint.", "Says the one who tips in lint.")]
         [TestCase("You're not the kind of man who drinks water.", "You're not the kind of person who drinks water.")]
         [TestCase("It costs a lot to keep a man like you alive.", "It costs a lot to keep someone like you alive.")]
@@ -422,9 +423,9 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make(action: "pour");
             Say(b, "Can I get a beer?");
-            StringAssert.Contains("Suds is the beer they asked for.", User(llm.Bodies[1]));
+            StringAssert.Contains("Suds is this bar's beer.", User(llm.Bodies[1]));
             Say(b, "One Suds.");
-            StringAssert.DoesNotContain("they asked for", LastLineCall(llm));
+            StringAssert.DoesNotContain("this bar's", LastLineCall(llm));
         }
 
         [Test]

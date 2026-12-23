@@ -164,6 +164,9 @@ namespace SmuckoDome.Core.Bartender
         public static bool EchoOnly(string say, string heard)
         {
             var parts = Sentences(say);
+            // (or as they said it: "Give me some advice." back at them; 2026-12-22)
+            if (parts.Count > 0 && Normalize(say).Trim() == Normalize(heard).Trim() && WordCount(say) >= 3)
+                return true;
             if (parts.Count == 0 || !parts.TrueForAll(p => p.EndsWith("?", StringComparison.Ordinal)))
                 return false;
             var his = new HashSet<string>();
@@ -172,7 +175,7 @@ namespace SmuckoDome.Core.Bartender
             int content = 0;
             foreach (var w in WordsOf(say))
             {
-                if (SmallWords.Contains(w))
+                if (SmallWords.Contains(w) || w == "asking" || w == "saying" || w == "mean")
                     continue;
                 if (!his.Contains(Stem(w)))
                     return false;

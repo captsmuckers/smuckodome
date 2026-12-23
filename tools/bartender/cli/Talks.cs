@@ -26,6 +26,8 @@ namespace SmuckoDome.BartenderCli
             readonly double _k;
             public int Calls;
             public long Chars;
+            /// <summary>Seconds in the model, all calls (unscaled).</summary>
+            public double Seconds;
             /// <summary>Every line call as "body TAB answer" (--calls=file), to replay a prompt with a change.</summary>
             readonly TextWriter? _dump;
             public Scaled(ILlm llm, double k, TextWriter? dump) { _llm = llm; _k = k; _dump = dump; }
@@ -35,8 +37,12 @@ namespace SmuckoDome.BartenderCli
             {
                 Calls++;
                 if (stream)
-                    Chars += bodyJson.Length;
+                {
+                    int bias = bodyJson.IndexOf("\"logit_bias\"", StringComparison.Ordinal);   // (not read by the model)
+                    Chars += bias < 0 ? bodyJson.Length : bias;
+                }
                 var r = await _llm.ChatAsync(bodyJson, stream, ct).ConfigureAwait(false);
+                Seconds += r.TotalS;
                 if (stream)
                     _dump?.WriteLine(bodyJson.Replace("\n", " ") + "\t" + r.Text.Replace("\n", " "));
                 return new LlmResult(r.Text, r.TtftS * _k, r.TotalS * _k);
@@ -121,7 +127,7 @@ namespace SmuckoDome.BartenderCli
                 tsv?.WriteLine(string.Join("\t", name, l[0], text, r.Action, r.Mood, drinks, r.Say, verdict, r.Retries, string.Join("; ", r.RetryWhy), r.Fallback, string.Join(" | ", r.Rejected)));
             }
             Console.WriteLine("\nTALKS " + n + ", turns " + turns + "; moved on " + moved + ", stuck " + stuck + " (" + Pct(stuck, moved) + "); still on it " + on + ", no word of it " + lost
-                + " (" + Pct(lost, on) + "); retries " + retries + ", scripted " + fallbacks + "; LLM calls " + llm.Calls + ", line prompt " + llm.Chars / Math.Max(1, llm.Calls - turns) + " chars");
+                + " (" + Pct(lost, on) + "); retries " + retries + ", scripted " + fallbacks + "; LLM calls " + llm.Calls + ", line prompt " + llm.Chars / Math.Max(1, llm.Calls - turns) + " chars, " + (llm.Seconds / Math.Max(1, turns)).ToString("0.00", CultureInfo.InvariantCulture) + " s a reply");
             return 0;
         }
 

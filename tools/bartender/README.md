@@ -186,6 +186,12 @@ $B talks --llm=http://127.0.0.1:9990 --out=talks.tsv --seed=1 --time-scale=0.015
   the drink, the room or what was just said, never the player's past. The words and openings of her last 14 lines, to anyone, cool down
   through a `logit_bias` on the line call: no prompt, no retry, and she never sees the word. Only words that are one token (asked of
   llama-server's `/tokenize` once a word): a bias on a piece of a word garbles others.
+- Dry, not poetic (`LineTone.cs`): the persona's "tone" pairs (something said to her -> an approved line, word for word) are in every
+  prompt, the angles ask for jokes about the person or their words, and imagery or a comparison comes at most once in ten lines. Also there:
+  no hint read out, no order read back, nothing free, no drink that isn't on the menu, no sentence twice in a night.
+- A repair never leaves a sentence hanging: a cut that takes away what the next sentence leans on, or a question's answer, isn't made (a
+  retry instead). Most answers that made no sense came from cuts.
+- Never cool down a common verb: with "like" cooled, "Do you like it here?" got "I don't it. I it."
 - `LineMadeUp.cs` (part of `HistoryClaim`): what a calm line says a player did or keeps doing that tonight doesn't show is cut or
   retried. When she snaps, anything goes. The chip count is in her prompt only when money comes up.
 - Slips that cost a retry before are mended in place: "Ah, Rosa.", "Another ...", the third pour that opens with the drink, "a shot".

@@ -98,6 +98,11 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void PersonaSystemPrompt()
         {
             var p = Repo.Persona();
+            Assert.Less(Prompts.PersonaSystem(p, new List<string>()).Length, 2900, "with the tone pairs (cached: only the first call pays)");
+            foreach (var (_, line) in p.Tone)
+                Assert.IsTrue(p.LikedLines.Contains(line) || ScriptedBartender.AllLines(p).Contains(line) || Core.Casino.LoungeLines.All.Any(l => l.Text == line), "an approved line word for word: " + line);
+            Assert.GreaterOrEqual(p.Tone.Count, 6);
+            p.Tone.Clear();   // (a persona without them: the liked lines drawn for the player)
             string sys = Prompts.PersonaSystem(p, new List<string> { "L1", "L2" });
             StringAssert.StartsWith("You are Lilith, the vampire bartender at SMUCKO'S casino bar", sys);
             StringAssert.Contains("\n- L1\n- L2\n", sys);
@@ -105,7 +110,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.Contains("Mood: sultry is your default", sys);
             StringAssert.Contains("Never say your mood.", sys);
             StringAssert.DoesNotContain("tab", sys.Substring(0, sys.IndexOf("\nThe kind of thing")), "no tab in the brief");
-            Assert.Less(sys.Length, 1500, "the persona prompt stays short (latency, 2026-12-20 PC take 2)");
+            Assert.Less(sys.Length, 1600, "the persona prompt stays short (latency, 2026-12-20 PC take 2)");
             StringAssert.DoesNotContain("{name}", sys);
         }
 
@@ -238,7 +243,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Lousy? Says the man losing to a slot machine.", "sultry"));
             var r2 = b.RespondAsync("V", "You're a lousy bartender", new BarState { Chips = 100 }, CancellationToken.None).Result;
             Assert.AreEqual("annoyed", r2.Mood);
-            StringAssert.Contains("Annoyed only when they insult you", llm.Bodies[llm.Bodies.Count - 1]);
+            StringAssert.Contains("annoyed only when they insult you", llm.Bodies[llm.Bodies.Count - 1]);
             Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "put it on my tab", new BarState { Chips = 100 }, ""));
             Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "a suds", new BarState { Chips = 3 }, "suds"));
             Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "hello", new BarState { Chips = 0 }, ""));
@@ -306,7 +311,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             var r = b.RespondAsync("V", "I had a hard day.", new BarState(), CancellationToken.None).Result;
             Assert.AreEqual(BartenderBrain.MaxTries + 1, llm.Bodies.Count);
             Assert.AreEqual(2, r.Retries);
-            StringAssert.StartsWith("You've had a hard day?", r.Say);
+            Assert.AreEqual("repeats", r.Fallback, "an approved line isn't hers to say again (2026-12-22)");
         }
 
         [Test]
@@ -320,9 +325,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Sit down before you fall down."));
             var r = b.RespondAsync("V", "two", new BarState(), CancellationToken.None).Result;
             Assert.AreEqual("Sit down before you fall down.", r.Say);
-            // another player is a different conversation
+            // (another player hears it in the same room: not the same joke again, since 2026-12-22)
             llm.Lines.Enqueue(Line("Your luck called. It wants a divorce."));
-            Assert.AreEqual(0, b.RespondAsync("W", "one", new BarState(), CancellationToken.None).Result.Retries);
+            Assert.Greater(b.RespondAsync("W", "one", new BarState(), CancellationToken.None).Result.Retries, 0);
         }
 
         [Test]
