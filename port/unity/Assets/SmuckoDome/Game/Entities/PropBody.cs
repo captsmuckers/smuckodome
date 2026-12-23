@@ -38,6 +38,8 @@ namespace SmuckoDome.Game.Entities
         public override void Setup(GdDict<string, object?> d)
         {
             Data = d;
+            if (!(Game is GameSession on) || !on.Roster.Dedicated)
+                WalkDraw.For(this);   // (drawn between ticks)
             PName = d.TryGetValue("name", out var n) && n is string s ? s : "";
             Value = GdVar.Int(d.TryGetValue("value", out var v) ? v : 0L);
             _fragility = GdVar.Float(d.TryGetValue("fragility", out var f) ? f : 1.0);

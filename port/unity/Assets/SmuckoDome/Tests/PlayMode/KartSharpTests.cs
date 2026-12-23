@@ -247,6 +247,69 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(stir, 0.01);
         }
 
+        /// <summary>A ball rolls and a crate flies, 120 pictures a second: they move on evenly in every one; their bodies go
+        /// exactly where they went before; what lies still isn't touched; and a tick finds the picture where the body is.</summary>
+        [UnityTest]
+        public IEnumerator LooseThingsAreSharpToo()
+        {
+            (double Off, List<System.Numerics.Vector3> Path, double Still, double InTick) Run(bool on)
+            {
+                WalkDraw.On = on;
+                try
+                {
+                    using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                    srv.Manual = true;
+                    var gs = srv.Session;
+                    gs.ServerLoadMode("lobby");
+                    double acc = 0.0, off = 0.0, rest = 0.0, inTick = 0.0;
+                    gs.TickClock = () => acc * 60.0;
+                    for (int i = 0; i < 20; i++)
+                        gs.Tick();
+                    var size = new List<object?> { 0.4, 0.4, 0.4 };
+                    PropBody Box(float x, bool fly) => (PropBody)gs.SpawnAt("prop", new System.Numerics.Vector3(x, 14f, 0f), System.Numerics.Quaternion.Identity, fly
+                        ? new GdDict<string, object?> { ["size"] = size, ["mass"] = 2.0, ["vel"] = new List<object?> { 6.0, 2.0, 1.0 } }
+                        : new GdDict<string, object?> { ["size"] = size, ["mass"] = 2.0, ["frozen"] = true });
+                    PropBody flies = Box(0f, true), lies = Box(-6f, false);
+                    Transform a = new GameObject("spot").transform, c = new GameObject("spot").transform;
+                    a.SetParent(flies.transform, false);
+                    c.SetParent(lies.transform, false);
+                    gs.PreTick += () => inTick = Math.Max(inTick, Vector3.Distance(a.position, flies.transform.position));
+                    var at = new List<Vector3>();
+                    var path = new List<System.Numerics.Vector3>();
+                    for (int f = 0; f < 110; f++)
+                    {
+                        for (acc += 1.0 / 120.0; acc >= 1.0 / 60.0 - 1e-9; acc -= 1.0 / 60.0)
+                        {
+                            gs.Tick();
+                            path.Add(flies.Position);
+                        }
+                        acc = Math.Max(acc, 0.0);
+                        flies.GetComponent<WalkDraw>()?.Draw();
+                        lies.GetComponent<WalkDraw>()?.Draw();
+                        if (f > 6)
+                            at.Add(a.position);
+                        rest = Math.Max(rest, Vector3.Distance(c.position, lies.transform.position));
+                    }
+                    for (int i = 1; i < at.Count - 1; i++)
+                        off = Math.Max(off, (at[i] - (at[i - 1] + at[i + 1]) * 0.5f).magnitude);
+                    return (off, path, rest, inTick);
+                }
+                finally
+                {
+                    WalkDraw.On = true;
+                }
+            }
+            var was = Run(false);
+            yield return null;
+            var now = Run(true);
+            Debug.Log(GdFormat.F("PCLAB loose_sharp: a picture is off by %.1f mm drawn at the ticks, %.1f mm between them", was.Off * 1000.0, now.Off * 1000.0));
+            Assert.Greater(was.Off, 0.02, "(the fault)");
+            Assert.Less(now.Off, was.Off * 0.1);
+            CollectionAssert.AreEqual(was.Path, now.Path, "the body goes the very same way");
+            Assert.AreEqual(0.0, now.Still, "what lies still isn't touched");
+            Assert.Less(now.InTick, 1e-5, "a tick finds it where the body is");
+        }
+
         /// <summary>The PC saw a kart at 26 m/s move 0.24 m in one tick and 0.43 in the next. Eight CPUs race: every tick a kart moves as far as its speed
         /// says, unless a wall, another kart or a rescue had a hand in it.</summary>
         [UnityTest]

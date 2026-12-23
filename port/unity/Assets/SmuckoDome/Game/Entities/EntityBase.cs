@@ -256,6 +256,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>It rides on another body, at this spot of it (its own space): drawn there, whatever its own pose says.</summary>
         public EntityBase? DrawnOn;
         public Vector3 DrawnSeat;
+        /// <summary>The last two ticks found it in the very same place: nothing to draw in between.</summary>
+        internal bool AtRest => _ticked && _p0 == _p1 && _q0.Equals(_q1) && transform.position == _p1;
         /// <summary>Drawn at its last tick's pose just now, whatever <see cref="Between"/> says.</summary>
         public virtual bool DrawnStill => false;
 
