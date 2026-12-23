@@ -47,8 +47,11 @@ namespace SmuckoDome.Core.Tests.Yard
             var kart = YardVote.Games.First(g => g[0] == "kart");
             string now = kart[1];
             kart[1] = "CUL-DE-SAC CUP";
+            var rats = YardVote.Games.First(g => g[0] == "towers");   // (RAT RACE since 2026-12-23)
+            string rat = rats[1];
+            rats[1] = "TOWER WARS";
             try { GoldenHud(); }
-            finally { kart[1] = now; }
+            finally { kart[1] = now; rats[1] = rat; }
         }
 
         static void GoldenHud()
@@ -83,7 +86,7 @@ namespace SmuckoDome.Core.Tests.Yard
                     title = h.Title, timer = h.Timer, chips = h.Chips, host_tag = h.HostTag, lines = h.Lines, voted = h.Voted,
                     center = h.Center, votes = h.Votes,
                 };
-            });
+            }, names: new[] { ("TOWER WARS (FREE-FOR-ALL)", "RAT RACE"), ("TOWER WARS (TEAMS)", "TEAM RAT RACE") });
         }
 
         /// <summary>Kart's new name in the tally and in the order of equal votes.</summary>

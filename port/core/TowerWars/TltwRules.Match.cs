@@ -52,7 +52,7 @@ namespace SmuckoDome.Core.TowerWars
                 else
                     m.Winner = m.Tlives[1] <= 0 ? 0 : 1;
                 if (m.Winner >= 0)
-                    m.Said.Add(GdFormat.F("%s is out of flamingos! %s WINS", TltwTables.TeamNames[1 - m.Winner], TltwTables.TeamNames[m.Winner]));
+                    m.Said.Add(GdFormat.F("%s is out of lights! %s WINS", TltwTables.TeamNames[1 - m.Winner], TltwTables.TeamNames[m.Winner]));
                 else
                     m.Winner = 2;   // a true draw
             }

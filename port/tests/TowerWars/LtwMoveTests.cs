@@ -16,7 +16,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
         {
             var l = LtwBuildData.Lane(item.In.Get("lane"), 0);
             return item.In.List("pests").Select(p => LtwRules.Progress(LtwTestData.Pest(p), l)).ToList();
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
 
         [Test]
         public void Sessions() => Golden.Run("ltw_build", "move", item =>
@@ -29,6 +29,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 steps.Add(LtwBuildData.MatchOut(m));
             }
             return new { steps };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

@@ -20,7 +20,7 @@ namespace SmuckoDome.Modes.TowerWars
     {
         public TwHud? TwUi;
         public TwRaceCard? RaceCard;
-        static readonly string[] Role0 = { "cheap blocker, hits drones", "slows everything near", "big damage, ground only", "bounces pests back" };   // :167 TOWER_ROLE0
+        static readonly string[] Role0 = { "cheap blocker, hits flyers", "slows everything near", "big damage, ground only", "throws pests back" };   // :167 TOWER_ROLE0
         static string Cap1(string t) => t == "" ? t : t.Substring(0, 1).ToUpperInvariant() + t.Substring(1);
         public readonly TltwClient UiCl = new TltwClient();
         public GdDict<string, object?>? UiView;
@@ -52,6 +52,7 @@ namespace SmuckoDome.Modes.TowerWars
                 return;
             TwUi = new TwHud
             {
+                Team = true,
                 View = () => UiView,
                 Command = CmdLocal,
                 CursorOn = () => CursorMode,
@@ -62,6 +63,7 @@ namespace SmuckoDome.Modes.TowerWars
             RaceCard = new TwRaceCard((r, s) => TltwRules.KindFor(r, s), k => (string)T.Towers[k]["name"]!,
                 (r, s) => Cap1(r == 0 ? Role0[s] : Races.Towers[r - 1][s].Tip), TltwRules.RaceSlots)
             {
+                Team = true,
                 Chosen = Pick,
                 KeysLive = () => UnityEngine.Application.isFocused,
             };

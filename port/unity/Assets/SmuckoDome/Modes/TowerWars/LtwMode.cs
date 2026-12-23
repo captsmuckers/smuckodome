@@ -30,7 +30,7 @@ namespace SmuckoDome.Modes.TowerWars
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "ltw",
-            Name = "LINE TOWER WARS",
+            Name = "RAT RACE",
             Type = MatchFormat.FreeForAll,
             Quick = false,
             Length = "LONG",
@@ -39,14 +39,14 @@ namespace SmuckoDome.Modes.TowerWars
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Everyone owns a lot. Pests walk in your GATE and try to get in your BACK DOOR. Last lot standing wins.",
+                Goal = "Everyone owns a back alley. Vermin come in at the top and want in at your BACK DOOR. Last alley standing wins.",
                 How = new[]
                 {
-                    "First pick a BUILDER RACE on the race card. Each race has its own five gadgets, damage types, specials and branches.",
-                    "The mouse is free here, RTS style. Pick a gadget on the command card (keys 1-5): its ghost follows the cursor. Click your lot to build it (Shift keeps building, right click cancels).",
-                    "Gadgets block the lot: build a MAZE so pests walk past more of them. The ghost turns red where a gadget would close the path.",
-                    "Click a gadget to select it: upgrade it in place or sell it (75%). At level 3 it can become one of two level-4 gadgets once you RESEARCH it.",
-                    "The bottom row SENDS pests (keys 7-=) to the NEXT lot: gold now, INCOME forever (every 12 s). A pest that gets in STEALS its lives for its sender.",
+                    "First pick a CREW. Each brings its own five rigs, damage types, specials and branches.",
+                    "The mouse is free here, RTS style. Pick a rig on the command card (keys 1-5): its ghost follows the cursor. Click your alley to build it (Shift keeps building, right click cancels).",
+                    "Rigs block the alley: build a MAZE so pests walk past more of them. The ghost turns red where one would close the path.",
+                    "Click a rig to select it: upgrade it in place or sell it (75%). At level 3 it can become one of two level-4 rigs once you RESEARCH it.",
+                    "The bottom row SENDS pests (keys 7-=) to the NEXT alley: gold now, INCOME forever (every 12 s). A pest that gets in STEALS its lives for its sender.",
                     "Send TIERS II and III open at 7:00 and 10:00. No clock: RUSH HOUR from 13:00, and from 20:00 pests double their HP every 5 minutes.",
                 },
                 Tip = "If your attacker is knocked out and the next one is richer, you get the difference as gold.",
@@ -58,7 +58,7 @@ namespace SmuckoDome.Modes.TowerWars
                 {
                     ["id"] = "gold", ["label"] = "STARTING GOLD", ["default"] = "normal", ["applies"] = "level",
                     ["choices"] = new List<object?> { new List<object?> { "normal", "NORMAL" }, new List<object?> { "rich", "RICH (x2)" } },
-                    ["help"] = "RICH: every lot starts with twice the gold, for a faster first maze.",
+                    ["help"] = "RICH: every alley starts with twice the gold, for a faster first maze.",
                 },
                 new GdDict<string, object?> { ["use"] = "bots" },
             },
@@ -79,7 +79,7 @@ namespace SmuckoDome.Modes.TowerWars
             new Rgba(0.9f, 0.9f, 0.55f), new Rgba(0.45f, 0.75f, 0.6f), new Rgba(0.85f, 0.3f, 0.55f), new Rgba(0.4f, 0.6f, 0.9f),
         };
         public static readonly string[] BotNames = { "Doris", "Hank", "Marge", "Earl", "Bev", "Walt", "Phyllis", "Del", "Gladys", "Lou", "Norma", "Gus", "Irma", "Vern", "Opal", "Clem" };
-        static readonly Rgba Grass = new Rgba(0.36f, 0.6f, 0.26f), Asphalt = new Rgba(0.22f, 0.22f, 0.24f), Wall = new Rgba(0.82f, 0.78f, 0.7f),
+        static readonly Rgba Grass = new Rgba(0.36f, 0.6f, 0.26f), Asphalt = new Rgba(0.22f, 0.22f, 0.24f), Wall = new Rgba(0.2f, 0.19f, 0.2f),
             Patio = new Rgba(0.75f, 0.7f, 0.62f);
 
         /// <summary>Every peer: the yard count (0 until the setup).</summary>
@@ -89,8 +89,8 @@ namespace SmuckoDome.Modes.TowerWars
         public override void Configure()
         {
             base.Configure();
-            Title = "LINE TOWER WARS";
-            Blurb = "Everyone owns a lot. Maze it with gadgets, send pests next door, last lot standing wins.";
+            Title = "RAT RACE";
+            Blurb = "Everyone owns a back alley. Block it with junk, send vermin next door, last alley standing wins.";
             KillY = -8.0;
             CamDist = 27.0;
             CamDistMax = 40.0;   // (line_tower_wars.gd:212 / team_line_tower_wars.gd:243 cam_dist_max)
@@ -143,7 +143,7 @@ namespace SmuckoDome.Modes.TowerWars
                     var r = new GameObject("Gadgets" + i).transform;
                     r.SetParent(transform, false);
                     TRoots.Add(r);
-                    TNodes.Add(new Dictionary<int, (GameObject Go, int K, int Lv)>());
+                    TNodes.Add(new Dictionary<int, (RatRig, int, int)>());
                 }
         }
 
@@ -180,7 +180,7 @@ namespace SmuckoDome.Modes.TowerWars
                 owner.FixedSize = true;
                 owner.PixelSize = 0.0006;
             }
-            var gate = Build.LabelText(transform, "", V(cx, 3.3, T.GateZ - 0.6), 46, new Rgba(1, 0.85f, 0.6f));
+            var gate = Build.LabelText(transform, "", V(cx, 1.7, T.GateZ), 46, new Rgba(1, 0.85f, 0.6f));
             if (owner != null && gate != null)
                 _yardSigns[i] = (owner, gate);
         }
@@ -205,7 +205,7 @@ namespace SmuckoDome.Modes.TowerWars
                         from = j;
                 kv.Value.Owner.Text = me.Name.ToUpperInvariant() + "\n" + (me.Alive ? GdFormat.F("%d lives   income %d", me.Lives, me.Income) : "OVERRUN");
                 kv.Value.Owner.gameObject.SetActive(i != mine);
-                kv.Value.Gate.Text = from >= 0 && me.Alive ? "PESTS FROM " + Cl[from].Name.ToUpperInvariant() : "";
+                kv.Value.Gate.Text = from >= 0 && me.Alive ? "FROM " + Cl[from].Name.ToUpperInvariant() : "";
             }
         }
 

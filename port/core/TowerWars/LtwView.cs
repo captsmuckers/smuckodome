@@ -25,6 +25,6 @@ namespace SmuckoDome.Core.TowerWars
 
     public static partial class LtwRules
     {
-        public const string Title = "LINE TOWER WARS";   // :206 title
+        public const string Title = "RAT RACE";   // :206 title
     }
 }

@@ -85,7 +85,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 TltwRules.Step(m, Dt);
             Assert.That(m.Winner, Is.EqualTo(2));
             Assert.That(TltwRules.FinalWinner(m), Is.EqualTo(-1));
-            Assert.That(m.Said, Has.Some.StartsWith("NEIGHBORHOOD WAVE 1:"));
+            Assert.That(m.Said, Has.Some.StartsWith("SEWER WAVE 1:"));
         }
 
         [Test]

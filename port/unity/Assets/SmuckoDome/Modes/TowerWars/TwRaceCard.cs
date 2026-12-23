@@ -11,7 +11,7 @@ namespace SmuckoDome.Modes.TowerWars
 {
     /// <summary>
     /// P4-TW-28, scripts/ui/ltw_race_card.gd: the builder RACE PICK card both Tower Wars modes show while the pick runs: a
-    /// row of race cards (+ RANDOM) with each race's tag and lines, its gadgets, who picked it (name chips; a RANDOM pick
+    /// row of crew cards (+ RANDOM) with each crew's picture and rigs, who picked it (name chips; a RANDOM pick
     /// stays hidden), the strip underneath with the focused race's gadgets (name + role), the time left and the keys line.
     /// Keys: A / D or Left / Right (or 1-6) choose, Enter / Space lock in, R = random; mouse: hover chooses, a click locks
     /// in; pad: D-pad choose, A lock in, Y random. Chosen(r) = the mode's Pick (r = Races.N: RANDOM).
@@ -26,6 +26,8 @@ namespace SmuckoDome.Modes.TowerWars
         public Action<int> Chosen = _ => { };
         public Func<bool> KeysLive = () => true;
 
+        /// <summary>The team game's kinds (RatIcons).</summary>
+        public bool Team;
         public int Focus, Locked = -1, TimeLeft = -1;
         /// <summary>Who picked what: [name, colour, race].</summary>
         public readonly List<(string Name, Rgba C, int Race)> Picks = new List<(string, Rgba, int)>();
@@ -83,7 +85,7 @@ namespace SmuckoDome.Modes.TowerWars
             for (int j = 0; j < 5; j++)
             {
                 bool have = Focus < Towers.Count && j < Towers[Focus].Count;
-                o.Add(have ? (Towers[Focus][j].Name, Towers[Focus][j].Tip) : (j == 2 ? ("?", "A random race") : ("", "")));
+                o.Add(have ? (Towers[Focus][j].Name, Towers[Focus][j].Tip) : (j == 2 ? ("?", "Any crew, by chance") : ("", "")));
             }
             return o;
         }
@@ -121,7 +123,7 @@ namespace SmuckoDome.Modes.TowerWars
 
         sealed class CardView { public VisualElement P = null!, Chips = null!; public Label Lock = null!; }
         readonly List<CardView> _cards = new List<CardView>();
-        readonly List<(Label Name, Label Tip)> _strip = new List<(Label, Label)>();
+        readonly List<(Label Name, Label Tip, VisualElement Pic)> _strip = new List<(Label, Label, VisualElement)>();
         Label? _time, _keys;
 
         static T Ig<T>(T e) where T : VisualElement { e.pickingMode = PickingMode.Ignore; return e; }
@@ -169,7 +171,7 @@ namespace SmuckoDome.Modes.TowerWars
             int n = Cards;
             float x0 = (1280f - n * CARD_W - (n - 1) * GAP) * 0.5f;
             var title = Lbl(30, TwHud.Gold, true, 7);
-            title.text = "PICK YOUR BUILDER";
+            title.text = "PICK YOUR CREW";
             At(title, 0, 24, 1280, 40);
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
             root.Add(title);
@@ -198,39 +200,42 @@ namespace SmuckoDome.Modes.TowerWars
                 band.Add(nm);
                 p.Add(band);
                 var tag = Lbl(15, Color.Lerp(col, Color.white, 0.35f), true, 4);
-                tag.text = rnd ? "Any race, by chance" : Races_[i].Tag;
+                tag.text = rnd ? "" : Races_[i].Tag;
                 At(tag, 0, 56, CARD_W, 22);
                 tag.style.unityTextAlign = TextAnchor.MiddleCenter;
                 p.Add(tag);
                 if (rnd)
                 {
-                    var q = Lbl(64, TwHud.Gold, true, 8);
+                    var q = Lbl(72, TwHud.Gold, true, 8);
                     q.text = "?";
-                    At(q, 0, 70, CARD_W, 80);
+                    At(q, 0, 90, CARD_W, 90);
                     q.style.unityTextAlign = TextAnchor.MiddleCenter;
                     p.Add(q);
                 }
                 else
+                {
+                    // (the crew's five rigs together, then one by one: no letters, no list of what they do)
+                    var pic = Ig(new VisualElement());
+                    At(pic, 4, 78, CARD_W - 8, 104);
+                    RatIcons.Put(pic, RatIcons.CrewOf(i));
+                    p.Add(pic);
                     for (int j = 0; j < Towers[i].Count; j++)
                     {
-                        var ic = Box(TwHud.Plum, col, 2, 6);
-                        At(ic, 8 + j * 35.5f, 84, 34, 34);
-                        var il = Lbl(14, TwHud.Cream, true, 3);
-                        il.text = Towers[i][j].Name.Length > 0 ? Towers[i][j].Name.Substring(0, 1) : "";
-                        il.style.position = Position.Absolute;
-                        il.style.left = il.style.right = il.style.top = il.style.bottom = 0;
-                        il.style.unityTextAlign = TextAnchor.MiddleCenter;
-                        ic.Add(il);
+                        var ic = Box(TwHud.Plum, col, 1, 5);
+                        At(ic, 6 + j * 36f, 186, 35, 35);
+                        var s = RatIcons.Of(Towers[i][j].Icon, Team);
+                        RatIcons.Put(ic, s);
+                        if (s == null)
+                        {
+                            var il = Lbl(14, TwHud.Cream, true, 3);
+                            il.text = Towers[i][j].Name.Length > 0 ? Towers[i][j].Name.Substring(0, 1) : "";
+                            il.style.position = Position.Absolute;
+                            il.style.left = il.style.right = il.style.top = il.style.bottom = 0;
+                            il.style.unityTextAlign = TextAnchor.MiddleCenter;
+                            ic.Add(il);
+                        }
                         p.Add(ic);
                     }
-                var lines = rnd ? new[] { "A random race", "Revealed when", "the pick ends" } : Races_[i].Lines;
-                for (int j = 0; j < lines.Length; j++)
-                {
-                    var l = Lbl(13, TwHud.Cream, false, 3);
-                    l.text = lines[j];
-                    At(l, 8, 128 + j * 20, CARD_W - 16, 20);
-                    l.style.unityTextAlign = TextAnchor.MiddleCenter;
-                    p.Add(l);
                 }
                 var chips = Ig(new VisualElement());
                 chips.style.flexDirection = FlexDirection.Row;
@@ -253,13 +258,18 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 var col = Ig(new VisualElement());
                 col.style.flexGrow = 1;
+                col.style.flexBasis = 0;
+                col.style.paddingLeft = 62;
+                var pc = Ig(new VisualElement());
+                At(pc, 0, 0, 58, 58);
+                col.Add(pc);
                 var a = Lbl(15, TwHud.Gold, true, 4);
                 var b = Lbl(13, TwHud.Cream, false, 3);
                 b.style.whiteSpace = WhiteSpace.Normal;
                 col.Add(a);
                 col.Add(b);
                 strip.Add(col);
-                _strip.Add((a, b));
+                _strip.Add((a, b, pc));
             }
             root.Add(strip);
             _keys = Lbl(15, TwHud.Muted, true, 4);
@@ -301,6 +311,7 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 _strip[j].Name.text = st[j].Name;
                 _strip[j].Tip.text = st[j].Tip;
+                RatIcons.Put(_strip[j].Pic, Focus < Towers.Count && j < Towers[Focus].Count ? RatIcons.Of(Towers[Focus][j].Icon, Team) : null);
             }
             _keys!.text = KeysLine;
         }

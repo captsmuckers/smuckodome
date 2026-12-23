@@ -51,7 +51,7 @@ namespace SmuckoDome.Modes.TowerWars
                 case "ltw_path": case "ltw_kill": case "ltw_send": case "ltw_econ": case "ltw_bots": case "ltw_build": case "ltw_branch": case "ltw_tiers":
                 case "ltw_race_pick":
                     n = 4; break;
-                case "ltw_races": n = Races.N; break;
+                case "ltw_races": case "ltw_show": n = Races.N; break;
             }
             n = Math.Clamp(Math.Max(n, humans), 2, MaxLanes);
             if (!_botsOn)
@@ -142,7 +142,7 @@ namespace SmuckoDome.Modes.TowerWars
                 l.Rnd = false;
             }
             if (M.Clock > 1.0)
-                Game.Announce(l.Name + " took over lot " + (l.I + 1));
+                Game.Announce(l.Name + " took over alley " + (l.I + 1));
         }
 
         /// <summary>line_tower_wars.gd:837-853 _lanes_tick: a person gone = a bot takes the yard; bots get a body.</summary>
@@ -158,7 +158,7 @@ namespace SmuckoDome.Modes.TowerWars
                     l.Name = "Bot " + BotNames[l.I % BotNames.Length];
                     BotForget(l.I);
                     if (l.Alive)
-                        Game.Announce(was + " left: " + l.Name + " takes over the lot");
+                        Game.Announce(was + " left: " + l.Name + " takes over the alley");
                 }
                 if (l.Bot && l.Alive && _botsOn && !Game.PlayersByPeer.ContainsKey((int)l.Pid))
                 {
@@ -283,10 +283,10 @@ namespace SmuckoDome.Modes.TowerWars
         public override string SrvReq(int pid, int a, int arg)
         {
             if (M == null)
-                return "no yard";
+                return "no alley";
             int li = LtwRules.LaneOfPid(M, pid);
             if (li < 0 || !M.Lanes[li].Alive)
-                return "no yard";
+                return "no alley";
             if (!RateOk(pid))
                 return "slow down";
             var l = M.Lanes[li];
@@ -294,7 +294,7 @@ namespace SmuckoDome.Modes.TowerWars
             int slot1 = a - ABuild;
             int nc = G.Cols * G.Rows;
             if (slot1 >= 1 && slot1 <= Races.Slots)
-                why = arg >= 0 && arg < nc ? LtwRules.Build(M, li, arg, CardKind(li, slot1)) : "not on the lawn";
+                why = arg >= 0 && arg < nc ? LtwRules.Build(M, li, arg, CardKind(li, slot1)) : "not in the alley";
             else if (a == AUpgrade)
             {
                 int c = arg % nc;
@@ -326,9 +326,9 @@ namespace SmuckoDome.Modes.TowerWars
                 return "?";
             int li = LtwRules.LaneOfPid(M, pid);
             if (li < 0 || !M.Lanes[li].Alive || cells.Length == 0)
-                return "no yard";
+                return "no alley";
             string first = SrvReq(pid, a, cells[0]);
-            if (first == "slow down" || first == "no yard")
+            if (first == "slow down" || first == "no alley")
                 return first;
             var l = M.Lanes[li];
             int nc = G.Cols * G.Rows;
@@ -463,7 +463,7 @@ namespace SmuckoDome.Modes.TowerWars
                 var w = m.Lanes[m.Winner];
                 lines.Add(GdFormat.F("%s WINS! (%s, %d lives left)", w.Name, m.OverWhy, w.Lives));
                 if (!w.Bot)
-                    NoteAll(new[] { (int)w.Pid }, "Line Tower Wars win");
+                    NoteAll(new[] { (int)w.Pid }, "Rat Race win");
             }
             var order = new List<int>();
             if (m.Winner >= 0)
@@ -493,8 +493,8 @@ namespace SmuckoDome.Modes.TowerWars
                     maze[(int)l.Pid] = G.PathLen(l.Dist);
                 }
             Award(lines, inc, "Tycoon: %s (income %d)");
-            Award(lines, Humans(m.Kills), "Exterminator: %s (%d pests)");
-            Award(lines, Humans(m.LeaksCaused), "Worst neighbor: %s (%d lives taken)");
+            Award(lines, Humans(m.Kills), "Body count: %s (%d pests)");
+            Award(lines, Humans(m.LeaksCaused), "Worst influence: %s (%d lives taken)");
             Award(lines, maze, "Architect: %s (a %d-tile maze)");
             Award(lines, Humans(m.LivesLost), "Leaky: %s (%d pests got in)", AwardKind.Shame);
             return string.Join("\n", lines);

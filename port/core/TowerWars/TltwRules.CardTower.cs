@@ -37,7 +37,7 @@ namespace SmuckoDome.Core.TowerWars
                 ["state"] = like > 1 ? 0L : 3L,
                 ["tip"] = new List<string>
                 {
-                    GdFormat.F("Select every %s at this level in this yard (%d), then upgrade or sell them all at once.", uname, like),
+                    GdFormat.F("Select every %s at this level in this alley (%d), then upgrade or sell them all at once.", uname, like),
                     "Mouse: double-click or Ctrl+click one, or drag a box over them.",
                 },
                 ["why"] = like <= 1 ? "It's the only one" : "",

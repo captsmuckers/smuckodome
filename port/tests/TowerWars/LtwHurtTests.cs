@@ -25,6 +25,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 steps.Add(LtwBuildData.MatchOut(m));
             }
             return new { steps };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

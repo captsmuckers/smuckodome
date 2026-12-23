@@ -19,7 +19,7 @@ namespace SmuckoDome.Modes.TowerWars
     /// sweeps, locked notes, "SELL?" when a slot wants a second press) and the flash line (the one place on-screen words
     /// are allowed). Mounted through ModeBase.HudPanels. Press(i) follows ltw_hud.gd press: locked slots flash why; a
     /// build slot arms placing (cursor modes); confirm slots arm first; else Command(a).
-    /// Not here yet: the minimap, the tooltip box, the pad cursor ring, icons (3D renders: TW-27), the grid-hotkey layout.
+    /// The slots' and the portrait's pictures: RatIcons. Not here yet: the grid-hotkey layout.
     /// </summary>
     public sealed class TwHud
     {
@@ -461,11 +461,11 @@ namespace SmuckoDome.Modes.TowerWars
                 p.ClosePath();
                 p.Fill();
             }
-            Rect(0, 0, size.x, size.y, new Color(0.2f, 0.32f, 0.18f, 0.55f));
+            Rect(0, 0, size.x, size.y, new Color(0.1f, 0.1f, 0.13f, 0.6f));
             foreach (var r in d.Rects)
             {
                 float x = r.X * s + ox, y = r.Z * s + oy, w = r.W * s, h = r.H * s;
-                Rect(x, y, w, h, Cc(r.Fill));
+                Rect(x, y, w, h, r.Fill.G > r.Fill.R * 1.5f ? new Color(0.36f, 0.33f, 0.31f) : Cc(r.Fill));   // (paving, where Core's table still says lawn)
                 if (r.Border is { } b)
                 {
                     p.strokeColor = Cc(b);
@@ -878,12 +878,16 @@ namespace SmuckoDome.Modes.TowerWars
 
         static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
 
-        /// <summary>The Glyph stand-in (ltw_hud.gd Glyph draws vector pictures; icons are TW-27's renders): the kind's
-        /// colour and the title's first letter.</summary>
-        static void Glyph(Label g, string kind, Color c, string title)
+        /// <summary>The team game's kinds (RatIcons).</summary>
+        public bool Team;
+
+        /// <summary>The kind's picture (RatIcons: the game's own models); with none, the kind's colour and the title's first letter.</summary>
+        void Glyph(Label g, string kind, Color c, string title)
         {
             Show(g, kind != "");
-            g.text = kind == "" ? "" : (title.Length > 0 ? title.Substring(0, 1) : kind.Substring(0, 1).ToUpperInvariant());
+            var pic = kind == "" ? null : RatIcons.Of(kind, Team);
+            RatIcons.Put(g, pic);
+            g.text = kind == "" || pic != null ? "" : (title.Length > 0 ? title.Substring(0, 1) : kind.Substring(0, 1).ToUpperInvariant());
             g.style.color = c;
         }
 
@@ -1280,6 +1284,8 @@ namespace SmuckoDome.Modes.TowerWars
             iv.Add(tr);
             _portSub = Lbl(14, new Color(0.85f, 0.82f, 0.95f), false, 4);
             _portSub.style.overflow = Overflow.Hidden;
+            _portSub.style.maxHeight = 34;   // (two lines: a long list of what's coming ran over the numbers)
+            _portSub.style.flexShrink = 0;
             iv.Add(_portSub);
             var grid = Ig(new VisualElement());
             grid.style.flexDirection = FlexDirection.Row;
@@ -1438,7 +1444,7 @@ namespace SmuckoDome.Modes.TowerWars
                 c.Key.style.paddingLeft = c.Key.style.paddingRight = 3;
                 c.Key.text = KEY_NAMES[i];
                 c.P.Add(c.Key);
-                c.Cost = Lbl(12, Gold, true, 3);
+                c.Cost = Lbl(13, Gold, true, 3);
                 c.Cost.style.position = Position.Absolute;
                 c.Cost.style.right = -2;
                 c.Cost.style.bottom = -2;
@@ -1520,7 +1526,8 @@ namespace SmuckoDome.Modes.TowerWars
                 var border = sel ? Gold : (stt == 0 ? col * 0.85f : new Color(0.32f, 0.28f, 0.42f));
                 Paint(w.P, bg, border, sel ? 3 : 2);
                 Glyph(w.Glyph, Str(it.Get("glyph", it.Get("icon", ""))), col, Str(it.Get("name", "")));
-                w.Glyph.style.opacity = stt == 0 ? 1f : (stt == 1 ? 0.75f : 0.45f);
+                w.Glyph.style.unityBackgroundImageTintColor = stt == 0 ? Color.white : stt == 1 ? new Color(0.8f, 0.75f, 0.75f) : new Color(0.75f, 0.75f, 0.85f);
+                w.Glyph.style.opacity = stt == 0 ? 1f : (stt == 1 ? 0.8f : 0.6f);
                 w.Cost.text = Str(it.Get("cost", ""));
                 w.Cost.style.color = stt == 1 ? Red : (stt == 0 ? Gold : Muted);
                 w.Note.text = stt == 2 ? Str(it.Get("note", "")) : (i == Armed ? "SELL?" : "");

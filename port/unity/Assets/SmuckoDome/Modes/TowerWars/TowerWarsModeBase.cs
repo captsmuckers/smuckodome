@@ -30,7 +30,9 @@ namespace SmuckoDome.Modes.TowerWars
 
         /// <summary>Labs: Net.lab for this mode (tests set it; a build reads --lab through the roster).</summary>
         public static string LabOverride = "";
-        public string Lab => LabOverride != "" ? LabOverride : (Game != null ? Game.Roster.Lab : "");
+        public string Lab => LabOverride != "" ? LabOverride : ShowLab != "" ? ShowLab : (Game != null ? Game.Roster.Lab : "");
+        /// <summary>--lab=ltw_show / tltw_show on the command line of the one that hosts: the shop window for pictures (LtwMode.Show.cs).</summary>
+        static readonly string ShowLab = Array.Find(Environment.GetCommandLineArgs(), a => a == "--lab=ltw_show" || a == "--lab=tltw_show") is string s ? s.Substring(6) : "";
         protected readonly List<IDisposable> Subs = new List<IDisposable>();
         readonly GdDict<int, (double Tokens, double At)> _rate = new GdDict<int, (double, double)>();
         readonly HashSet<int> _reqSeen = new HashSet<int>();

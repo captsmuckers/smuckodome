@@ -27,6 +27,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             v.Flashes.Clear();
             var view = LtwRules.View(v, a.Int("li"), a.Bool("body"));
             return new Dictionary<string, object?> { ["view"] = LtwCardData.J(view), ["flashes"] = v.Flashes.ToList(), ["my_lives"] = v.MyLives };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

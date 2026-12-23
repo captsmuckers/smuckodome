@@ -71,7 +71,24 @@ namespace SmuckoDome.Core.Tests.Modes
                 card = ToDict(c),
                 has_card = Intros.HasCard(id, Lookup),
             };
-        }, names: Renamed.Kart);
+        }, skip: i => i.Id.Contains("ltw"), names: Renamed.Kart);   // (RAT RACE and TEAM RAT RACE have their own words since 2026-12-23: RatRace, below)
+
+        /// <summary>RAT RACE and TEAM RAT RACE (2026-12-23): the same controls, tip and shape, none of the suburb's words.</summary>
+        [Test]
+        public void RatRace()
+        {
+            foreach (var item in Golden.Items("intros", "cards").Where(i => i.In.Str("id") is "ltw" or "tltw"))
+            {
+                var c = Intros.Card(item.In.Str("id"), _ => null);
+                var was = item.Out.GetProperty("card");
+                Assert.AreEqual(was.GetProperty("how").GetArrayLength(), c.How!.Count(), "as many lines");
+                Assert.AreEqual(was.GetProperty("controls").EnumerateArray().Select(r => r[0].GetString()), c.Controls!.Select(r => r.Item1), "the same keys");
+                Assert.AreEqual(was.GetProperty("controls_pad").EnumerateArray().Select(r => r[0].GetString()), c.ControlsPad!.Select(r => r.Item1), "the same buttons");
+                string all = string.Join(" ", c.How!) + c.Goal + c.Tip + c.Score + string.Join(" ", c.Controls!.Select(r => r.Item2));
+                foreach (var w in new[] { "yard", "lawn", "gadget", "flamingo", "gnome", "kid", "patio", "HOA", "neighbo" })
+                    Assert.That(all.ToLowerInvariant(), Does.Not.Contain(w.ToLowerInvariant()));
+            }
+        }
 
         [Test]
         public void CardsTableOrder()

@@ -12,6 +12,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
     public class LtwSellTests
     {
         [Test]
-        public void Sessions() => Golden.Run("ltw_build", "sell", item => LtwBuildData.Session(item, true), Tol.Exact);
+        public void Sessions() => Golden.Run("ltw_build", "sell", item => LtwBuildData.Session(item, true), Tol.Exact, names: RatRaceNames.Ltw);
     }
 }
