@@ -54,7 +54,8 @@ namespace SmuckoDome.Modes.Kart.Items
                 l.Parts[i].enabled = o != null;
             if (o == null)
                 return;
-            var to = o.transform.position;
+            var there = KartLook.Drawn(o);   // (the kart as it's drawn, not where the last tick left it)
+            var to = there.position;
             float d = Vector3.Distance(to, l.T.position), near = Mathf.Clamp01(1f - (d - 3f) / 42f);
             // the beeps: twice a second far off, a stutter at the end
             l.Beep += dt / Mathf.Lerp(0.55f, 0.07f, Mathf.Pow(near, 1.4f));
@@ -73,7 +74,7 @@ namespace SmuckoDome.Modes.Kart.Items
             b.localScale = new Vector3(0.05f, 0.05f, way.magnitude) * 1f;
             KartKit.Tint(l.Parts[2], new Color(1.5f, 0.05f, 0.03f) * (0.35f + 0.65f * near) * on);
             var glow = l.Parts[3].transform;
-            glow.position = to - o.transform.forward * 1.5f + Vector3.up * 0.35f;
+            glow.position = to - there.rotation * Vector3.forward * 1.5f + Vector3.up * 0.35f;
             glow.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.5f, near) * (0.75f + 0.35f * on);
             KartKit.Tint(l.Parts[3], Hot * (0.18f + 0.5f * near) * on);
             var ring = l.Parts[4].transform;
@@ -149,7 +150,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (!lit)
                 return;
             // the light swings over to a new leader, it doesn't jump
-            var want = o!.transform.position + Vector3.down * 0.35f;
+            var want = KartLook.Drawn(o).position + Vector3.down * 0.35f;
             l.Spot = l.Spot == Vector3.zero ? want : Vector3.Lerp(l.Spot, want, 1f - Mathf.Exp(-9f * dt));
             var lamp = l.T.position + l.T.rotation * new Vector3(0f, -0.9f, 1.6f);
             var way = l.Spot - lamp;
@@ -269,15 +270,16 @@ namespace SmuckoDome.Modes.Kart.Items
             if (l.Holder != t.Target)
             {
                 l.Holder = t.Target;   // (it jumps over)
-                l.Spot = l.T.position;
+                l.Spot = l.At;   // (where it was drawn last: T is back on the thing's own place by now)
                 l.Jump = 0f;
             }
             l.Jump = Mathf.Min(1f, l.Jump + dt * 4f);
             var k = _v.M.KartOf(t.Target);
-            var on = k != null ? k.transform.TransformPoint(new Vector3(0f, 1.55f, -0.2f)) : t.Pos.ToUnity() + Vector3.up;
+            var seat = k != null ? KartLook.Spot(k, new Vector3(0f, 1.55f, -0.2f)) : new Pose(t.Pos.ToUnity() + Vector3.up, l.T.rotation);
+            var on = seat.position;
             l.T.position = Vector3.Lerp(l.Spot, on, l.Jump) + Vector3.up * (Mathf.Sin(l.Jump * Mathf.PI) * 1.4f);
-            if (k != null)
-                l.T.rotation = k.transform.rotation;
+            l.At = l.T.position;
+            l.T.rotation = seat.rotation;
             float left = Mathf.Max(0f, (float)(t.Life - t.Age)), u = 1f - left / (float)KartRace.StickyFuse;
             l.Beep += dt / Mathf.Lerp(0.6f, 0.08f, u);
             if (l.Beep >= 1f)
@@ -291,8 +293,9 @@ namespace SmuckoDome.Modes.Kart.Items
             l.Parts[0].transform.localScale = Vector3.one * (1.1f + 0.8f * u) * (0.6f + 0.5f * f);
             KartKit.Tint(l.Parts[0], Hot * ((0.12f + 0.5f * u) * (0.25f + 0.75f * f)));
             var ring = l.Parts[1].transform;   // how far it will reach, on the road, in the last two seconds
-            ring.position = on + Vector3.down * 1.85f;
-            ring.rotation = Lay(on);
+            var under = k != null ? KartLook.Drawn(k).position + Vector3.down * 0.3f : on + Vector3.down * 1.85f;
+            ring.position = under;
+            ring.rotation = Lay(under);
             ring.localScale = Vector3.one * (float)KartRace.BlastR;
             l.Parts[1].enabled = left < 2f;
             KartKit.Tint(l.Parts[1], Hot * (0.4f + 0.6f * f));

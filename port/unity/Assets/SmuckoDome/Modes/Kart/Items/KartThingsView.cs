@@ -39,6 +39,8 @@ namespace SmuckoDome.Modes.Kart.Items
 
         public KartThingsView(KartItemsView v) { _v = v; }
         public int Count => _looks.Count;
+        /// <summary>(tests) a thing as it's drawn.</summary>
+        public Transform? DrawnAt(int id) => _looks.TryGetValue(id, out var l) ? l.T : null;
 
         /// <summary>By kind: make it, then move it every frame (thing, look, seconds).</summary>
         static readonly Dictionary<string, (Action<KartThingsView, KartThing, Look> Make, Action<KartThingsView, KartThing, Look, float> Frame)> Looks

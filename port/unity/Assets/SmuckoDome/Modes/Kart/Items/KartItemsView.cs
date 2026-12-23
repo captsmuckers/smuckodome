@@ -212,7 +212,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (M.KartOf(thief) is not { } b || M.KartOf(victim) is not { } a)
                 return;
             _loot.Add((KartWeaponArt.Make(Root, item), a, b, 0f));
-            Glow(KartKit.Ring, a.transform.position, Quaternion.identity, Vector3.one * 0.5f, Vector3.one * 2.6f, new Color(2.4f, 1.6f, 0.3f), Color.black, 0.35f);
+            Glow(KartKit.Ring, KartLook.Drawn(a).position, Quaternion.identity, Vector3.one * 0.5f, Vector3.one * 2.6f, new Color(2.4f, 1.6f, 0.3f), Color.black, 0.35f);
         }
 
         void LootFrame(float dt)
@@ -227,7 +227,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     _loot.RemoveAt(i);
                     continue;
                 }
-                Vector3 p = a.transform.position + Vector3.up, q = b.transform.position + Vector3.up * 0.8f;
+                Vector3 p = KartLook.Drawn(a).position + Vector3.up, q = KartLook.Drawn(b).position + Vector3.up * 0.8f;
                 g.transform.position = Vector3.Lerp(p, q, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * 2.4f);
                 g.transform.Rotate(300f * dt, 700f * dt, 0f);
                 g.transform.localScale = Vector3.one * (1f + 0.5f * Mathf.Sin(t * Mathf.PI));

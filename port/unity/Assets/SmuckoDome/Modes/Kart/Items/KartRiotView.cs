@@ -67,11 +67,17 @@ namespace SmuckoDome.Modes.Kart.Items
             if (k != null)
             {
                 // it has the kart by the tail and is dragged along flat, feet last; it swings out a little in the bends, slowly
+                if (l.Holder != t.Target)
+                {
+                    l.Holder = t.Target;
+                    l.Spot = l.At == Vector3.zero ? l.T.position : l.At;   // (from where it stood)
+                }
                 l.Jump = Mathf.Min(1f, l.Jump + dt * 4f);
                 float e = l.Jump * l.Jump * (3f - 2f * l.Jump);
-                var rot = k.transform.rotation * Quaternion.Euler(0f, 5f * Mathf.Sin(_v.Clock * 2.2f + l.Seed), 0f) * Quaternion.Euler(80f, 0f, 0f);
-                var at = k.transform.TransformPoint(new Vector3(0f, 0.12f, -1.0f)) + rot * new Vector3(0f, -1.95f, 0f);
-                l.T.position = Vector3.Lerp(l.T.position, at, e >= 1f ? 1f : 1f - Mathf.Exp(-(8f + 24f * e) * dt));
+                var kart = KartLook.Drawn(k);   // (drawn: a tick's place is up to 40 cm off it)
+                var rot = kart.rotation * Quaternion.Euler(0f, 5f * Mathf.Sin(_v.Clock * 2.2f + l.Seed), 0f) * Quaternion.Euler(80f, 0f, 0f);
+                var at = KartLook.Spot(k, new Vector3(0f, 0.12f, -1.0f)).position + rot * new Vector3(0f, -1.95f, 0f);
+                l.T.position = Vector3.Lerp(l.Spot, at, e);
                 l.T.rotation = Quaternion.Slerp(l.T.rotation, rot, e >= 1f ? 1f : 1f - Mathf.Exp(-(6f + 20f * e) * dt));
                 Shamble(l, 0f, e);
                 l.Beep -= dt;
@@ -176,7 +182,7 @@ namespace SmuckoDome.Modes.Kart.Items
         void FrameBall(KartThing t, Look l, float dt)
         {
             var k = _v.M.KartOf(t.Target);
-            var mid = k != null ? k.transform.position : t.Pos.ToUnity();
+            var mid = k != null ? KartLook.Drawn(k).position : t.Pos.ToUnity();
             l.T.position = mid;
             var o = KartRace.BallOff(t.Age);
             var off = new System.Numerics.Vector3(o.X, 0.35f, o.Y).ToUnity();

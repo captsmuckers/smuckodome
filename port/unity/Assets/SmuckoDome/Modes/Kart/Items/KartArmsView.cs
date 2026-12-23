@@ -81,7 +81,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 _flame[i] = f.GetComponent<Renderer>();
                 _flame[i].enabled = false;
             }
-            _lastPos = body.transform.position;
+            _lastPos = KartLook.Drawn(body).position;
         }
 
         public void Dispose()
@@ -351,7 +351,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         public void Frame(KartArmsState s, float dt)
         {
-            var pos = Tr.position;
+            var pos = KartLook.Drawn(Body).position;   // (the ticks' place stands still in one picture and jumps in the next)
             if (dt > 0f)
                 _vel = Vector3.Lerp(_vel, Vector3.ClampMagnitude((pos - _lastPos) / dt, 40f), 0.3f);
             _lastPos = pos;
