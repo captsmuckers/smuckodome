@@ -526,9 +526,9 @@ namespace SmuckoDome.App.Lobby
                     return;
                 }
             }
-            Hs.Add(("DAD", 400000));
-            Hs.Add(("GRANDMA", 250000));
-            Hs.Add(("UNCLE RICK", 150000));
+            Hs.Add(("VIC", 400000));
+            Hs.Add(("THE COUNTESS", 250000));
+            Hs.Add(("ROSA", 150000));
             Hs.Add(("LILITH", 100000));
             Hs.Add(("DALE", 50000));
         }

@@ -380,10 +380,10 @@ namespace SmuckoDome.App.Lobby
                 if (W.SegMults[res] >= 12)
                     Casino.Callout(GdFormat.F("%s hit %s on the Big Spin!", Casino.Mode.PNameOf(pid), W.SegNames[res]));
             }
-            if (W.SegNames[res] == "GRANDMA")
+            if (W.SegNames[res] == "COUNTESS")
             {
                 Grandmas++;
-                Casino.Pop(-1, L.At(CasinoRoom.Spin + new Vec3(0, 3.2f, 0.6f)), "GRANDMA'S ROUND!", Casino.PopPink, 1.5);   // (she buys everyone at the wheel a drink)
+                Casino.Pop(-1, L.At(CasinoRoom.Spin + new Vec3(0, 3.2f, 0.6f)), "THE COUNTESS IS BUYING!", Casino.PopPink, 1.5);   // (she buys everyone at the wheel a drink)
                 if (Casino.Bar != null)
                     foreach (var p in Casino.InsidePlayers())
                         if (Vec3.Distance(p.Position, StandPos()) < 4.0f)

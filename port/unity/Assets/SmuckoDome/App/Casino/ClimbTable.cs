@@ -39,7 +39,7 @@ namespace SmuckoDome.App.Lobby
         {
             Spot = CasinoRoom.Climb;
             Yaw = 180.0;
-            Title = "TREEHOUSE CLIMB";
+            Title = "FIRE ESCAPE";
             Tint = new Rgba(0.05f, 0.5f, 0.45f);
         }
 
@@ -143,7 +143,7 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < 4; i++)
                 MBtn("b" + i, BoardBtn(i), Vec3.UnitX, Vec3.UnitY, new ButtonOptions
                 {
-                    Glyph = "BOARD " + (i + 1), Label = "BOARD " + (i + 1), Color = new Rgba(0.85f, 0.6f, 0.32f), Size = new Vec3(0.21f, 0.05f, 0.17f), GlyphH = 0.04,
+                    Glyph = "STEP " + (i + 1), Label = "STEP " + (i + 1), Color = new Rgba(0.85f, 0.6f, 0.32f), Size = new Vec3(0.21f, 0.05f, 0.17f), GlyphH = 0.04,
                 });
             DeskBtn("play", 0.06, -0.02, new ButtonOptions { Glyph = "CLIMB", Label = "CLIMB BUTTON", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.3f, 0.055f, 0.18f), GlyphH = 0.075 });
             DeskBtn("cash", 0.06, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.36f, 0.055f, 0.18f), GlyphH = 0.06 });
@@ -154,7 +154,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.5f, RowY0 - RowDy - 0.12f, 1.4f), new Vec3(0, (RowY0 - RowDy - 0.12f) * 0.5f, 0), Dark(Tint, 0.45f), default, false);
             Bld.Cyl(Mroot, 0.16, 3.8, Tower + new Vec3(0, 3.0f, 0), new Rgba(0.42f, 0.27f, 0.13f), default, false);
             Bld.Box(Mroot, new Vec3(0.06f, 0.26f, 1.06f), new Vec3(0.39f, 1.17f, 0), new Rgba(0.3f, 0.18f, 0.1f), default, false);
-            CasinoSigns.Plate(Mroot, "treehouse", "TREEHOUSE CLIMB", 'g', new Vec3(-0.3f, 5.75f, 0), 0.6f, 90f);   // (climb.gd:212)
+            CasinoSigns.Plate(Mroot, "treehouse", "FIRE ESCAPE", 'g', new Vec3(-0.3f, 5.75f, 0), 0.6f, 90f);   // (climb.gd:212)
             BuildLed(new Vec3(-0.32f, 2.0f, 0.84f), 0.42f, 0.9f);   // (climb.gd:222)
             // climb.gd:235-245: the multiplier by each row of boards (left-aligned, facing the player)
             for (int r = 0; r < C.Rows; r++)
@@ -243,7 +243,7 @@ namespace SmuckoDome.App.Lobby
             if (bid.StartsWith("b", StringComparison.Ordinal) && COn)
             {
                 int nx = CStep + 1;
-                return "BOARD " + (GdVar.Int(bid.Substring(1)) + 1) + " · ROW " + nx + " " + MultX(C.MultAt(CDiff, nx));
+                return "STEP " + (GdVar.Int(bid.Substring(1)) + 1) + " · ROW " + nx + " " + MultX(C.MultAt(CDiff, nx));
             }
             if (bid == "cash" && COn && CStep > 0)
                 return "CASH OUT " + W.Fmt(W.PayOf(CBet, CMult));
@@ -324,7 +324,7 @@ namespace SmuckoDome.App.Lobby
                 if (pay > 0)
                     LedHold((why == "top" ? "THE TOP!\n" : "CASHED\nOUT\n") + "WIN\n+" + W.Fmt(pay) + "\n" + MultX(mult), new Rgba(1.0f, 0.9f, 0.3f));
                 else
-                    LedHold("CRACK!\nINTO\nTHE\nLEAVES", new Rgba(1.0f, 0.45f, 0.35f));
+                    LedHold("SNAP!\nINTO\nTHE\nALLEY", new Rgba(1.0f, 0.45f, 0.35f));
                 After(1.6, () =>
                 {
                     if (!COn)

@@ -229,9 +229,9 @@ namespace SmuckoDome.App.Lobby
             if (d.Count == 0)
                 Totals[BjSeats.Seats] = ("", new Rgba(1, 0.95f, 0.8f));
             else if (d.Contains(-1))
-                Totals[BjSeats.Seats] = ("Grandma: " + BlackjackRules.Describe(new List<int> { d[0] }) + " + ?", new Rgba(1, 0.95f, 0.8f));
+                Totals[BjSeats.Seats] = ("Countess: " + BlackjackRules.Describe(new List<int> { d[0] }) + " + ?", new Rgba(1, 0.95f, 0.8f));
             else
-                Totals[BjSeats.Seats] = ("Grandma: " + (BlackjackRules.IsBlackjack(d) ? "BLACKJACK!" : BlackjackRules.Describe(d)),
+                Totals[BjSeats.Seats] = ("Countess: " + (BlackjackRules.IsBlackjack(d) ? "BLACKJACK!" : BlackjackRules.Describe(d)),
                     BlackjackRules.IsBust(d) ? new Rgba(1, 0.35f, 0.3f) : new Rgba(1, 0.95f, 0.8f));
             for (int i = 0; i < TotalTexts.Length; i++)
                 if (TotalTexts[i] is SmuckoDome.Game.World.WorldText tt)

@@ -62,7 +62,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Bpt(c, 1, "slots", "m0.lever");
             else if (lab.At(3.5))
             {
-                S.Machines[0].Syms = new List<string> { "TOILET", "TOILET", "TOILET" };
+                S.Machines[0].Syms = new List<string> { SlotsRules.Syms[SlotsRules.Toilet], SlotsRules.Syms[SlotsRules.Toilet], SlotsRules.Syms[SlotsRules.Toilet] };
                 S.Jackpot = 10000;
             }
             else if (lab.At(5.8))

@@ -62,29 +62,29 @@ namespace SmuckoDome.Core.Casino
                     "The first bet starts a 20 s clock; once everyone with chips down has pressed SPIN NOW it's cut to 3 s.",
                     "The ball drops, the stacks pay: a win lights up over the wheel.",
                 },
-                Tip = "Nobody can touch the wheel or your stacks: the ball decides. Aunt Dot just runs the clock.",
+                Tip = "Nobody can touch the wheel or your stacks: the ball decides. The house just runs the clock.",
             },
             ["slots"] = new HelpTable
             {
                 Name = "SLOTS",
-                Goal = "Line up three of a kind on the middle row. Three golden toilets win the progressive jackpot.",
+                Goal = "Line up three of a kind on the middle row. Three golden skulls win the progressive jackpot.",
                 How = new List<string>
                 {
                     "Type a bet on the keypad (10 to 100), then press SPIN or pull the lever.",
                     "PLAY takes the machine; walking away frees it.",
-                    "A hot dog pays 2x; the bigger the win, the louder the machine.",
+                    "A cherry pays 2x; the bigger the win, the louder the machine.",
                 },
                 Tip = "Bet 100 to win the whole jackpot pot.",
             },
             ["spin"] = new HelpTable
             {
                 Name = "THE BIG SPIN",
-                Goal = "Bet on where the carnival wheel stops: 2x, 4x, 6x, GRANDMA 12x or SMUCK 24x.",
+                Goal = "Bet on where the carnival wheel stops: 2x, 4x, 6x, COUNTESS 12x or SMUCK 24x.",
                 How = new List<string>
                 {
                     "Type a bet (10 to 250), then press a segment button to put it there (up to 500 riding).",
                     "Press SPIN once your chips are down: it spins when everyone riding has pressed it, or 8 s after the first press. The speed is random.",
-                    "A win pays the segment's multiple. GRANDMA also buys everyone at the wheel a drink.",
+                    "A win pays the segment's multiple. COUNTESS also buys everyone at the wheel a drink.",
                 },
                 Tip = "Blowing on the wheel does nothing. Everyone does it anyway.",
             },
@@ -139,7 +139,7 @@ namespace SmuckoDome.Core.Casino
             ["blackjack"] = new HelpTable
             {
                 Name = "BLACKJACK",
-                Goal = "Beat Grandma's hand without going over 21. Blackjack pays 3:2; she stands on all 17s.",
+                Goal = "Beat the Countess's hand without going over 21. Blackjack pays 3:2; she stands on all 17s.",
                 How = new List<string>
                 {
                     "PLAY at a console takes that place (6 places round the table; a taken one gives you the next free one).",
@@ -245,7 +245,7 @@ namespace SmuckoDome.Core.Casino
             },
             ["balloon"] = new HelpTable
             {
-                Name = "BALLOON POP",
+                Name = "BLOWOUT",
                 Goal = "Cash out before the balloon pops. The multiplier climbs while it inflates.",
                 How = new List<string>
                 {
@@ -269,27 +269,27 @@ namespace SmuckoDome.Core.Casino
             },
             ["climb"] = new HelpTable
             {
-                Name = "TREEHOUSE CLIMB",
-                Goal = "Climb the treehouse a board at a time. A rotten board drops you in the leaves.",
+                Name = "FIRE ESCAPE",
+                Goal = "Climb a rusty fire escape a step at a time. A bad step drops you in the alley.",
                 How = new List<string>
                 {
                     "Pick EASY / MEDIUM / HARD, type a bet, press CLIMB.",
-                    "Press a BOARD button to step up a row; the multiplier climbs.",
+                    "Press a STEP button to go up a row; the multiplier climbs.",
                     "CASH OUT any time after the first row; the top row cashes out for you.",
                 },
                 Tip = "HARD's top row pays x243.",
             },
             ["cross"] = new HelpTable
             {
-                Name = "CROSS THE STREET",
-                Goal = "Hop the kid across 8 lanes of toy traffic. Every lane pays more.",
+                Name = "JAYWALK",
+                Goal = "Walk a drunk home across 8 lanes of night traffic. Every lane pays more.",
                 How = new List<string>
                 {
                     "Type a bet, press GO.",
-                    "STEP hops one lane; each lane is busier and pays more.",
-                    "CASH OUT any time after the first lane. A car means BONK: the stake is gone.",
+                    "STEP crosses one lane; each lane is busier and pays more.",
+                    "CASH OUT any time after the first lane. A car means the stake is gone.",
                 },
-                Tip = "Nobody gets hurt. The ice cream truck waits on the far side.",
+                Tip = "Nobody gets hurt. The crosswalk was right there.",
             },
             ["pinball"] = new HelpTable
             {
