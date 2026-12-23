@@ -193,7 +193,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (on != (_tank != null))
             {
                 for (int i = 0; i < 9; i++)
-                    Cloud(Tr.position + Vector3.up * 0.6f, new Vector3(_v.R(-4f, 4f), _v.R(1f, 4f), _v.R(-4f, 4f)), _v.R(1.4f, 2.4f), new Color(0.9f, 0.88f, 0.82f, 0.8f), 0.7f);
+                    _v.Smoke(Tr.position + Vector3.up * 0.6f, new Vector3(_v.R(-4f, 4f), _v.R(1f, 4f), _v.R(-4f, 4f)), _v.R(1.4f, 2.4f), new Color(0.9f, 0.88f, 0.82f, 0.8f), 0.7f);
                 if (on)
                 {
                     _tank = new GameObject("tank");
@@ -248,7 +248,7 @@ namespace SmuckoDome.Modes.Kart.Items
             {
                 _dustT = 0.06f;
                 foreach (float s in new[] { -0.55f, 0.55f })
-                    Cloud(Tr.TransformPoint(new Vector3(s, -0.3f, -1.05f)), Vector3.up * 1.3f - Tr.forward * 1.5f, _v.R(0.7f, 1.2f), new Color(0.6f, 0.55f, 0.48f, 0.55f), 0.6f);
+                    _v.Smoke(Tr.TransformPoint(new Vector3(s, -0.3f, -1.05f)), Vector3.up * 1.3f - Tr.forward * 1.5f, _v.R(0.7f, 1.2f), new Color(0.6f, 0.55f, 0.48f, 0.55f), 0.6f);
             }
         }
 
@@ -262,7 +262,7 @@ namespace SmuckoDome.Modes.Kart.Items
             var m = Tr.position + Tr.up * 0.4f + d * 1.35f;
             _v.Flash(m, d, 2.1f, _root);
             for (int i = 0; i < 7; i++)
-                Cloud(m + d * _v.R(0f, 1.4f), d * _v.R(2f, 8f) + new Vector3(_v.R(-2f, 2f), 1f, _v.R(-2f, 2f)), _v.R(1f, 1.9f), new Color(0.9f, 0.87f, 0.82f, 0.7f), 0.7f);
+                _v.Smoke(m + d * _v.R(0f, 1.4f), d * _v.R(2f, 8f) + new Vector3(_v.R(-2f, 2f), 1f, _v.R(-2f, 2f)), _v.R(1f, 1.9f), new Color(0.9f, 0.87f, 0.82f, 0.7f), 0.7f);
         }
     }
 

@@ -8,6 +8,7 @@ using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
 using SmuckoDome.Modes.Kart;
 using SmuckoDome.Modes.Kart.Items;
 using SmuckoDome.Net;
@@ -282,9 +283,9 @@ namespace SmuckoDome.Tests.PlayMode
             return InputFrame.Of(new System.Numerics.Vector2((float)Math.Clamp(a * 2.2, -1.0, 1.0), 0f), Buttons.Grab);
         }
 
-        /// <summary>The PC, in a film: the cloud when a kart becomes a tank stayed where it was and the driver's camera went through it, one picture all yellow. Every weapon in the
-        /// race used by the kart the camera's behind, flat out, ahead and behind, till it's over: no cloud or flash near the camera, nor over more than a third of
-        /// the picture.</summary>
+        /// <summary>The PC, in a film: a kart blew up just ahead of a fast one, and its driver and then the camera went through the growing explosion, one picture all yellow; a
+        /// tank's own cloud nearly did the same. A blast right ahead at top speed (the packs' and ours), and every weapon in the race used by the kart the camera's
+        /// behind, ahead and behind, till it's over: nothing of any cloud or flash near the camera, nor over more than a third of the picture.</summary>
         [UnityTest]
         public IEnumerator TheDriverCanAlwaysSee()
         {
@@ -293,7 +294,7 @@ namespace SmuckoDome.Tests.PlayMode
                 KartRaceMode.LabOverride = "kart16";
                 KartRaceMode.TrackArg = "court";
                 KartRaceMode.CupState = null;
-                KartItemsView.ClearView = clear;
+                NearFade.On = clear;
                 GameObject? rigGo = null;
                 try
                 {
@@ -320,7 +321,7 @@ namespace SmuckoDome.Tests.PlayMode
                     me.Kart.GetComponent<KartLookBack>().enabled = false;
                     double nearest = 99.0, most = 0.0, slow = 99.0;
                     string worst = "";
-                    int unused = 0;
+                    int unused = 0, seen = 0;
                     void Pass(string what, double secs, Action<int>? each = null)
                     {
                         double near = 99.0, part = 0.0;
@@ -340,11 +341,27 @@ namespace SmuckoDome.Tests.PlayMode
                             slow = Math.Min(slow, f < 20 ? me.Kart.Velocity.Length() : 99.0);
                             // how much of the picture: 32 x 18 spots of it
                             var over = new bool[32 * 18];
-                            foreach (var (at, r, much, flat) in view.Clouds())
+                            var clouds = view.Clouds().ToList();
+                            foreach (var fx in UnityEngine.Object.FindObjectsByType<NearFade>(FindObjectsSortMode.None))   // (the packs' effects, a picture on)
+                            {
+                                fx.GetComponentInChildren<ParticleSystem>().Simulate(1f / 60f, true, false, false);
+                                if (NearFade.On)
+                                    fx.Step(rig.Cam.transform.position);
+                                foreach (var ps in fx.GetComponentsInChildren<ParticleSystem>())
+                                {
+                                    var bits = new ParticleSystem.Particle[ps.particleCount];
+                                    ps.GetParticles(bits);
+                                    foreach (var b in bits)
+                                        clouds.Add((ps.main.simulationSpace == ParticleSystemSimulationSpace.Local ? ps.transform.TransformPoint(b.position) : b.position,
+                                            b.GetCurrentSize(ps) * ps.transform.lossyScale.x * 0.4f, b.GetCurrentColor(ps).a / 255f, false));
+                                    seen += bits.Length;
+                                }
+                            }
+                            foreach (var (at, r, much, flat) in clouds)
                             {
                                 var v = rig.Cam.WorldToViewportPoint(at);
                                 float d = Vector3.Distance(at, rig.Cam.transform.position);
-                                if (much < 0.12f || flat)
+                                if (much < 0.12f || flat || r < 0.03f)
                                     continue;
                                 if (d < r + 0.3f)   // (in it)
                                     Array.Fill(over, true);
@@ -378,6 +395,36 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                     R.Laps = 99;   // (it doesn't get home first)
                     Pass("", 5.0);
+                    double blast = 0.0;
+                    foreach (double ahead in new[] { 4.0, 7.0, 10.0, 14.0, 20.0 })
+                    {
+                        Clean();
+                        Pass("", 0.8);
+                        var way = -Vec3.Transform(Vec3.UnitZ, me.Kart.Rotation);
+                        // (as FxTable plays a kart race's "boom", which doesn't where nothing is drawn)
+                        var row = FxTable.Row("boom", "kart")!.Value;
+                        if (Resources.Load<GameObject>("Models/fx/" + row.Fx) is { } prefab)
+                        {
+                            var go = UnityEngine.Object.Instantiate(prefab, (me.Kart.Position + way * (float)ahead + Vec3.UnitY * 0.4f).ToUnity(), Quaternion.identity);
+                            go.transform.localScale = prefab.transform.localScale * (1.2f * row.Scale);
+                            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true))
+                            {
+                                var main = ps.main;
+                                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                            }
+                            go.AddComponent<NearFade>();
+                        }
+                        most = 0.0;
+                        Pass("boom " + ahead + " m ahead", 1.2, _ => me.Kart.Velocity = Vec3.Normalize(-Vec3.Transform(Vec3.UnitZ, me.Kart.Rotation)) * 28f);   // (with a boost on)
+                        blast = Math.Max(blast, most);
+                        foreach (var fx in UnityEngine.Object.FindObjectsByType<NearFade>(FindObjectsSortMode.None))
+                            UnityEngine.Object.DestroyImmediate(fx.gameObject);
+                    }
+                    most = blast;
+                    if (Resources.Load<GameObject>("Models/fx/" + FxTable.Row("boom", "kart")!.Value.Fx) != null)
+                        Assert.Greater(seen, 100, "(the explosion's there)");
+                    if (!clear && seen > 0)
+                        Assert.Greater(blast, 0.33, "(the fault: " + string.Join("; ", say) + ")");
                     foreach (var id in KartRace.InTheRace.Where(x => x != KartRace.Phone))
                         foreach (bool back in new[] { false, true })
                         {
@@ -402,7 +449,7 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     if (rigGo != null)
                         UnityEngine.Object.Destroy(rigGo);
-                    KartItemsView.ClearView = true;
+                    NearFade.On = true;
                     Done();
                 }
             }

@@ -32,19 +32,12 @@ namespace SmuckoDome.Modes.Kart.Items
             /// <summary>A ring on the road or a line of light: long, but it hides nothing.</summary>
             public bool Flat;
             public Color Now;
+            /// <summary>Half its mesh's width at size 1.</summary>
+            public float Half;
         }
 
-        // ---- the driver's view (2026-12-22, the PC in a film: the cloud a kart turns into a tank in stayed where it was, and the camera behind drove through it: one
-        // picture all yellow). A cloud or a flash thins out before the camera gets to it, and none looks bigger than so much of the picture, whoever made it.
-        /// <summary>(tests) off: as it was.</summary>
-        public static bool ClearView = true;
-        /// <summary>Nearer to the camera than this there's nothing of it, from there on all of it (m); as large at most as this times how far off it is.</summary>
-        public const float ClearFrom = 3f, ClearTo = 4.8f, ClearSize = 0.45f;
-
+        // (a cloud or a flash thins out before the camera gets to it, and none looks bigger than so much of the picture: NearFade, as the packs' explosions do)
         Transform? Eye => M.Gs.RigImpl is SmuckoDome.Game.Camera.CameraRig { Cam: { } cam } ? cam.transform : null;
-
-        /// <summary>Is this the kart the camera's behind (mine, or whoever I'm watching)?</summary>
-        public bool Mine(int pid) => pid == (M.Gs.RigImpl is { WatchPeer: not 0 } rig ? rig.WatchPeer : M.MyPid);
 
         /// <summary>(tests) every cloud and flash as drawn: where, how far it reaches, how much there is of it (0..1).</summary>
         public IEnumerable<(Vector3 At, float R, float Much, bool Flat)> Clouds()
@@ -223,22 +216,18 @@ namespace SmuckoDome.Modes.Kart.Items
                 var size = Vector3.Lerp(b.S0, b.S1, u);
                 if (b.R == null)
                 {
-                    if (eye != null && ClearView)   // (a shield, a bottle: not into the lens either)
-                        size *= Mathf.InverseLerp(1f, 2.2f, Vector3.Distance(eye.position, b.T.position));
+                    if (eye != null && NearFade.On)   // (a shield, a bottle, a gold bar: not into the lens either)
+                        size *= Mathf.InverseLerp(1.2f, 4f, Vector3.Distance(eye.position, b.T.position));
                     b.T.localScale = size;
                     continue;
                 }
                 var c = Color.Lerp(b.C0, b.C1, u);
-                if (eye != null && ClearView)
+                if (eye != null && NearFade.On && !b.Flat)
                 {
-                    float d = Vector3.Distance(eye.position, b.T.position), most = Mathf.Max(size.x, size.y, size.z), k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ClearFrom, ClearTo, d));
-                    if (!b.Flat && most > d * ClearSize)
-                        size *= d * ClearSize / most;
-                    c = b.Puff ? new Color(c.r, c.g, c.b, c.a * k) : new Color(c.r * k, c.g * k, c.b * k, c.a);
-                    b.R.enabled = k > 0.01f;
+                    float reach = Mathf.Max(size.x, size.y, size.z) * (b.Puff ? 0.8f : b.Half), most = NearFade.Most(Vector3.Distance(eye.position, b.T.position));
+                    if (reach > most)
+                        size *= most / reach;
                 }
-                else
-                    b.R.enabled = true;
                 b.T.localScale = size;
                 b.Now = c;
                 KartKit.Tint(b.R, c);
@@ -262,7 +251,7 @@ namespace SmuckoDome.Modes.Kart.Items
             g.transform.localScale = s0;
             KartKit.Tint(r, c0);
             _bits.Add(new Bit { T = g.transform, R = r, V = v, S0 = s0, S1 = s1, C0 = c0, C1 = c1, Life = life, On = on, Puff = smoke, Roll = smoke ? R(1f, 359f) : 0f,
-                Flat = mesh == KartKit.Ring || mesh == KartKit.Beam, Now = c0 });
+                Flat = mesh == KartKit.Ring || mesh == KartKit.Beam, Now = c0, Half = Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.y, mesh.bounds.extents.z) });
         }
 
         /// <summary>A part that flies off, tumbles and falls (it is this list's now).</summary>

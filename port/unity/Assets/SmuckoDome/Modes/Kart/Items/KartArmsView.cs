@@ -208,16 +208,6 @@ namespace SmuckoDome.Modes.Kart.Items
             return Tr.TransformPoint((left ? LeftAt : ReadyAt) + new Vector3(0f, 0.05f, back ? -len : len));
         }
 
-        /// <summary>A puff this kart makes. For whoever drives it (or watches it) it comes along with the kart, half as big and gone twice as soon: the camera's right behind.
-        /// Everybody else sees the big one, standing where it was made.</summary>
-        void Cloud(Vector3 p, Vector3 v, float k, Color c, float life = 0.7f)
-        {
-            if (_v.Mine(_pid) && KartItemsView.ClearView)
-                _v.Smoke(p, v * 0.5f + _vel, k * 0.5f, c, life * 0.5f);
-            else
-                _v.Smoke(p, v, k, c, life);
-        }
-
         /// <summary>It was fired: the gun drops level, flashes, kicks; or the thing does its own trick.</summary>
         public void Use(KartItemDef d, bool back)
         {
@@ -238,7 +228,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     for (int i = 0; i < 9; i++)
                         _v.Tracer(m, m + Quaternion.AngleAxis(_v.R(-20f, 20f), Vector3.up) * fwd * _v.R(7f, 10f));
                     for (int i = 0; i < 5; i++)
-                        Cloud(m + fwd * _v.R(0f, 1.5f), fwd * _v.R(2f, 6f) + Vector3.up, _v.R(0.8f, 1.5f), new Color(0.92f, 0.9f, 0.86f, 0.55f));
+                        _v.Smoke(m + fwd * _v.R(0f, 1.5f), fwd * _v.R(2f, 6f) + Vector3.up, _v.R(0.8f, 1.5f), new Color(0.92f, 0.9f, 0.86f, 0.55f));
                     break;
                 }
                 case "rpg":
@@ -247,7 +237,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     _v.Flash(m, fwd, 1.2f, _root);
                     _v.Flash(Muzzle(!back), -fwd, 1.8f, _root);
                     for (int i = 0; i < 6; i++)
-                        Cloud(Muzzle(!back) - fwd * _v.R(0f, 1.6f), -fwd * _v.R(2f, 7f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(0.95f, 0.93f, 0.9f, 0.6f));
+                        _v.Smoke(Muzzle(!back) - fwd * _v.R(0f, 1.6f), -fwd * _v.R(2f, 7f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(0.95f, 0.93f, 0.9f, 0.6f));
                     break;
                 }
                 case "revolver":
@@ -259,14 +249,14 @@ namespace SmuckoDome.Modes.Kart.Items
                         _v.Tracer(m, to);
                     if (hit)
                         _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 1.3f, Vector3.one * 0.3f, new Color(3f, 2.4f, 0.9f), new Color(1.5f, 0.4f, 0f), 0.14f);
-                    Cloud(m, fwd * 2f + Vector3.up, 0.8f, new Color(0.92f, 0.9f, 0.86f, 0.5f));
+                    _v.Smoke(m, fwd * 2f + Vector3.up, 0.8f, new Color(0.92f, 0.9f, 0.86f, 0.5f));
                     break;
                 }
                 case "clingy":
                 {
                     _v.Flash(Tr.position - Tr.forward + Vector3.up * 0.6f, -Tr.forward, 1.8f, _root);
                     for (int i = 0; i < 7; i++)
-                        Cloud(Tr.position + Vector3.up * 0.7f - Tr.forward * _v.R(0f, 1.6f), -Tr.forward * _v.R(2f, 6f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(1f, 0.86f, 0.84f, 0.6f));
+                        _v.Smoke(Tr.position + Vector3.up * 0.7f - Tr.forward * _v.R(0f, 1.6f), -Tr.forward * _v.R(2f, 6f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(1f, 0.86f, 0.84f, 0.6f));
                     break;
                 }
                 case "gunship":   // a red flare goes up
@@ -274,7 +264,7 @@ namespace SmuckoDome.Modes.Kart.Items
                         _v.Glow(KartKit.Ball, Tr.position + Vector3.up, Quaternion.identity, Vector3.one * (0.75f - i * 0.05f), Vector3.one * 0.2f, new Color(3f, 0.3f, 0.2f), new Color(1f, 0.05f, 0f), 1.1f, _vel * 0.8f + Vector3.up * (18f - i * 1.3f));
                     break;
                 case "smoke":
-                    Cloud(Tr.position - Tr.forward * 1.2f, -Tr.forward * 2f + Vector3.up, 1.4f, new Color(0.75f, 0.72f, 0.8f, 0.7f));
+                    _v.Smoke(Tr.position - Tr.forward * 1.2f, -Tr.forward * 2f + Vector3.up, 1.4f, new Color(0.75f, 0.72f, 0.8f, 0.7f));
                     break;
                 case "tank":
                     Shell(back);
@@ -302,7 +292,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 case "huffer":
                 case "strapon":
                     for (int i = 0; i < 4; i++)
-                        Cloud(Tr.position - Tr.forward * 1.1f, -Tr.forward * _v.R(1f, 4f) + Tr.right * _v.R(-1.5f, 1.5f) + Vector3.up, _v.R(0.5f, 1f), new Color(0.9f, 0.93f, 1f, 0.5f));
+                        _v.Smoke(Tr.position - Tr.forward * 1.1f, -Tr.forward * _v.R(1f, 4f) + Tr.right * _v.R(-1.5f, 1.5f) + Vector3.up, _v.R(0.5f, 1f), new Color(0.9f, 0.93f, 1f, 0.5f));
                     if (d.Id == "huffer")   // the empty bottle goes over your shoulder
                     {
                         var g = KartWeaponArt.Make(_root, "huffer", 0.75f);
@@ -482,10 +472,10 @@ namespace SmuckoDome.Modes.Kart.Items
             {
                 var d = Quaternion.AngleAxis(_v.R(-13f, 13f), Vector3.up) * Quaternion.AngleAxis(_v.R(-4f, 8f), Tr.right) * back;
                 float k = _v.R(1.5f, 2.6f);
-                _v.Glow(KartKit.Puff, m + d * 0.4f, Quaternion.Euler(_v.R(0, 360), _v.R(0, 360), 0), Vector3.one * 0.35f, Vector3.one * k, i == 0 ? new Color(1.5f, 0.85f, 0.22f) : new Color(1.4f, 0.32f, 0.04f), new Color(0.45f, 0.04f, 0f), 0.34f, _vel * (_v.Mine(_pid) ? 0.9f : 0.55f) + d * _v.R(13f, 18f));
+                _v.Glow(KartKit.Puff, m + d * 0.4f, Quaternion.Euler(_v.R(0, 360), _v.R(0, 360), 0), Vector3.one * 0.35f, Vector3.one * k, i == 0 ? new Color(1.5f, 0.85f, 0.22f) : new Color(1.4f, 0.32f, 0.04f), new Color(0.45f, 0.04f, 0f), 0.34f, _vel * 0.55f + d * _v.R(13f, 18f));
             }
             if (_shots % 5 == 0)
-                Cloud(m + back * 5f + Vector3.up, back * 3f + Vector3.up * 3f, 1.6f, new Color(0.14f, 0.12f, 0.12f, 0.5f), 0.8f);
+                _v.Smoke(m + back * 5f + Vector3.up, back * 3f + Vector3.up * 3f, 1.6f, new Color(0.14f, 0.12f, 0.12f, 0.5f), 0.8f);
         }
 
         /// <summary>A gun that's emptying itself: flashes, tracers toward whoever it's on, brass over the side.</summary>
@@ -558,9 +548,7 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             else if (!up && _shield != null)
             {
-                for (int i = 0; i < 6; i++)
-                    Cloud(Tr.position + Vector3.up * 0.5f, new Vector3(_v.R(-3f, 3f), _v.R(1f, 3f), _v.R(-3f, 3f)), _v.R(1f, 1.8f), new Color(0.92f, 0.92f, 0.95f, 0.7f), 0.6f);
-                _v.Fling(_shield, _vel * (_v.Mine(_pid) ? 1f : 0.5f) - Tr.forward * 4f + Vector3.up * 8f + Tr.right * _v.R(-3f, 3f));   // it took one (or its time was up)
+                _v.Fling(_shield, _vel * 0.5f - Tr.forward * 4f + Vector3.up * 8f + Tr.right * _v.R(-3f, 3f));   // it took one (or its time was up)
                 _shield = null;
             }
         }
