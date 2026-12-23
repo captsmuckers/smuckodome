@@ -396,3 +396,22 @@ materials, textures and prefabs; no scripts, characters, scenes or project setti
 
 The casino's wood, brass, steel, leather, felt and carpet are not here: they are CC0, in git (`Resources/Casino/Kit`, used by
 `App/Casino/CasinoKit.cs`), so the machines look right without any pack.
+
+## THE YARD (2026-12-23): the back lot of a roadhouse
+
+Each area has its own setup file: `ThirdPartySetup.YardLot / .YardGarage / .YardToys / .YardGames.cs` (its packages, its pieces
+`yard/<name>`); `ThirdPartySetup.Yard.cs` calls them and has what everybody may use:
+
+| Source | Folder | Made |
+|---|---|---|
+| Poly Haven models (CC0; `tools/yard_models.sh` puts them, glTF with 1k textures, into the downloads folder's `assets3/`) | `PolyHaven/<id>/` | `yard/barrel_stove`, `fire_pit`, `plastic_chair`, `folding_chair`, `table`, `picnic_table`, `bench`, `sofa`, `metal_stool`, `boombox`, `beer_crate_a / _b`, `can`, `spray_can`, `trashbag`, `trash_can`, `trash_can_rust`, `cardboard_box`, `propane`, `generator`, `tool_chest`, `tool_cart`, `hand_truck`, `tyre`, `wheelchair`, `wine_barrel`, `barrel_old`, `chalkboard`, `mirror`, `wall_lamp`, `lamp_industrial`, `lamp_caged`, `security_light` |
+| Idyllic Fantasy Nature (already in) | `IdyllicNature/` | `yard/tree_a..d`, `bush_a / _b`, `weeds_a..c`: copies with dusty, dark leaves (the pack's leaves shine bright green in any light) |
+| Office Pack - Free (nappin) | `OfficePack/` | `yard/office_chair` |
+
+Scanned models are heavy (3,000 to 40,000 triangles): `FarMeshes` gives each mesh its own coarser versions (Unity's Mesh LOD), and
+they are sized for things you walk up to, not for rows of fifty. Looked at in the yard's evening light and left out: Poly Haven's
+chain-link fence (too heavy; `surface/chainlink` does it), fire escape, buoy, electricity poles, street lamp (Victorian); the Apartment
+Kit's bathtub (a corner shower). Sketchfab needs an account, so its models are not fetched.
+
+How the lot uses the packs: `App/Yard/YardLot.cs` (walls, containers, tin halls, roadhouse, trees, bulbs) and `YardLook.cs` (the evening).
+Without them the yard draws its plain shapes, in the same evening light.

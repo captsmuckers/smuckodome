@@ -131,6 +131,7 @@ namespace SmuckoDome.Editor
             n += FetchMapPacks(root);   // (both map passes: ThirdPartySetup.MapsPb.cs, ThirdPartySetup.MapsKart.cs)
             n += FetchRokoko(root);
             n += FetchActorCore(root);
+            n += FetchYard(root);
             n += FetchLounge(root);   // (LILITH'S lounge: ThirdPartySetup.Lounge.cs)
             n += FetchCasino(root);   // (the casino floor: ThirdPartySetup.Casino.cs)
             if (n > 0)
