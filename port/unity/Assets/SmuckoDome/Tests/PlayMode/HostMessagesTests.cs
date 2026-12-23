@@ -195,5 +195,53 @@ namespace SmuckoDome.Tests.PlayMode
             }
             Assert.Greater(Vec3.Distance(was, body.Position), 0.5f, "and then walks on as ever");
         }
+
+        /// <summary>k inputs a tick for everybody's one: how fast the body walks (m/s), once what was saved up is used.</summary>
+        static IEnumerator Speed(ushort port, int k, Action<double> done)
+        {
+            using var srv = SessionPeer.Server(port, true, new PredictModes());
+            srv.Session.RequestMode("predlab");
+            using var cl = Hand("Fast", port, new PredictModes());
+            srv.Node.MaxFrameTicks = 1;
+            cl.Node.MaxFrameTicks = 1;
+            yield return NetHandshakeTests.Until(() => cl.Net.MyId != 0 && srv.Session.PlayersByPeer.ContainsKey(cl.Net.MyId), 10, "a body");
+            yield return srv.WaitTicks(1.0);
+            var body = srv.Session.PlayersByPeer[cl.Net.MyId];
+            var msg = new InputMsg();
+            uint seq = 100;
+            cl.AfterTick += () =>
+            {
+                for (int left = k; left > 0;)
+                {
+                    int n = Math.Min(left, msg.Frames.Length);
+                    for (int i = n - 1; i >= 0; i--)
+                        msg.Frames[i] = Go(++seq);   // (newest first)
+                    msg.Count = n;
+                    cl.Net.ToServer(msg, Delivery.Unreliable);
+                    left -= n;
+                }
+            };
+            yield return srv.WaitTicks(1.5);
+            var a = body.Position;
+            long t0 = srv.Ticks;
+            double r0 = Time.realtimeSinceStartupAsDouble;
+            yield return srv.WaitTicks(2.0);
+            // (a loaded machine drops ticks: an honest one walks a step a tick, a cheat may have what the clock allows)
+            double ticks = (srv.Ticks - t0) / 60.0, secs = k == 1 ? ticks : Math.Max(ticks, Time.realtimeSinceStartupAsDouble - r0);
+            done(Vec3.Distance(a, body.Position) / secs);
+        }
+
+        [UnityTest]
+        public IEnumerator MoreInputsAreNoFasterWalk()
+        {
+            double one = 0, two = 0, five = 0;
+            yield return Speed(LabPort.At(6), 1, v => one = v);
+            yield return Speed(LabPort.At(7), 2, v => two = v);
+            yield return Speed(LabPort.At(8), 5, v => five = v);
+            Debug.Log("PCLAB walk m/s with 1, 2, 5 inputs a tick: " + one.ToString("F2") + " " + two.ToString("F2") + " " + five.ToString("F2"));
+            Assert.Greater(one, 4.0, "an honest walk");
+            Assert.LessOrEqual(two, one * 1.1, "twice the inputs");
+            Assert.LessOrEqual(five, one * 1.1, "five times the inputs");
+        }
     }
 }

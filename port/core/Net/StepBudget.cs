@@ -15,7 +15,7 @@ namespace SmuckoDome.Core.Net
         /// <summary>The most that is kept: everything the session holds for a late burst (24 to catch up on, 6 queued) and a few.</summary>
         public const double Kept = 36;
 
-        double _left = Kept, _at;
+        double _left = Kept, _at, _ahead;
         bool _any;
 
         /// <summary>A host tick, at `now` seconds of real time. Time counts by whichever ran further, the tick or the clock: a host that
@@ -23,8 +23,14 @@ namespace SmuckoDome.Core.Net
         public void Tick(double now, double rate = 60)
         {
             double due = 1;
-            if (_any && now > _at)
-                due = Math.Max(due, (now - _at) * rate);
+            // (how far the clock is ahead of the ticks; a tick that comes early makes up for the one before, not on top of it)
+            _ahead += (_any ? Math.Max(0, now - _at) * rate : 1) - 1;
+            if (_ahead > 0)
+            {
+                due += _ahead;
+                _ahead = 0;
+            }
+            _ahead = Math.Max(_ahead, -6);
             _any = true;
             _at = now;
             _left = Math.Min(Kept, _left + due * Slack);

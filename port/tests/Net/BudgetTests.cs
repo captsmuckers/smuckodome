@@ -39,7 +39,12 @@ namespace SmuckoDome.Core.Tests.Net
         public void MoreInputsAreNotMoreSteps()
         {
             foreach (int k in new[] { 2, 6, 26 })
+            {
                 Assert.LessOrEqual(Walk(i => k).Steps, 3600 * StepBudget.Slack + StepBudget.Kept + 1, k + " a tick");
+                // the ticks themselves come in pairs, or by hand with no clock at all
+                Assert.LessOrEqual(Walk(i => k, 3600, i => i / 2 / 30.0).Steps, 3600 * StepBudget.Slack + StepBudget.Kept + 3, k + " a tick, ticks in pairs");
+                Assert.LessOrEqual(Walk(i => k, 3600, i => 0).Steps, 3600 * StepBudget.Slack + StepBudget.Kept + 1, k + " a tick, by hand");
+            }
             // standing still first saves up no more than what a late burst needs
             Assert.LessOrEqual(Walk(i => i < 3000 ? 0 : 26, 3060).Steps, 60 * StepBudget.Slack + StepBudget.Kept + 1);
         }
