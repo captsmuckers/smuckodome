@@ -314,7 +314,7 @@ namespace SmuckoDome.Modes.Kart
                 return;
             if (Game.IsServer)
             {
-                float k = ThingsBetween ? Gs.TickFrac : 1f;
+                float k = ThingsBetween ? RaceFrac : 1f;
                 foreach (var t in Race!.Things)
                     if (SeenThings.TryGetValue(t.Id, out var s))
                     {

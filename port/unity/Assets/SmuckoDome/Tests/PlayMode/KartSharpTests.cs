@@ -431,6 +431,55 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(found, 0.05, "a tick finds its last pose");
         }
 
+        /// <summary>The PC measured it (2026-12-23): on 11 of 12 tracks the hazards stood still in every other picture on the host's screen. The time
+        /// they're drawn at goes on evenly at 120 pictures a second, the race's own clock isn't touched, and it stands still on the results.</summary>
+        [UnityTest]
+        public IEnumerator TheHazardsAreDrawnBetweenTicks()
+        {
+            KartRaceMode.LabOverride = "kart";
+            KartRaceMode.TrackArg = "snow";
+            KartRaceMode.CupState = null;
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                var gs = srv.Session;
+                gs.ServerLoadMode("kart");
+                var m = (KartRaceMode)gs.Mode!;
+                double acc = 0.0, last = -1.0, off = 0.0, behind = 0.0;
+                gs.TickClock = () => acc * 60.0;
+                int n = 0;
+                for (int f = 0; f < 120 * 30 && n < 240; f++)
+                {
+                    for (acc += 1.0 / 120.0; acc >= 1.0 / 60.0 - 1e-9; acc -= 1.0 / 60.0)
+                        gs.Tick();
+                    acc = Math.Max(acc, 0.0);
+                    if (m.Race!.State != "race" || m.Race.RaceT < 0.1)
+                        continue;
+                    Assert.AreEqual(m.Race.RaceT, m.HazClock, 1e-9, "the race's own clock is the rules'");
+                    if (n++ > 0)
+                        off = Math.Max(off, Math.Abs(m.HazSeen - last - 1.0 / 120.0));
+                    last = m.HazSeen;
+                    behind = Math.Max(behind, m.HazClock - m.HazSeen);
+                }
+                Assert.AreEqual(240, n, "the race was on");
+                Assert.Less(off, 1e-4, "even steps");
+                Assert.Less(behind, 1.0 / 60.0 + 1e-6, "a tick behind at most");
+                gs.SetState("results");
+                acc = 0.0;
+                double a = m.HazSeen;
+                acc = 0.5 / 60.0;
+                Assert.AreEqual(a, m.HazSeen, 1e-12, "no to and fro while the race isn't ticked");
+            }
+            finally
+            {
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+                KartRaceMode.CupState = null;
+            }
+            yield return null;
+        }
+
         /// <summary>The PC saw a kart at 26 m/s move 0.24 m in one tick and 0.43 in the next. Eight CPUs race: every tick a kart moves as far as its speed
         /// says, unless a wall, another kart or a rescue had a hand in it.</summary>
         [UnityTest]
