@@ -111,13 +111,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Later(() => Elsewhere(shapes));
             else if (Shown)
             {
-                _away.Enqueue(new Away(shapes));
+                _away.Enqueue(new Away(shapes, _whose));
                 Send();
             }
         }
 
+        readonly Away.Whose _whose = new Away.Whose();
+
         /// <summary>How many of the shapes elsewhere may be under way or waiting to be fetched: what they hold in memory in between.</summary>
-        static readonly int Abroad = Math.Clamp(Environment.ProcessorCount - 1, 2, 10);
+        static readonly int Abroad = Math.Min(Crew.Hands, 10);
 
         void Send()
         {
@@ -200,6 +202,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>track.gd:281-285 build: what's solid now, the looks from the next frame on (<see cref="BuildMore"/>).</summary>
         public void Build_()
         {
+            Crew.ThisIsMain();
             Pics.Begin(this);   // (the pictures are painted meanwhile, on other cores)
             _queueing = true;
             try
@@ -222,7 +225,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>Every drawn frame until <see cref="Ready"/>: the next pieces, then the pictures as they get dry.</summary>
         public void BuildMore(double ms = LaterMs)
         {
-            if (Ready || !_built)
+            if (Ready || !_built || _whose.Left)
                 return;
             try
             {
@@ -270,6 +273,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             long t0 = Stopwatch.GetTimestamp();
             bool Time() => (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency < ms;
             bool all = double.IsPositiveInfinity(ms);
+            // (a small machine, under the flag: rather than draw it once more, rest till the workers have something)
+            bool rest = Crew.Few && ms >= LaterCovered && !all;
             while (Time())
             {
                 bool put = Fetch(false), hold = _later.Count > 0 && _waits.TryGetValue(_later.Peek(), out var till) && !till();
@@ -277,8 +282,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     put = Fetch(true);
                 else if (_later.Count > 0 && !hold)
                     Next();
-                else if (!put)
-                    break;
+                else if (!put && !(Pics.Wet > 0 && Pics.Fill()))
+                {
+                    if (!rest || _away.Count == 0 && Pics.Wet == 0)
+                        break;
+                    System.Threading.Thread.Sleep(1);
+                }
             }
             while (all && Fetch(true)) { }
             if (all)
@@ -291,13 +300,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Ready = true;
         }
 
-        /// <summary>The mode is going, perhaps with half the track unbuilt.</summary>
+        /// <summary>The mode is going, perhaps with half the track unbuilt: nothing is waited for.</summary>
         public void Leave()
         {
-            _later.Clear();
-            _away.Clear();
-            Pics.Finish(this);   // (not if another track has begun its own: that one fills what's left)
-            Gone();
+            if (_whose.Left)
+                return;
+            _whose.Leave();   // (the shapes still being worked out are for nobody now)
+            try
+            {
+                _later.Clear();
+                _away.Clear();
+                Pics.Leave(this);
+                Grove.Clear();
+            }
+            finally
+            {
+                Gone();
+            }
         }
     }
 }
