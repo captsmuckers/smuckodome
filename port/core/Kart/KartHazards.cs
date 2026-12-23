@@ -172,27 +172,36 @@ namespace SmuckoDome.Core.Kart
         /// The great events' standing water and crowds don't count, nor waiting beside one.</summary>
         void NearMiss(KartRacer r, Vector2 pos, double dt)
         {
+            if (r.Kart == null || !NearMissed(T, r, pos, Flat(r.Kart.Velocity).LengthGd(), RaceT, dt, Tune))
+                return;
+            r.Near++;
+            Count("near_misses");
+            GiveBoost(r, Tune.NearT, Tune.NearPow);
+            H.Snd("whoosh", KartPos(r), 1.0, 1.5);
+        }
+
+        /// <summary>That rule for one kart and one tick (its By and NearCd; HazT and OverT its mercy): true as the boost is due. The server; and a joined
+        /// driver's own machine for its own kart: the hazards go by the race clock, so it needn't wait to be told.</summary>
+        public static bool NearMissed(KartTrack t, KartRacer r, Vector2 pos, double speed, double raceT, double dt, KartTune tune)
+        {
             r.NearCd = Math.Max(0.0, r.NearCd - dt);
             if (r.By != null)
             {
-                if (r.By.At(RaceT).S == KartHazardState.Active && r.By.Reaches(pos, RaceT, HazGrow + Tune.NearM))
-                    return;
+                if (r.By.At(raceT).S == KartHazardState.Active && r.By.Reaches(pos, raceT, HazGrow + tune.NearM))
+                    return false;
                 r.By = null;
                 r.NearCd = 4.0;
-                r.Near++;
-                Count("near_misses");
-                GiveBoost(r, Tune.NearT, Tune.NearPow);
-                H.Snd("whoosh", KartPos(r), 1.0, 1.5);
-                return;
+                return true;
             }
-            if (r.NearCd > 0.0 || r.OverT > 0.0 || r.Kart == null || Flat(r.Kart.Velocity).LengthGd() < Tune.Top * 0.7)
-                return;
-            foreach (var h in T.Hazards)
-                if (h.Shortcut < 0 && h.On < 5.0 && h.At(RaceT).S == KartHazardState.Active && h.Reaches(pos, RaceT, HazGrow + Tune.NearM))
+            if (r.NearCd > 0.0 || r.OverT > 0.0 || speed < tune.Top * 0.7)
+                return false;
+            foreach (var h in t.Hazards)
+                if (h.Shortcut < 0 && h.On < 5.0 && h.At(raceT).S == KartHazardState.Active && h.Reaches(pos, raceT, HazGrow + tune.NearM))
                 {
                     r.By = h;
-                    return;
+                    break;
                 }
+            return false;
         }
 
         /// <summary>The engine put the kart back on the road: no hazard hits it for a moment.</summary>
