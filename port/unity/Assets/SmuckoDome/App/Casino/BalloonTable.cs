@@ -136,8 +136,8 @@ namespace SmuckoDome.App.Lobby
             Bld.Collider(Root, new Vec3(1.0f, 1.3f, 1.0f), Centre() + new Vec3(0, 0.65f, 0));
             if (Bld.Draws)
             {
-                Bld.Cyl(Root, 0.45, 1.0, Centre() + new Vec3(0, 0.5f, 0), new Rgba(0.95f, 0.95f, 0.95f), default, false);
-                BalloonGo = Bld.Box(Root, new Vec3(1, 1, 1), Centre() + new Vec3(0, 1.32f + 0.5f, 0), new Rgba(1.0f, 0.2f, 0.45f), default, false);
+                _look = new BalloonLook(Root, Centre().ToUnity());
+                BalloonGo = _look.Go;
                 // balloon.gd:509-518: the multiplier on the balloon's front (placed and sized each frame in ClientTick)
                 _multT = Bld.LabelText(Root, "", Centre() + new Vec3(0, 1.32f, 0), 96, new Rgba(1, 1, 1), false, 0.004, 16,
                     new Rgba(0.45f, 0.02f, 0.15f), 180.0, false);
@@ -396,6 +396,7 @@ namespace SmuckoDome.App.Lobby
         public readonly Rgba[] StationCol = new Rgba[B.Stations];
         public int Outs, Pops;
         public GameObject? BalloonGo;
+        BalloonLook? _look;
         /// <summary>The drawn scoreboard, multiplier and station signs (null where nothing draws); DrawTexts copies the fields in.</summary>
         WText? _boardT, _multT;
         readonly WText?[] _stT = new WText?[B.Stations];
@@ -565,18 +566,14 @@ namespace SmuckoDome.App.Lobby
                 BoardText = "BETS IN: " + CWho.Count + "\nINFLATING IN " + (long)Math.Ceiling(CLeft);
             }
             ShownMult = m;
-            if (BalloonGo != null)
-            {
-                float r = (float)Radius(m);
-                BalloonGo.SetActive(!Popped);
-                BalloonGo.transform.localScale = new Vector3(r * 2f, r * 2.2f, r * 2f);
-                BalloonGo.transform.localPosition = (Centre() + new Vec3(0, 1.32f + r * 1.1f, 0)).ToUnity();
-            }
+            bool gone = Popped || CPh == "pop";   // (who walks in after the bang finds it gone)
+            double fine = CPh == "up" ? Math.Min(B.Cap, Math.Exp(B.Rate * T)) : 1.0;   // (the same climb, not rounded to 0.01: it swells evenly)
+            _look?.Tick(dt, fine, CPh == "up" && !gone, gone, Popped ? PoppedAt : 0.0);
             if (_multT != null)
             {
                 // balloon.gd:639-641: on the balloon's front, the multiplier while it rises, the countdown during bets
-                float r = (float)Radius(m);
-                _multT.gameObject.SetActive(!Popped);
+                float r = (float)Radius(fine);
+                _multT.gameObject.SetActive(!gone);
                 _multT.transform.localPosition = (Centre() + new Vec3(0, 1.32f + r * 1.1f, -r - 0.02f)).ToUnity();
                 _multT.Text = CPh == "up" ? "×" + GdFormat.F("%.2f", m) : (CPh != "bets" ? "" : ((long)Math.Ceiling(Math.Max(0.0, CLeft))).ToString());
                 double px = 0.0028 + 0.0016 * r;

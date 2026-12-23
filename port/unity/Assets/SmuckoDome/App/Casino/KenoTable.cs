@@ -205,12 +205,11 @@ namespace SmuckoDome.App.Lobby
             MCollider(new Vec3(0.45f, 1.75f, 1.6f), new Vec3(-0.18f, 1.9f, 0));
             if (!Bld.Draws)
                 return;
-            Bld.Box(Mroot, new Vec3(0.8f, 1.05f, 1.6f), new Vec3(0, 0.52f, 0), Dark(Tint, 0.25f), default, false);
-            Bld.Box(Mroot, new Vec3(0.45f, 1.75f, 1.6f), new Vec3(-0.18f, 1.9f, 0), Dark(Tint, 0.25f), default, false);
+            WingCab.Keno(Mroot, Tint);
             Bld.Box(Mroot, new Vec3(0.62f, 0.4f, 0.95f), Board - n * 0.2f, new Rgba(0.06f, 0.05f, 0.12f), new Vec3(0, 0, -(float)BoardTilt), false);
             Bld.Box(Mroot, new Vec3(0.6f, 0.45f, 1.7f), new Vec3(-0.1f, 3.0f, 0), new Rgba(0.08f, 0.06f, 0.14f), default, false);
             CasinoSigns.Plate(Mroot, "keno", "KENO", 'c', new Vec3(0.2f, 3.02f, 0), 0.56f, 90f);   // (keno.gd:263)
-            BuildLed(new Vec3(0.08f, 2.3f, 0), 1.2f, 0.26f);   // (keno.gd:264)
+            BuildLed(new Vec3(0.08f, 2.42f, 0.29f), 0.88f, 0.30f);   // (keno.gd:264; beside the cage)
             // keno.gd:313-323: the pay table, a sign on the cabinet's right (Draw fills it from PayLines)
             Bld.Box(Mroot, new Vec3(0.04f, 0.9f, 0.36f), new Vec3(0.06f, 1.0f + 0.45f + 0.05f, -0.62f), new Rgba(0.05f, 0.04f, 0.08f), default, false);
             _payT = Bld.LabelText(Mroot, PayLines, new Vec3(0.085f, 1.5f, -0.65f), 40, new Rgba(1, 0.9f, 0.5f), false, 0.001, 0, null, 90.0, false);
@@ -230,58 +229,46 @@ namespace SmuckoDome.App.Lobby
                 b.gameObject.SetActive(false);
                 _balls.Add((b, r, l));
             }
-            // keno.gd:287-310: the bubble, a glass dome with balls tumbling in it during a draw
-            var dome = SmuckoDome.Game.World.Mats.Prim(UnityEngine.PrimitiveType.Sphere);
-            UnityEngine.Object.DestroyImmediate(dome.GetComponent<UnityEngine.Collider>());
-            dome.name = "keno bubble";
-            dome.transform.SetParent(Mroot, false);
-            dome.transform.localPosition = SmuckoDome.Game.Space.GdSpace.ToUnity(BubbleAt);
-            dome.transform.localScale = UnityEngine.Vector3.one * 0.64f;
-            var gm = SmuckoDome.Game.World.Mats.Lit(new UnityEngine.Color(0.75f, 0.9f, 1.0f, 0.22f), "keno glass");
-            gm.SetFloat("_Smoothness", 0.95f);
-            dome.GetComponent<UnityEngine.Renderer>().sharedMaterial = gm;
-            var cols = new[] { new Rgba(1, 0.4f, 0.4f), new Rgba(1, 0.85f, 0.3f), new Rgba(0.4f, 0.75f, 1.0f) };
-            for (int k = 0; k < 9; k++)
-            {
-                var bb = SmuckoDome.Game.World.Mats.Prim(UnityEngine.PrimitiveType.Sphere);
-                UnityEngine.Object.DestroyImmediate(bb.GetComponent<UnityEngine.Collider>());
-                bb.transform.SetParent(dome.transform, false);
-                bb.transform.localScale = UnityEngine.Vector3.one * (0.1f / 0.64f);   // (radius 0.05 inside the 0.64 m dome)
-                SmuckoDome.Game.World.Mats.SetColor(bb.GetComponent<UnityEngine.Renderer>(), cols[k % 3].ToUnity());
-                _bubble.Add(bb.transform);
-            }
-            _dome = dome;
-            dome.SetActive(false);
+            // keno.gd:287-310: the balls that tumble during a draw (a wire cage: KenoLook)
+            _look = new KenoLook(Mroot, GdSpace.ToUnity(Tray(0)), GdSpace.ToUnity(Tray(K.Draw - 1)));
         }
 
-        static readonly Vec3 BubbleAt = new Vec3(-0.1f, 2.88f, 0.58f);
         readonly List<(UnityEngine.Transform B, UnityEngine.Renderer R, SmuckoDome.Game.World.WorldText? L)> _balls = new List<(UnityEngine.Transform, UnityEngine.Renderer, SmuckoDome.Game.World.WorldText?)>();
-        readonly List<UnityEngine.Transform> _bubble = new List<UnityEngine.Transform>();
-        UnityEngine.GameObject? _dome;
-        static UnityEngine.Material? _ballPlain, _ballHit;
-        static UnityEngine.Material BallPlain => _ballPlain != null ? _ballPlain : (_ballPlain = SmuckoDome.Game.World.Mats.Lit(new UnityEngine.Color(0.97f, 0.95f, 0.9f), "keno ball"));
-        static UnityEngine.Material BallHit => _ballHit != null ? _ballHit : (_ballHit = SmuckoDome.Game.World.Mats.Glowing(CHit.ToUnity(), CHit.ToUnity() * 1.2f, "keno ball hit"));
+        KenoLook? _look;
+        static UnityEngine.Material? _ballHit;
+        static UnityEngine.Material BallPlain => KenoLook.Ivory;
+        static UnityEngine.Material BallHit
+        {
+            get
+            {
+                if (_ballHit != null)
+                    return _ballHit;
+                _ballHit = SmuckoDome.Game.World.Mats.Glowing(CHit.ToUnity(), CHit.ToUnity() * 0.55f, "keno ball hit");
+                _ballHit.SetFloat("_Smoothness", 0.88f);
+                return _ballHit;
+            }
+        }
         /// <summary>Per drawn ball: seconds since it left the bubble (its drop and pop), -1 = resting.</summary>
         readonly double[] _ballT = new double[K.Draw];
 
-        /// <summary>keno.gd:452-457 tween: from the bubble to the tray in 0.25 s (quad in), then a pop (1.4 on a hit) over 0.2 s.</summary>
+        /// <summary>keno.gd:452-457 tween: out of the mouth and along the rail to its place (KenoLook.Path), then a pop (1.4 on a hit) over 0.2 s.</summary>
         void BallFrame(int i, double dt)
         {
             if (i >= _balls.Count || _ballT[i] < 0)
                 return;
             _ballT[i] += dt;
-            double t = _ballT[i];
+            float t = (float)_ballT[i], after = t - KenoLook.Run;
             var (b, _, _) = _balls[i];
             bool hit = i < BallsOut.Count && BallsOut[i].Hit;
-            float u = (float)Math.Min(1.0, t / 0.25);
-            b.localPosition = UnityEngine.Vector3.LerpUnclamped(SmuckoDome.Game.Space.GdSpace.ToUnity(BubbleAt), SmuckoDome.Game.Space.GdSpace.ToUnity(Tray(i)), u * u);
+            b.localPosition = KenoLook.Path(GdSpace.ToUnity(Tray(i)), t, 0.062f, out float roll);
+            b.localRotation = UnityEngine.Quaternion.Euler(roll, 0, 0);
             float s = 1f;
-            if (t > 0.25 && t <= 0.33)
-                s = UnityEngine.Mathf.Lerp(1f, hit ? 1.4f : 1f, (float)((t - 0.25) / 0.08));
-            else if (t > 0.33 && t <= 0.45)
-                s = UnityEngine.Mathf.Lerp(hit ? 1.4f : 1f, 1f, (float)((t - 0.33) / 0.12));
+            if (hit && after > 0f && after <= 0.08f)
+                s = UnityEngine.Mathf.Lerp(1f, 1.4f, after / 0.08f);
+            else if (hit && after > 0.08f && after <= 0.2f)
+                s = UnityEngine.Mathf.Lerp(1.4f, 1f, (after - 0.08f) / 0.12f);
             b.localScale = UnityEngine.Vector3.one * s;
-            if (t > 0.45)
+            if (after > 0.2f)
                 _ballT[i] = -1;
         }
 
@@ -416,22 +403,15 @@ namespace SmuckoDome.App.Lobby
         /// <summary>keno.gd:430-463 _process: the balls come out one every BALL_T.</summary>
         protected override void GameClientTick(double dt)
         {
+            Draws(dt);
+            _look?.Tick(dt, Anim != null, Anim?.Shown ?? 0);
+        }
+
+        void Draws(double dt)
+        {
             if (Anim == null)
-            {
-                if (_dome != null)
-                    _dome.SetActive(false);
                 return;
-            }
             Anim.T += dt;
-            if (_dome != null)
-            {
-                _dome.SetActive(true);
-                for (int k = 0; k < _bubble.Count; k++)
-                {
-                    double a = Anim.T * (6.0 + k) + k * 1.7;   // (dome-local, metres / 0.64)
-                    _bubble[k].localPosition = SmuckoDome.Game.Space.GdSpace.ToUnity(new Vec3((float)(Math.Sin(a * 1.3) * 0.18), (float)(Math.Cos(a) * 0.17), (float)(Math.Cos(a * 0.7 + k) * 0.18))) / 0.64f;
-                }
-            }
             for (int i = 0; i < _balls.Count; i++)
                 BallFrame(i, dt);
             int shown = Math.Min(K.Draw, (int)(Anim.T / K.BallT));

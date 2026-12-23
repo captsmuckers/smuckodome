@@ -150,10 +150,8 @@ namespace SmuckoDome.App.Lobby
             MCollider(new Vec3(0.5f, 5.6f, 2.1f), new Vec3(-0.2f, 2.8f, 0));
             if (!Bld.Draws)
                 return;
-            Bld.Box(Mroot, new Vec3(0.1f, 5.6f, 2.2f), new Vec3(-0.38f, 2.8f, 0), new Rgba(0.6f, 0.8f, 1.0f), default, false);
-            Bld.Box(Mroot, new Vec3(0.5f, RowY0 - RowDy - 0.12f, 1.4f), new Vec3(0, (RowY0 - RowDy - 0.12f) * 0.5f, 0), Dark(Tint, 0.45f), default, false);
-            Bld.Cyl(Mroot, 0.16, 3.8, Tower + new Vec3(0, 3.0f, 0), new Rgba(0.42f, 0.27f, 0.13f), default, false);
-            Bld.Box(Mroot, new Vec3(0.06f, 0.26f, 1.06f), new Vec3(0.39f, 1.17f, 0), new Rgba(0.3f, 0.18f, 0.1f), default, false);
+            WingCab.Climb(Mroot, Tint);
+            _look = new ClimbLook(Mroot, (n, row, i) => SmuckoDome.Game.Space.GdSpace.ToUnity(PlankPos(n == 3 ? 1 : 0, row, i) + new Vec3(0, 0.025f, 0)), Up(Foot()), Up(Pile()));
             CasinoSigns.Plate(Mroot, "treehouse", "TREEHOUSE CLIMB", 'g', new Vec3(-0.3f, 5.75f, 0), 0.6f, 90f);   // (climb.gd:212)
             BuildLed(new Vec3(-0.32f, 2.0f, 0.84f), 0.42f, 0.9f);   // (climb.gd:222)
             // climb.gd:235-245: the multiplier by each row of boards (left-aligned, facing the player)
@@ -182,6 +180,16 @@ namespace SmuckoDome.App.Lobby
         public double FallT = -1.0;
         public int Hops, Falls;
         int _lastPath = -1;
+        ClimbLook? _look;
+        static UnityEngine.Vector3 Up(Vec3 v) => SmuckoDome.Game.Space.GdSpace.ToUnity(v);
+
+        /// <summary>What a board shows: 0 plain, 1 the row you're choosing on, 2 one he stood on, 3 rotten (<see cref="PlankCol"/>'s cases).</summary>
+        int PlankLook(int row, int i)
+        {
+            if (row < CRot.Count)
+                return CRot[row].Contains(i) ? 3 : row < CPath.Count && CPath[row] == i ? 2 : 0;
+            return COn && row == CStep ? 1 : 0;
+        }
 
         protected override void ReadView(GdDict<string, object?> s)
         {
@@ -274,6 +282,7 @@ namespace SmuckoDome.App.Lobby
                 KidAt = FallFrom;
                 FallT = 0.0;
                 Falls++;
+                _look?.Break(row, CPath[row]);
                 Sound("clunk", KidAt, 0.8, 0.7);
             }
             else if (CPath.Count != _lastPath || !COn)
@@ -305,6 +314,12 @@ namespace SmuckoDome.App.Lobby
         /// <summary>climb.gd:340-354 _process: the fall into the leaf pile.</summary>
         protected override void GameClientTick(double dt)
         {
+            Fall(dt);
+            _look?.Tick(dt, C.Boards(CDiff), Up(KidAt), FallT, Up(FallFrom), Up(Foot()), Up(Pile()), PlankLook, COn);
+        }
+
+        void Fall(double dt)
+        {
             if (FallT < 0.0)
                 return;
             FallT += dt;
@@ -318,6 +333,8 @@ namespace SmuckoDome.App.Lobby
 
         protected override void OnEnded(string why, long pay, double mult)
         {
+            if (why == "top")
+                _look?.Top();
             After(why == "fell" ? 0.75 : 0.2, () =>
             {
                 ShowEnd(why, pay, mult, "ROTTEN BOARD!");

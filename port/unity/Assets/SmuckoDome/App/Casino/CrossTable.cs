@@ -133,16 +133,13 @@ namespace SmuckoDome.App.Lobby
             MCollider(new Vec3(0.9f, 2.6f, 1.9f), new Vec3(-0.15f, 1.3f, 0));
             if (!Bld.Draws)
                 return;
-            Bld.Box(Mroot, new Vec3(0.9f, 1.0f, 1.9f), new Vec3(-0.15f, 0.5f, 0), Dark(Tint, 0.3f), default, false);
-            Bld.Box(Mroot, new Vec3(0.3f, 1.6f, 1.9f), new Vec3(-0.5f, 1.8f, 0), Dark(Tint, 0.3f), default, false);
-            float width = X.Lanes * LaneW + WalkW * 2.0f;
-            Bld.Box(Mroot, new Vec3(Depth + 0.12f, 0.12f, width + 0.12f), OnStreet(0, 0, -0.06), Dark(Tint, 0.5f), new Vec3(0, 0, -(float)StreetTilt), false);
-            Bld.Box(Mroot, new Vec3(Depth, 0.01f, X.Lanes * LaneW), OnStreet(0, 0, 0.0), new Rgba(0.22f, 0.22f, 0.26f), new Vec3(0, 0, -(float)StreetTilt), false);
+            WingCab.Cross(Mroot, Tint);
+            _look = new CrossLook(Mroot, GdSpace.ToUnity(Street), UnityEngine.Quaternion.LookRotation(GdSpace.ToUnity(-StD()), GdSpace.ToUnity(StN())));
             // cross.gd:186-197: the lane multipliers along the street's top edge, lying on it
             var face = WText.Facing(GdSpace.ToUnity(StN()), GdSpace.ToUnity(-StD()));
             for (int k = 0; k < X.Lanes; k++)
             {
-                var l = Bld.LabelText(Mroot, LaneText(k), OnStreet(LaneA(k), -Depth * 0.5 + 0.05, 0.008), 40, LaneCol(k), false, 0.0011, 6,
+                var l = Bld.LabelText(Mroot, LaneText(k), OnStreet(LaneA(k), -Depth * 0.5 + 0.05, CrossLook.TextH), 40, LaneCol(k), false, 0.0011, 6,
                     new Rgba(0.05f, 0.05f, 0.08f), 0.0, false);
                 if (l != null)
                     l.transform.localRotation = face;
@@ -154,6 +151,7 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>The drawn lane multipliers (null where nothing draws).</summary>
         readonly WText?[] _laneT = new WText?[X.Lanes];
+        CrossLook? _look;
 
         // ------------------------------------------------------------------ client
 
@@ -237,6 +235,12 @@ namespace SmuckoDome.App.Lobby
         /// <summary>cross.gd:303-350 _process: the hit's timing (the drawing is the view's).</summary>
         protected override void GameClientTick(double dt)
         {
+            Hit(dt);
+            _look?.Tick(dt, WalkerLane, BonkT, COn, CStep);
+        }
+
+        void Hit(double dt)
+        {
             if (BonkT < 0.0)
                 return;
             double was = BonkT;
@@ -257,6 +261,8 @@ namespace SmuckoDome.App.Lobby
 
         protected override void OnEnded(string why, long pay, double mult)
         {
+            if (why == "made")
+                _look?.Made();
             After(why == "bonk" ? 0.9 : 0.2, () =>
             {
                 ShowEnd(why, pay, mult, "BONK!");
