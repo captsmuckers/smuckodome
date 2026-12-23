@@ -113,20 +113,45 @@ namespace SmuckoDome.Modes.Kart.Tracks
             sheet.Start();
             void Fill()
             {
-                var px = sheet.Take();
-                if (t == null)
-                    return;
-                if (px is Color32[] small)
-                    t.SetPixels32(small);
-                else
-                    t.SetPixels((Color[])(object)px);
-                t.Apply(t.mipmapCount > 1, true);
+                try
+                {
+                    var px = sheet.Take();
+                    if (t == null)
+                        return;
+                    if (px is Color32[] small)
+                        t.SetPixels32(small);
+                    else
+                        t.SetPixels((Color[])(object)px);
+                    t.Apply(t.mipmapCount > 1, true);
+                }
+                catch (Exception e)
+                {
+                    Failed(name, t, e);
+                }
             }
             if (_by != null)
                 _wet.Add((() => sheet.Done, Fill));
             else
                 Fill();
             return t;
+        }
+
+        /// <summary>A painter failed: this track goes without (plain white, so what's tinted by its material still has its color), and the
+        /// next one that wants the picture has it painted again.</summary>
+        static void Failed(string name, Texture2D t, Exception e)
+        {
+            Debug.LogError("kart picture " + name + " failed");
+            Debug.LogException(e);
+            if (_kept.TryGetValue(name, out var had) && ReferenceEquals(had, t))
+                _kept.Remove(name);
+            Dropped?.Invoke();   // (kept materials have it on them)
+            if (t == null || !t.isReadable)
+                return;
+            var white = new Color[t.width * t.height];
+            for (int i = 0; i < white.Length; i++)
+                white[i] = Color.white;
+            t.SetPixels(white);
+            t.Apply(t.mipmapCount > 1, true);
         }
 
         /// <summary>A picture asked for by name alone (null: not painted yet).</summary>

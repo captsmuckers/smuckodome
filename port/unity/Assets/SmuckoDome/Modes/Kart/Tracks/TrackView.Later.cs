@@ -11,6 +11,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// what is only seen to <see cref="Later"/>. The pieces are built one after another in the order they were handed over; the sums
     /// behind the big shapes are done meanwhile on other cores (<see cref="Elsewhere"/>), and what comes of them is put up as it's ready.
     /// Until <see cref="Ready"/> the view's own <see cref="Frame"/> isn't called. Where nothing draws, nothing handed over is built.
+    /// A piece, shape or picture that fails is told to the log and left out: the rest is built, the flag opens, the race goes on.
     /// </summary>
     public abstract partial class TrackView
     {
@@ -65,11 +66,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
         int _from;
 
+        /// <summary>Are looks built at all? (Where something draws; a test's own view says yes without a screen.)</summary>
+        protected virtual bool Shown => Draws;
+
         /// <summary>Something that's only looked at: built in one of the next frames (never where nothing draws). Handed over by a piece
         /// being built, it's a part of that piece: the next thing to be built.</summary>
         protected void Later(Action looks)
         {
-            if (!Draws)
+            if (!Shown)
                 return;
             if (_piece)
                 _parts.Add(looks);
@@ -83,7 +87,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// stands where), or needs what they made.</summary>
         protected void AfterAll(Action looks)
         {
-            if (Draws)
+            if (Shown)
                 _waits[looks] = () => _away.Count == 0;
             Later(looks);
         }
@@ -105,7 +109,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 shapes();   // (already there)
             else if (_queueing && !_piece)
                 Later(() => Elsewhere(shapes));
-            else if (Draws)
+            else if (Shown)
             {
                 _away.Enqueue(new Away(shapes));
                 Send();
@@ -135,6 +139,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 Own(a);
             }
+            catch (Exception e)
+            {
+                Failed(e);   // (the parts it had handed over still come)
+            }
             finally
             {
                 _piece = false;
@@ -155,10 +163,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             while (_away.Count > 0 && (wait || _away.Peek().Done))
             {
-                if (_away.Peek().Next() is { } put)
+                var a = _away.Peek();
+                try
                 {
-                    Own(put);
-                    return true;
+                    if (a.Next() is { } put)
+                    {
+                        Own(put);
+                        return true;
+                    }
+                }
+                catch (Exception e)
+                {
+                    Failed(e);
+                    return true;   // (that one put is lost, or it was the work itself: Next goes on with what it had posted)
                 }
                 _away.Dequeue();
                 Send();
@@ -169,9 +186,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Own(Action build)
         {
             _from = Root.childCount;
-            build();
-            for (int i = _from; i < Root.childCount; i++)
-                Mine.Add(Root.GetChild(i));
+            try
+            {
+                build();
+            }
+            finally
+            {
+                for (int i = _from; i < Root.childCount; i++)
+                    Mine.Add(Root.GetChild(i));
+            }
         }
 
         /// <summary>track.gd:281-285 build: what's solid now, the looks from the next frame on (<see cref="BuildMore"/>).</summary>
@@ -192,7 +215,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _queueing = false;
             }
             _built = true;
-            if (AtOnce || !Draws)
+            if (AtOnce || !Shown)
                 BuildMore(double.PositiveInfinity);
         }
 
@@ -201,6 +224,49 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (Ready || !_built)
                 return;
+            try
+            {
+                More(ms);
+            }
+            catch (Exception e)
+            {
+                // (every piece has its own net: this is for what nobody thought of. Not for ever: the track is as it is, then)
+                Failed(e);
+                if (++_faults < 5)
+                    return;
+                _later.Clear();
+                _away.Clear();
+                Pics.Finish(this);
+                Ready = true;
+            }
+        }
+        int _faults;
+
+        void Failed(Exception e)
+        {
+            UnityEngine.Debug.LogError("kart track " + T?.Id + ": a piece of its looks failed and is left out");
+            UnityEngine.Debug.LogException(e);
+        }
+
+        /// <summary><see cref="Frame"/> with a net: a track with a piece missing may trip over it every frame, and the karts, the weapons and
+        /// the signs come after it. Told once.</summary>
+        public void Move(double t, double dt)
+        {
+            try
+            {
+                Frame(t, dt);
+            }
+            catch (Exception e)
+            {
+                if (!_tripped)
+                    Failed(e);
+                _tripped = true;
+            }
+        }
+        bool _tripped;
+
+        void More(double ms)
+        {
             long t0 = Stopwatch.GetTimestamp();
             bool Time() => (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency < ms;
             bool all = double.IsPositiveInfinity(ms);

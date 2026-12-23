@@ -41,11 +41,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         public bool Done => _job is { IsCompleted: true };
 
-        /// <summary>One of its posts, on the main thread; false when there are no more. Waits for the work.</summary>
+        bool _told;
+
+        /// <summary>One of its posts, on the main thread; null when there are no more. Waits for the work. If that failed, it says so once, then
+        /// gives what had been posted till then.</summary>
         public Action? Next()
         {
             Start();
-            _job!.GetAwaiter().GetResult();   // (what went wrong over there comes out here)
+            if (!_told)
+            {
+                _told = true;
+                _job!.GetAwaiter().GetResult();   // (what went wrong over there comes out here)
+            }
             if (_next >= _posts.Count)
                 return null;
             var a = _posts[_next];
