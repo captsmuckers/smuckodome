@@ -458,7 +458,15 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>The client requests (buttons.gd s_press / s_enter / s_leave / s_hover).</summary>
         public void OnPressReq(int pid, CbtnPressReq m) => Press(pid, m.Tid, m.Bid);
-        public void OnEnterReq(int pid, CbtnEnterReq m) => Enter(pid, m.Tid, m.Place);
+        public void OnEnterReq(int pid, CbtnEnterReq m) => ClickIn(pid, m.Tid, m.Place);
+
+        /// <summary>A click on a place from outside: in, and where there's only one button, that one is pressed with it (2026-12-22: the bar's bell took two
+        /// clicks, the first did nothing one could see).</summary>
+        void ClickIn(int pid, string tid, string place)
+        {
+            if (Enter(pid, tid, place) == "" && Handlers[tid] is CasinoTable t && t.OnlyButton(place) is { Length: > 0 } bid)
+                Press(pid, tid, bid);
+        }
         public void OnLeaveReq(int pid)
         {
             _leftAt[pid] = _clock;

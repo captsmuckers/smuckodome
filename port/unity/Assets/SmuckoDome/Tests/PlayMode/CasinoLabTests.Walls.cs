@@ -17,6 +17,29 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator LoungeWalls() => Played("lounge_walls", 40, WallsScript);
 
+        /// <summary>The bar's bell rings at the first click of somebody who walks up to it (2026-12-22: it took two), and once a click.</summary>
+        [UnityTest]
+        public IEnumerator BellRingsAtOnce() => Played("bell_at_once", 40, BellScript);
+
+        static IEnumerator BellScript(Hand h)
+        {
+            h.C.WalletOf(h.Me.PeerId)!.Chips = 500;
+            h.Y.Respawn(h.Me, BarTable.BellSpot() + new Vec3(-0.25f, 1f, 0));
+            yield return Secs(1.5);
+            h.Look(h.C.Btn.PosOf(CasinoButtons.Key("bar", "bell")));
+            yield return Secs(0.3);
+            h.Check("aimed from outside", h.C.Btn.Hover.StartsWith("@bar", System.StringComparison.Ordinal), h.C.Btn.Hover);
+            for (int i = 1; i <= 2; i++)
+            {
+                h.L = true;
+                yield return Secs(0.1);
+                h.L = false;
+                yield return Secs(1.2);
+                h.Look(h.C.Btn.PosOf(CasinoButtons.Key("bar", "bell")));
+                h.Check("ring " + i + " paid", h.C.WalletOf(h.Me.PeerId)!.Chips == 500 - 10 * i, h.C.WalletOf(h.Me.PeerId)!.Chips);
+            }
+        }
+
         static IEnumerator WallsScript(Hand h)
         {
             Vec3 bell = L.At(new Vec3(CasinoRoom.TrackX0, 1.4f, CasinoRoom.TrackZ)), slot = L.At(new Vec3(-10f, 1f, 0f)), bar = L.At(new Vec3(CasinoRoom.BarX, 1.2f, 2f)), pool = L.At(CasinoRoom.PoolAt + new Vec3(0, 0.8f, 0));

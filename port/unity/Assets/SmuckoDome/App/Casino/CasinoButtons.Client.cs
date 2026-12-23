@@ -279,7 +279,7 @@ namespace SmuckoDome.App.Lobby
             string tid = pk.Substring(0, bar), place = pk.Substring(bar + 1);
             EnterAsks++;
             if (G.Net.IsServer)
-                Enter(MyId, tid, place);
+                ClickIn(MyId, tid, place);
             else
                 G.Net.ToServer(new CbtnEnterReq { Tid = tid, Place = place }, Delivery.Reliable);
         }

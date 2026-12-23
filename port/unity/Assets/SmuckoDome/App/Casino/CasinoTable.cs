@@ -34,6 +34,8 @@ namespace SmuckoDome.App.Lobby
         public virtual bool ButtonEnabled(int pid, string bid) => true;
         public virtual long OwnerOf(string place) => 0;
         public virtual bool SharedPlace(string place) => false;
+        /// <summary>The one button of a place that has no other (the bar's bell): the click that takes you there presses it as well. "": none.</summary>
+        public virtual string OnlyButton(string place) => "";
         public virtual bool ButtonLit(string bid) => true;
         /// <summary>table.gd play_name: the PLAY label's name (Help.TABLES).</summary>
         public virtual string PlayName() => Id.ToUpperInvariant();
