@@ -370,7 +370,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Hydration, how daring. Your Water, sir."));
             var r = Say(b, "A water.", new BarState { Chips = 400 });
             Assert.AreEqual("Hydration, how daring. Your Water.", r.Say);
-            CollectionAssert.AreEqual(new[] { BartenderBrain.PourOpenerWhy }, r.RetryWhy);
+            Assert.AreEqual(0, r.Retries, "turned round in place since 2026-12-22");
             StringAssert.Contains("Say its name, Water, anywhere in the line", User(llm.Bodies[5]));
         }
 
@@ -522,7 +522,7 @@ namespace SmuckoDome.Core.Tests.Bartender
                 // (#5 "You said that last week too, ..." is an insult: since take 6 (owner, 2026-12-20) she may gaslight when she
                 // snaps, so it passes)
                 "7 fixed: Chips on the bar. No tabs.",                         // darling 5 lines after "Darling, ..."
-                "8 retry: " + BartenderBrain.PourOpenerWhy,                    // third pour in a row opening with its drink
+                "8 fixed: You'll burn your tongue. Your Hot Sauce Shot.",      // third pour in a row opening with its drink
                                                                                // (", just like last time" was cut in place first)
                 "10 fixed: Funny, you said you'd never tip again after that last shot. So why are you still here?",
                                                                                // an insult: the gaslight stays (take 6), and the
@@ -532,7 +532,7 @@ namespace SmuckoDome.Core.Tests.Bartender
                 "14 fixed: Says the one who still thinks I serve dishwater when they're the one who ordered it twice.",
             "16 fixed: Poor thing, you can't taste the bitterness of your own pride.", // hot sauce cut, "Poor," mended, "still" dropped
                 "17 fixed: The same hot sauce shot. How sweet of you to ask, only five chips left.", // darling
-                "18 retry: " + BartenderBrain.PourOpenerWhy,                   // a third pour opening with its drink
+                "18 fixed: Water. A good choice when you're not ready to commit.",   // a third pour opening with its drink
                 "19 retry: " + BartenderBrain.FarewellWhy,                     // "Stay awhile."
             }, caught, string.Join("\n", caught));
         }

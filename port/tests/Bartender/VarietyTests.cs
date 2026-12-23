@@ -174,6 +174,30 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual(0, r.Retries);
         }
 
+        [Test]
+        public void SheMayCallItAShot()
+        {
+            var (b, llm) = Make(action: "pour");
+            llm.Lines.Enqueue(Line("A shot? Oh, you're asking for fire."));
+            var r = Say(b, "Can I get a shot?");
+            Assert.AreEqual("A Hot Sauce Shot? Oh, you're asking for fire.", r.Say);
+            Assert.AreEqual(0, r.Retries);
+        }
+
+        [Test]
+        public void TheThirdDrinkFirstLineIsTurnedRound()
+        {
+            var (b, llm) = Make(action: "pour");
+            llm.Lines.Enqueue(Line("Pacifico. Bright as a drowned city."));
+            Say(b, "A Pacifico.");
+            llm.Lines.Enqueue(Line("Bubbly. It whispers when it's lying."));
+            Say(b, "A Bubbly.");
+            llm.Lines.Enqueue(Line("Suds, darling. Cold as a winter grave."));
+            var r = Say(b, "A beer.");
+            Assert.AreEqual("Cold as a winter grave. Suds, darling.", r.Say);
+            Assert.AreEqual(0, r.Retries);
+        }
+
         sealed class Tokens : ITokens
         {
             public int Calls;

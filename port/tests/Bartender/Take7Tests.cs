@@ -365,7 +365,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             // #26 was take 7's cut-off minute; no cut-off now (2026-12-20): a Grandma poured to a man who just woke, an insult turn
             // (a snap: the history check lets "still dancing" through), the tired "Another" dropped, then the third pour in a row to open
             // with the drink's name
-            "26 retry: " + BartenderBrain.PourOpenerWhy,
+            "26 fixed: You're still dancing on the edge of oblivion, aren't you? The Grandma.",
         };
     }
 

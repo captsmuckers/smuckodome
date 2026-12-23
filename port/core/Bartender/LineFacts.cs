@@ -847,6 +847,19 @@ namespace SmuckoDome.Core.Bartender
             return s;
         }
 
+        /// <summary>Two sentences the other way round ("Suds, darling. Cold as a grave." -> "Cold as a grave. Suds, darling."), or null.</summary>
+        public static string? SwapSentences(string say)
+        {
+            var parts = Sentences(say);
+            if (parts.Count != 2 || WordCount(parts[1]) < 3)
+                return null;
+            // (just the name reads as a word to them there: "Your Suds.", "The Grandma.")
+            string tail = Shape(parts[0]) != "drink" || parts[0].StartsWith("the ", StringComparison.OrdinalIgnoreCase) || parts[0].StartsWith("a ", StringComparison.OrdinalIgnoreCase) ? parts[0]
+                : Normalize(parts[0]).Trim() == "grandma" ? "The " + parts[0] : "Your " + parts[0];
+            string s = Tidy(Ends(parts[1]) + " " + Ends(tail));
+            return Garbled(s) == null ? s : null;
+        }
+
         /// <summary>"Another Hot Sauce Shot. Bold." -> "Hot Sauce Shot. Bold." (a menu drink right after it), else unchanged.</summary>
         public static string DropAnother(string say)
         {

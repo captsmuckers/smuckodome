@@ -247,11 +247,6 @@ namespace SmuckoDome.Core.Bartender
             var never = new List<string> { "Another", "Ah" };
             if (player != "")
                 never.Add(player);
-            if (pours && checks.PourLines.Count >= 2 && checks.PourLines.TrueForAll(OpensWithDrink))
-            {
-                string first = SmuckoDome.Core.Casino.BarMenu.Spoken(drink).Split(' ')[0];
-                never.Add(char.ToUpperInvariant(first[0]) + first.Substring(1));
-            }
             var bias = _fresh.Cooldown(free, never);
             if (_llm is ITokens tok)
                 bias = await _fresh.WholeTokensAsync(bias, tok, ct).ConfigureAwait(false);
@@ -306,6 +301,9 @@ namespace SmuckoDome.Core.Bartender
                 candidate = LineText.CleanKeeping(candidate, _p.MaxWords,
                     c.Leaving ? LineText.Farewell : c.Facts.Refusal == "credit" ? LineText.RefusesTab : (Predicate<string>?)null);
                 string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, c);
+                // (a word said lately is worth one retry, not two: the cooldown keeps most away already)
+                if (why == RepeatedWordWhy && attempt > 0)
+                    why = null;
                 if (why == null)
                 {
                     say = candidate;
@@ -740,6 +738,19 @@ namespace SmuckoDome.Core.Bartender
                 s = bare;
                 fixes?.Add("word: " + w);
             }
+            // (2026-12-22: "A shot? Oh, you're asking for fire.": named their way, twice retried, then a scripted line)
+            int hot = SmuckoDome.Core.Casino.BarMenu.ById("hot");
+            if (c.Pours && c.Allowed.Contains(hot) && !SmuckoDome.Core.Casino.BarMenu.NamedIn(s).Contains(hot) && BareShot.IsMatch(s))
+            {
+                s = BareShot.Replace(s, "Hot Sauce Shot", 1);
+                fixes?.Add("drink: the shot's name");
+            }
+            // (the third pour in a row to open with the drink's name: its sentence goes last, no retry; it was the most common one here)
+            if (c.Pours && c.PourLines.Count >= 2 && c.PourLines.TrueForAll(OpensWithDrink) && OpensWithDrink(s) && LineText.SwapSentences(s) is string turned && !OpensWithDrink(turned))
+            {
+                s = turned;
+                fixes?.Add("opener: drink last");
+            }
             // (take 6: a goodbye never opens "Mm.")
             if (c.Leaving && LineText.MmOpener(s))
             {
@@ -789,6 +800,9 @@ namespace SmuckoDome.Core.Bartender
             }
             return s;
         }
+
+        static readonly System.Text.RegularExpressions.Regex BareShot = new System.Text.RegularExpressions.Regex(
+            @"(?<!\b(?:a|your|best|long|cheap|first|last|only) (?:good |long |cheap )?)\bshot\b|(?<=^(?:a|the|your|one) )shot\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         static List<string> SaidWhere(IReadOnlyList<HistoryEntry> h, Predicate<HistoryEntry> which, int n)
         {
