@@ -117,21 +117,30 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return null;
+            var p = Print(parent, c, h);
+            if (p != null)
+                return p;
             var g = new GameObject("card " + c);
             g.transform.SetParent(parent, false);
-            var m = Models.Place(g.transform, "casino/card_" + c, Vector3.zero, Quaternion.identity, new Vector3(0, h, 0), false);
-            if (m != null)
-            {
-                m.transform.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);   // (its face is its +z)
-                m.transform.localPosition = new Vector3(0, 0.001f, -h * 0.5f);
-                return g;
-            }
             var q = Mats.Prim(PrimitiveType.Quad);
             UnityEngine.Object.DestroyImmediate(q.GetComponent<Collider>());
             q.transform.SetParent(g.transform, false);
             q.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             q.transform.localScale = new Vector3(h * 0.71f, h, 1f);
-            q.GetComponent<Renderer>().sharedMaterial = SmuckoDome.App.Lobby.Card.Material(c / 13);
+            q.GetComponent<Renderer>().sharedMaterial = SmuckoDome.App.Lobby.Card.FaceMaterial(c);
+            return g;
+        }
+
+        /// <summary>The pack's printed card alone (null without the pack). Its back is on its underside.</summary>
+        public static GameObject? Print(Transform parent, int c, float h)
+        {
+            if (Models.Load("casino/card_" + c) == null)
+                return null;
+            var g = new GameObject("card " + c);
+            g.transform.SetParent(parent, false);
+            var m = Models.Place(g.transform, "casino/card_" + c, Vector3.zero, Quaternion.identity, new Vector3(0, h, 0), false)!;
+            m.transform.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);   // (its face is its +z)
+            m.transform.localPosition = new Vector3(0, 0.001f, -h * 0.5f);
             return g;
         }
 

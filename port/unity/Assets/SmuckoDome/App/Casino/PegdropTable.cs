@@ -177,6 +177,7 @@ namespace SmuckoDome.App.Lobby
             if (!Bld.Draws)
                 return;
             Bld.Box(Root, new Vec3(StandW - 0.04f, 0.8f, 0.28f), new Vec3(c.X, L.C.Y + 0.4f, c.Z - 0.02f), new Rgba(0.25f, 0.14f, 0.3f), default, false);
+            new KitBuilder(Root).Desk(c, n, d, StandW, StandD).Done();
             // pegdrop.gd:161-170: the heading over the DROP AT buttons
             var head = Bld.LabelText(Root, "WHERE IT GOES IN", OnDesk(-0.175f, PosA0 + 2 * PosPitch) + n * 0.003f, 40, new Rgba(0.7f, 0.9f, 1.0f), false, 0.02 / 40.0, 6,
                 new Rgba(0.05f, 0.03f, 0.08f), 0.0, false);

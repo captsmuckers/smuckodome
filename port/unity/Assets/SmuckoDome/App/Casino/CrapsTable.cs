@@ -188,6 +188,7 @@ namespace SmuckoDome.App.Lobby
             if (!Bld.Draws)
                 return;
             Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z + 0.04f), new Rgba(0.35f, 0.12f, 0.1f), default, false);
+            new KitBuilder(Root).Desk(cc, n, d, ConW, ConD).Done();
             // craps.gd:175-185: the payouts printed under PASS / DON'T PASS
             var face = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
             foreach (var (txt, a) in new[] { ("PAYS 1:1 · WITH THE SHOOTER", 0.08f), ("PAYS 1:1 · 12 PUSHES", 0.32f) })

@@ -334,6 +334,7 @@ namespace SmuckoDome.App.Lobby
             if (!Bld.Draws)
                 return;
             Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.26f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z), CasinoRoom.Panel, default, false);
+            new KitBuilder(Root).Desk(cc, n, d, ConW, ConD).Done();
             // roulette.gd:254-264: what the bets pay, printed along the console
             var pays = Bld.LabelText(Root, "NUMBER PAYS 17:1     RED BLACK ODD EVEN 1-9 10-18 PAY 1:1 (0 TAKES THEM)", OnDesk(i, 0.066f, 0.36f) + n * 0.003f, 40,
                 new Rgba(1, 0.85f, 0.5f), false, 0.017 / 40.0, 6, new Rgba(0.1f, 0.05f, 0.03f), 0.0, false);
