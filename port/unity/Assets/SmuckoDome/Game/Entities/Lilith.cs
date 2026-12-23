@@ -496,6 +496,7 @@ namespace SmuckoDome.Game.Entities
                 {
                     Calmer(dt);   // (Lilith.Take.cs)
                     Work(dt);     // (first: it moves and turns her; the feet are planted in the world after it)
+                    TurnTo(dt);
                     Knees();
                     PoseTick();   // (Lilith.Poise.cs)
                     Body(dt);     // (Lilith.Body.cs: weight, a turn that runs down her body, feet that step)
@@ -633,7 +634,8 @@ namespace SmuckoDome.Game.Entities
             float bd = float.MaxValue;
             foreach (var rig in FindObjectsByType<CharacterRig>(FindObjectsSortMode.None))
             {
-                var lp = transform.InverseTransformPoint(rig.transform.position);
+                // (before the counter as she stands behind it, wherever she has turned to for a word: TurnTo)
+                var lp = Quaternion.Euler(0f, _turned, 0f) * transform.InverseTransformPoint(rig.transform.position);
                 if (lp.z < 0.4f || lp.z > 3.0f || Mathf.Abs(lp.x) > 3.0f || Mathf.Abs(lp.y) > 1.5f)
                     continue;
                 float d = lp.sqrMagnitude;
@@ -668,6 +670,37 @@ namespace SmuckoDome.Game.Entities
             _aside = worldPoint;
             _asideTill = _t + Mathf.Clamp(seconds, 0.5f, 8f);
         }
+
+        /// <summary>A word to somebody her neck doesn't reach (the dartboard): she turns to them, unhurried, her feet stepping round, and back when it's
+        /// said. Not with her hands busy, on her way, or with somebody at the counter.</summary>
+        void TurnTo(float dt)
+        {
+            float want = 0f;
+            bool free = _walk == null && (_take == null || _grabs == null && !_take.S.Chore) && _back == 0f && _steps.Count == 0;   // (a gesture as she talks is no work)
+            if (free && _target == null && !Listening && _t < _asideTill + 3f && (Speaking || _t < _asideTill))
+            {
+                var d = Flat(_aside - transform.position);
+                float off = Mathf.DeltaAngle(transform.eulerAngles.y - _turned, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg);
+                if (Mathf.Abs(off) > 65f)
+                    want = Mathf.Sign(off) * Mathf.Min(Mathf.Abs(off) - 42f, 80f);
+                _turnEnds = _t + 0.9f;
+            }
+            else if (free && _t < _turnEnds)
+                want = _turnWant;   // (a beat after the last word)
+            _turnWant = want;
+            if (want == 0f && Mathf.Abs(_turned) < 0.05f && Mathf.Abs(_turnV) < 0.1f)
+            {
+                _turned = _turnV = 0f;
+                return;
+            }
+            // (critically damped, never over 75 degrees a second; quicker back when work calls)
+            float was = _turned;
+            _turned = Mathf.SmoothDamp(_turned, want, ref _turnV, free ? 0.55f : 0.2f, free ? 75f : 200f, Mathf.Max(dt, 1e-4f));
+            transform.rotation = Quaternion.Euler(0f, _turned - was, 0f) * transform.rotation;
+        }
+        float _turned, _turnV, _turnWant, _turnEnds = -1f;
+        /// <summary>(labs) how far she has turned to somebody (degrees).</summary>
+        public float Turned => _turned;
 
         /// <summary>(labs)</summary>
         public bool Listening => _listenTo != null && _t < _listenTill;
