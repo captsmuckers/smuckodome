@@ -32,7 +32,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "driveway_avalanche",
-            Name = "DRIVEWAY AVALANCHE",
+            Name = "JUNKYARD HILL",
             Type = MatchFormat.OneVsAll,
             Quick = true,
             MinPlayers = 3,
@@ -40,15 +40,15 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Climbers: tag the IT at the top of the driveway. IT: roll junk down and hold out.",
+                Goal = "Climbers: get up the hill and tag whoever is IT. IT: send the scrap down and hold out.",
                 How = new[]
                 {
                     "Climbers: reach the top and tag the IT ({slap} or bump). One tag wins the round for every climber.",
-                    "Junk bowls you over and you slide back. Use the car and the fence; {grab} catches a bin, tyre or beach ball.",
-                    "IT: {slap} rolls junk where you look, {use} picks BIN / TYRE / BEACH BALL / GRILL, {grab} drops the FRIDGE; {slap} shoves a climber who reaches you.",
+                    "Scrap bowls you over and you slide back. Get behind the wreck and the sheet metal; {grab} catches a drum, a tyre or a buoy.",
+                    "IT: {slap} sends scrap where you look, {use} picks OIL DRUM / TYRE / BUOY / ENGINE BLOCK, {grab} drops the FRIDGE; {slap} shoves a climber who reaches you.",
                     "The IT wins if the clock (45 s) runs out. 3 rounds, IT points.",
                 },
-                Tip = "The fridge flattens its whole lane. Everyone knows when it's coming. Nobody moves anyway.",
+                Tip = "The fridge with the skull takes its whole lane. Everyone sees it coming. Nobody moves anyway.",
                 Team = "1 vs All",
             },
             ShotCam = "13,15,24,0,5,-6",
@@ -202,6 +202,16 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
             Build.Barrier(transform, new Vec3(HX * 2, 4.0f, 0.3f), new Vec3(0, 2.0f, SZ + 0.5f));
         }
 
+        // ================================================================== what's seen
+
+        readonly JunkLooks _looks = new JunkLooks();
+
+        public override void ClientFrame(double dt)
+        {
+            base.ClientFrame(dt);
+            _looks.Frame(Game);
+        }
+
         // ================================================================== the rules' view (server)
 
         DaRoster Sync()
@@ -290,7 +300,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
                         gs.Despawn(c.A);
                         break;
                     case "say":
-                        Game.Announce(c.Text, c.Big);
+                        Game.Announce(JunkLooks.Say(c.Text), c.Big);
                         break;
                     case "knock":
                         if (p is PlayerBody kb) kb.Knock(c.X);
@@ -329,6 +339,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
             var rot = Quat.CreateFromAxisAngle(Vec3.UnitY, (float)Math.Atan2(-dir.X, -dir.Z));   // Basis.looking_at(dir, UP)
             var d = JunkData(o.Kind, o.Colour);
             d["life"] = R.JunkLife;
+            d["junk"] = o.Kind + ":" + Math.Max(o.Colour, 0);   // (what it looks like: JunkLooks)
             var e = (EntityBase)gs.SpawnAs(c.A, "prop", c.V, rot, d);
             e.Velocity = c.V2;
             e.AngularVelocity = o.Spin;
@@ -595,7 +606,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
             Award(lines, D(S.Tags), "Summit: %s (tagged the IT %d times)");
             Award(lines, D(S.Bowled), "Bowling league: %s (bowled over %d climbers)");
             Award(lines, D(S.Strikes), "STRIKE: %s (%d strikes)");
-            Award(lines, D(S.Catches), "Safe hands: %s (caught %d pieces of junk)");
+            Award(lines, D(S.Catches), "Safe hands: %s (caught %d pieces of scrap)");
             Award(lines, D(S.GotBowled), "Bowling pin: %s (bowled over %d times)", AwardKind.Shame);
             Award(lines, D(S.Fridged), "Fridge magnet: %s (flattened by %d fridges)", AwardKind.Shame);
             return lines;
