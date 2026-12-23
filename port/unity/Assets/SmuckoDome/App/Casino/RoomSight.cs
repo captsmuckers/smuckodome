@@ -156,7 +156,8 @@ namespace SmuckoDome.App.Lobby
                         room = room < 0 ? i : -2;   // (in the wall between two: always drawn)
                     }
                 }
-                if (room < 0)
+                // (the main room's east wall stays: the lounge's own wall in front of it has a slit under its ceiling)
+                if (room < 0 || room == Main && b.max.x > _room[Main].max.x - 0.2f && b.size.y > 1f)
                     continue;
                 // (a big part is a group of its own)
                 bool big = Mathf.Max(b.size.x, b.size.z) > Cell * 2f;

@@ -62,6 +62,7 @@ namespace SmuckoDome.Tests.PlayMode
             y!.Area.Keep = true;
             var c = y.Area.Make();
             y.Area.GoIn(gs.PlayersByPeer[1]);   // (what lies about in the casino is drawn for who's in it)
+            y.Look?.Set(false);   // (the yard's evening off first, as LobbyMode's frame does: going later it takes the casino's own light with it)
             c.SetEnv(true);
             var cg = new GameObject("studio camera");
             var cam = cg.AddComponent<UnityEngine.Camera>();

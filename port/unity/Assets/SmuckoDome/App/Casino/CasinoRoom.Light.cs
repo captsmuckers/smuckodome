@@ -86,7 +86,7 @@ namespace SmuckoDome.App.Lobby
             new Pool(new Vec3(RailX, RailY, 15.8f), new Vec3(3.3f, 1.3f, 15.8f), 46f, 1.3f, Warm), new Pool(new Vec3(RailX, RailY, 21.2f), new Vec3(3.3f, 1.3f, 21.2f), 46f, 1.3f, Warm),
             new Pool(new Vec3(RailX, RailY, 16.2f), new Vec3(14.4f, 1.6f, 15.8f), 48f, 1.3f, Warm), new Pool(new Vec3(RailX, RailY, 21.6f), new Vec3(14.4f, 1.3f, 21.2f), 46f, 1.3f, Warm),
             new Pool(new Vec3(RailX, RailY, 22.2f), new Vec3(8.8f, 1.4f, 26.9f), 62f, 1.9f, Rose), new Pool(new Vec3(RailX, RailY, 16.8f), new Vec3(11.4f, 1.0f, 13.6f), 46f, 1.3f, Warm),
-            Pool.Glow(RailX, 3.6f, 15.2f, 7f, 7.5f, Amber), Pool.Glow(RailX, 3.6f, 20.6f, 7f, 7.5f, Amber),
+            Pool.Glow(RailX, 3.6f, 15.2f, 9f, 7.5f, Amber), Pool.Glow(RailX, 3.6f, 20.6f, 9f, 7.5f, Amber),
             Pool.Glow(8.8f, 8.2f, 17.0f, 19f, 7.0f, Ember),
         };
 
