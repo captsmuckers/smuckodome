@@ -24,6 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// hide NAME                          an object of that name off (to look behind it)
     /// spin MACHINE A,B,C BET              a slot machine's spin, landing on those stops
     /// hand                               a made-up deal lying on the poker table
+    /// bj N SEAT                          a made-up deal at blackjack: N cards at every place, seen from SEAT
     /// secs S                             let the casino run
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// </code>
@@ -102,6 +103,16 @@ namespace SmuckoDome.Tests.PlayMode
                             Card.Make(c.Root, "studio card").Place(HoldemTable.HolePose(i, k), i == 3 ? -1 : (i * 9 + k * 14) % 52);
                     for (int k = 0; k < 5; k++)
                         Card.Make(c.Root, "studio card").Place(HoldemTable.BoardPose(k, 0), new[] { 12, 24, 9, 35, 40 }[k]);
+                }
+                else if (p[0] == "bj")   // (a made-up deal at blackjack, seen by whoever sits at place SEAT)
+                {
+                    int n = int.Parse(p[1]), me = int.Parse(p[2]);
+                    foreach (Transform t in c.Root)
+                        if (t.name == "studio card")
+                            UnityEngine.Object.Destroy(t.gameObject);
+                    for (int i = 0; i <= 6; i++)
+                        for (int k = 0; k < (i == 6 ? 2 : n); k++)
+                            Card.Make(c.Root, "studio card").Place(BlackjackTable.HandPose(i, k, i == 6 ? 2 : n, i == me), i == 6 && k == 1 ? -1 : (i * 9 + k * 17 + 9) % 52);
                 }
                 else if (p[0] == "secs")
                     yield return Secs(double.Parse(p[1], CultureInfo.InvariantCulture));
