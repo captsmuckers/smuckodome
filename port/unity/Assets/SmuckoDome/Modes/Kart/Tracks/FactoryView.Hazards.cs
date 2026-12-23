@@ -798,7 +798,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (runs)
             {
                 pour.localPosition = s + Vector3.up * y0;
-                pour.localScale = new Vector3(1f, y1 - y0, 1f);
+                float wide = SoftPuff.Near(pour.parent.TransformPoint(s), 0.5f, true);
+                pour.localScale = new Vector3(wide, y1 - y0, wide);
             }
             float r = (float)h.R;
             bool pool = on || since >= 0.0 && since < 1.6;

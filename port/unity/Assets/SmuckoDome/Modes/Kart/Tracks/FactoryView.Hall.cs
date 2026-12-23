@@ -561,7 +561,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 var (p, d) = _chain.At((float)(t * 1.7 % _chain.Len) + i * _chain.Len / _hungN);
                 h.localPosition = p;
-                h.localRotation = Quaternion.LookRotation(d) * Quaternion.Euler(5f * Mathf.Sin(now * 1.3f + i), 0, (4f + 9f * melt) * Mathf.Sin(now * (1.7f + melt) + i * 2f));
+                h.localRotation = Quaternion.LookRotation(d) * Quaternion.Euler(5f * Mathf.Sin(now * 1.3f + i), 0, (4f + 9f * melt) * Mathf.Sin(Beat(h, now, 1.7f + melt) + i * 2f));
             }
             foreach (var b in _blinds)
             {

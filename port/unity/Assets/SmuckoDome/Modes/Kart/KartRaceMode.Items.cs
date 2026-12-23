@@ -90,6 +90,8 @@ namespace SmuckoDome.Modes.Kart
         {
             if (Race!.State == "race")
                 Race.ItemsTick(dt, Game.Rng);
+            else if (Race.Things.Count > 0)
+                Race.ClearThings();
             _moveT -= dt;
             if (_moveT <= 0.0 && Race.Things.Count > 0)
             {
@@ -326,7 +328,7 @@ namespace SmuckoDome.Modes.Kart
                             (s.Pos, s.Age) = (w.P0 == w.P1 ? w.P1 : Vec3.Lerp(w.P0, w.P1, k), w.A0 + (w.A1 - w.A0) * k);
                     }
             }
-            else
+            else if (Gs.State != "results")   // (the race stands still there, for everybody)
                 foreach (var t in SeenThings.Values)
                 {
                     t.Age += dt;

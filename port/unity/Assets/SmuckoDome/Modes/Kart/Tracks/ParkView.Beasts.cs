@@ -417,7 +417,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         b.Body.localPosition = U(b.Home, Lie(b.Home) + (b.K == 1 ? 0.14 : 0.0) + 0.08 * herd * Math.Abs(Math.Sin(now * 12.0)));
                         b.Body.localRotation = Along(b.Face) * Quaternion.Euler(0, 9f * Mathf.Sin(now * 0.9f), 3f * Mathf.Sin(now * 2f));
                         if (b.Head != null)
-                            b.Head.localRotation = Quaternion.Euler(0, 0, 38f * Mathf.Sin(now * (4f + 5f * herd)));
+                            b.Head.localRotation = Quaternion.Euler(0, 0, 38f * Mathf.Sin(Beat(b.Head, now, 4f + 5f * herd)));
                         break;
                     }
                 }
