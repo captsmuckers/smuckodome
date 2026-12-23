@@ -624,7 +624,8 @@ namespace SmuckoDome.Modes.CritterCourt
                 RunCalls();
             }
             LabServerTick(dt);
-            if (!Game.Roster.Dedicated)
+            HostPen();   // (what people stand on: at the ticks, on every server; the view may come once a picture)
+            if (!Game.Roster.Dedicated && !HostFrames)
                 ClientTick(dt);   // (Godot's _process on the host: every tick at --fixed-fps; the labs read it)
         }
 

@@ -4,6 +4,7 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Modes.BigRick;
 using SmuckoDome.Game;
+using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Modes;
 using SmuckoDome.Game.World;
 using SmuckoDome.Game.WorldButtons;
@@ -127,6 +128,8 @@ namespace SmuckoDome.Modes.BigRick
             Build.Board(transform, "RICK'S BBQ", new Vec3(-4.5f, 0, -8.6f), 0.0, 44);
             Built.Add("cooler");
             Rick = RickRig.Create(transform, !Game.Roster.Dedicated, R.RickHome);
+            if (Game.IsServer && !Game.Roster.Dedicated)
+                TickDraw.For(Rick.transform, (GameSession)Game);   // (stepped with the game here; a client steps him every picture)
         }
 
         /// <summary>game.gd:307-322 _build_deck.</summary>

@@ -572,7 +572,7 @@ namespace SmuckoDome.Modes.Sentai
                 case 4: charge = k.BeamA < -8.0 ? k.WindP : 1.0; break;
                 case 5: spin = k.WindP * Math.PI * 2.0; break;
             }
-            km.Spin = spin > 0.0 ? GdMath.Lerp(km.Spin, spin, 0.5) : 0.0;
+            km.Spin = spin > 0.0 ? GdMath.Lerp(km.Spin, spin, 1.0 - Math.Pow(0.5, dt * 60.0)) : 0.0;   // (half of it a sixtieth of a second, however many pictures)
             at.Y += (float)lift;
             WalkMax = Math.Max(WalkMax, km.Walk);
             n.gameObject.SetActive(st != 4);

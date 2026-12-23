@@ -38,14 +38,14 @@ namespace SmuckoDome.Modes.Paintball
 
         public override void ClientFrame(double dt)
         {
-            if (Game.IsServer)
-                return;   // (the host's view runs in its server tick)
+            if (Game.IsServer && !(HostFrames && _viewBuilt))
+                return;   // (ticks run by hand: the host's view runs in its server tick)
             ViewTick(dt);
         }
 
         void HostViewTick(double dt)
         {
-            if (Game.Roster.Dedicated || !_viewBuilt)
+            if (Game.Roster.Dedicated || HostFrames || !_viewBuilt)
                 return;
             ViewTick(dt);
         }

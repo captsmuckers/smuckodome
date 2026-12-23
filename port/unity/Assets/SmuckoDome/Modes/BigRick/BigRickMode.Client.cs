@@ -95,16 +95,20 @@ namespace SmuckoDome.Modes.BigRick
         public override void ClientFrame(double dt)
         {
             if (Game.IsServer)
+            {
+                if (HostFrames)
+                    ViewProcess(dt);
                 return;
+            }
             FollowRick();
             Rick.Step(dt);
             ViewProcess(dt);
         }
 
-        /// <summary>(the host's view ticks with its server tick, as Godot's _process at --fixed-fps)</summary>
+        /// <summary>(ticks run by hand: the host's view goes with its server tick, as Godot's _process at --fixed-fps; else in ClientFrame)</summary>
         void HostViewTick(double dt)
         {
-            if (!Game.Roster.Dedicated)
+            if (!Game.Roster.Dedicated && !HostFrames)
                 ViewProcess(dt);
         }
 

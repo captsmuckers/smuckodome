@@ -140,8 +140,9 @@ namespace SmuckoDome.Modes.BigRick
             _t += dt;
             if (Follow != null && Follow.Valid)
             {
-                Position = Follow.Position;
-                var z = Vec3.Transform(Vec3.UnitZ, Follow.Rotation);
+                var at = Follow.DrawnPose;   // (between ticks)
+                Position = at.position.ToGd();
+                var z = Vec3.Transform(Vec3.UnitZ, at.rotation.ToGd());
                 Yaw = Math.Atan2(z.X, z.Z);
             }
             var P = RickPoseTable.Get(Pose);

@@ -75,6 +75,7 @@ namespace SmuckoDome.Modes.Kart
             var l = v.gameObject.AddComponent<KartLook>();
             l._v = v;
             l._m = m;
+            WalkDraw.Leave(v);
             v.Between = Between;
             v.gameObject.AddComponent<KartLookBack>().Of = l;
             return l;

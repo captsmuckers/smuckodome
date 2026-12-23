@@ -8,6 +8,7 @@ using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Camera;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
 using SmuckoDome.Modes.Kart;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -308,6 +309,126 @@ namespace SmuckoDome.Tests.PlayMode
             CollectionAssert.AreEqual(was.Path, now.Path, "the body goes the very same way");
             Assert.AreEqual(0.0, now.Still, "what lies still isn't touched");
             Assert.Less(now.InTick, 1e-5, "a tick finds it where the body is");
+        }
+
+        /// <summary>Somebody drives a cart in the yard, 120 pictures a second: cart and driver move on evenly in every one, the driver stays in the seat, and what the
+        /// camera follows moves as they do.</summary>
+        [UnityTest]
+        public IEnumerator SomebodyDrivingIsSharpToo([Values("cart", "mower", "kart")] string kind)
+        {
+            (double Cart, double Driver, double Seat, double Camera) Run(bool on)
+            {
+                WalkDraw.On = on;
+                try
+                {
+                    using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                    srv.Manual = true;
+                    var gs = srv.Session;
+                    gs.ServerLoadMode("lobby");
+                    double acc = 0.0;
+                    gs.TickClock = () => acc * 60.0;
+                    for (int i = 0; i < 20; i++)
+                        gs.Tick();
+                    var b = (PlayerBody)gs.PlayersByPeer[1];
+                    var v = (VehicleBody)gs.SpawnAt("vehicle", b.Position + new System.Numerics.Vector3(0f, 0.6f, 0f), System.Numerics.Quaternion.Identity, new GdDict<string, object?> { ["kind"] = kind });
+                    Assert.IsTrue(v.Enter(b), "in it");
+                    gs.LocalBot = (me, t) => InputFrame.Of(new System.Numerics.Vector2(0f, -1f), Buttons.None);
+                    Transform Spot(Component of)
+                    {
+                        var t = new GameObject("spot").transform;
+                        t.SetParent(of.transform, false);
+                        return t;
+                    }
+                    Transform cart = Spot(v), driver = Spot(b);
+                    List<Vector3> at = new List<Vector3>(), his = new List<Vector3>(), cam = new List<Vector3>(), sits = new List<Vector3>();
+                    for (int f = 0; f < 150; f++)
+                    {
+                        for (acc += 1.0 / 120.0; acc >= 1.0 / 60.0 - 1e-9; acc -= 1.0 / 60.0)
+                            gs.Tick();
+                        acc = Math.Max(acc, 0.0);
+                        b.GetComponent<WalkDraw>()?.Draw();
+                        v.GetComponent<WalkDraw>()?.Draw();
+                        if (f < 60)
+                            continue;
+                        at.Add(cart.position);
+                        his.Add(driver.position);
+                        sits.Add(cart.InverseTransformPoint(driver.position));   // (seen from the vehicle, which tips and turns)
+                        cam.Add(b.DrawnPosition.ToUnity());
+                    }
+                    Assert.AreSame(v, b.SeatedIn, "still in it");
+                    Assert.Greater(Vector3.Distance(at[0], at[at.Count - 1]), 0.8f, "they drove");
+                    double Most(List<double> w)   // (nine pictures in ten: they may bump into something)
+                    {
+                        w.Sort();
+                        return w[w.Count * 9 / 10];
+                    }
+                    double Off(List<Vector3> p)
+                    {
+                        var w = new List<double>();
+                        for (int i = 1; i < p.Count - 1; i++)
+                            w.Add((p[i] - (p[i - 1] + p[i + 1]) * 0.5f).magnitude);
+                        return Most(w);
+                    }
+                    var seat = new List<double>();
+                    for (int i = 1; i < at.Count; i++)
+                        seat.Add((sits[i] - sits[i - 1]).magnitude);
+                    return (Off(at), Off(his), Most(seat), Off(cam));
+                }
+                finally
+                {
+                    WalkDraw.On = true;
+                }
+            }
+            var was = Run(false);
+            yield return null;
+            var now = Run(true);
+            Debug.Log(GdFormat.F("PCLAB drive_sharp " + kind + ": a picture is off by %.1f mm drawn at the ticks; between them the vehicle %.1f, its driver %.1f, the camera's point %.1f, the driver stirs %.1f mm in the seat (%.1f before)", was.Cart * 1000.0,
+                now.Cart * 1000.0, now.Driver * 1000.0, now.Camera * 1000.0, now.Seat * 1000.0, was.Seat * 1000.0));
+            Assert.Greater(was.Cart, 0.005, "(the fault)");
+            Assert.Less(now.Cart, was.Cart * 0.25);
+            Assert.Less(now.Driver, was.Cart * 0.25);
+            Assert.Less(now.Camera, was.Cart * 0.25);
+            Assert.Less(now.Seat, 0.0001, "exactly in the seat");
+        }
+
+        /// <summary>A figure its mode poses at the ticks (Big Rick on the host): drawn on its way between them, and back in the last pose when a tick looks.</summary>
+        [UnityTest]
+        public IEnumerator AFigurePosedAtTheTicksIsSharpToo()
+        {
+            using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            var gs = srv.Session;
+            gs.ServerLoadMode("lobby");
+            yield return null;
+            var root = new GameObject("figure").transform;
+            var arm = new GameObject("arm").transform;
+            arm.SetParent(root, false);
+            var d = TickDraw.For(root, gs);
+            double acc = 0.0, off = 0.0, found = 0.0;
+            int n = 0;
+            gs.TickClock = () => acc * 60.0;
+            gs.PreTick += () =>
+            {
+                found = Math.Max(found, Vector3.Distance(root.localPosition, new Vector3(n * 0.05f, 0f, 0f)) + Quaternion.Angle(arm.localRotation, Quaternion.Euler(0f, 0f, n * 2f)));
+                n++;
+                root.localPosition = new Vector3(n * 0.05f, 0f, 0f);
+                arm.localRotation = Quaternion.Euler(0f, 0f, n * 2f);
+            };
+            var at = new List<Vector3>();
+            for (int f = 0; f < 60; f++)
+            {
+                for (acc += 1.0 / 120.0; acc >= 1.0 / 60.0 - 1e-9; acc -= 1.0 / 60.0)
+                    gs.Tick();
+                acc = Math.Max(acc, 0.0);
+                d.Draw();
+                if (f > 6)
+                    at.Add(arm.TransformPoint(Vector3.right * 0.1f));
+            }
+            for (int i = 1; i < at.Count - 1; i++)
+                off = Math.Max(off, (at[i] - (at[i - 1] + at[i + 1]) * 0.5f).magnitude);
+            UnityEngine.Object.Destroy(root.gameObject);
+            Assert.Less(off, 0.001, "even steps");
+            Assert.Less(found, 0.05, "a tick finds its last pose");
         }
 
         /// <summary>The PC saw a kart at 26 m/s move 0.24 m in one tick and 0.43 in the next. Eight CPUs race: every tick a kart moves as far as its speed

@@ -253,6 +253,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The prediction has just moved this body by so much (Unity space) to agree with the server: there at once, but drawn on its way there,
         /// over a third of a second or so. (2026-12-22: a joined player's kart jumped by up to 40 cm in a frame when the connection stuttered.)</summary>
         public void Corrected(Vector3 by) => _put += by;
+        /// <summary><see cref="WalkDraw"/> draws it.</summary>
+        internal bool Walks;
         /// <summary>It rides on another body, at this spot of it (its own space): drawn there, whatever its own pose says.</summary>
         public EntityBase? DrawnOn;
         public Vector3 DrawnSeat;

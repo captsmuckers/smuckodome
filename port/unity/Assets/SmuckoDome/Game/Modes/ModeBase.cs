@@ -100,6 +100,9 @@ namespace SmuckoDome.Game.Modes
         public virtual void ServerStart() { }
         /// <summary>Server: one physics tick (60 Hz). Base: counts TimeLeft down (mode.gd:83-85).</summary>
         public virtual void ServerTick(double dt) { if (TimeLeft > 0.0) TimeLeft = Math.Max(0.0, TimeLeft - dt); }
+        /// <summary>The host of a live game: its pictures are made once a picture, in <see cref="ClientFrame"/>, as a client's are (made at the ticks they stood
+        /// still every other picture at 120 a second). Where the ticks are run by hand (tests, films) they go with those.</summary>
+        protected bool HostFrames => Game is GameSession g && g.TickClock != null && !Game.Roster.Dedicated;
         /// <summary>Every client frame (Godot _process on the mode, client side): draw from received state.</summary>
         public virtual void ClientFrame(double dt) { }
         /// <summary>game.gd:1138-1144 _c_board: the server's board text for a "Board" label (the yard's Hall of Fame).</summary>

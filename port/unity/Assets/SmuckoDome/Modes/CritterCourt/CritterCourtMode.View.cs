@@ -333,7 +333,7 @@ namespace SmuckoDome.Modes.CritterCourt
 
         public override void ClientFrame(double dt)
         {
-            if (!Game.IsServer)
+            if (!Game.IsServer || HostFrames)
                 ClientTick(dt);
         }
 
@@ -392,7 +392,7 @@ namespace SmuckoDome.Modes.CritterCourt
                     continue;
                 s.T += dt;
                 if (PlayerOf(s.Pid) is PlayerBody p)
-                    s.Node.transform.position = (p.Position + new Vec3(0, 1.5f, 0)).ToUnity();
+                    s.Node.transform.position = (p.DrawnPosition + new Vec3(0, 1.5f, 0)).ToUnity();
                 if (s.T < 0.9)
                 {
                     int step = (int)(s.T * 14.0);
@@ -510,15 +510,16 @@ namespace SmuckoDome.Modes.CritterCourt
                         {
                             WorldText.Make(status.transform, "", Vector3.zero, 34, new Color(0.75f, 1f, 0.5f), true, 0.005, 10, null, "text");   // (game.gd:3006-3011)
                         }
-                        cur = new LookCur { Key = want, Look = look, Ticket = ticket, Status = status, Lx = p.Position.X, Lz = p.Position.Z };
+                        cur = new LookCur { Key = want, Look = look, Ticket = ticket, Status = status, Lx = p.DrawnPosition.X, Lz = p.DrawnPosition.Z };
                         _looks[pid] = cur;
                     }
                 }
                 if (cur == null)
                     continue;
-                double spd = Math.Sqrt((p.Position.X - cur.Lx) * (p.Position.X - cur.Lx) + (p.Position.Z - cur.Lz) * (p.Position.Z - cur.Lz)) / Math.Max(dt, 0.001);
-                cur.Lx = p.Position.X;
-                cur.Lz = p.Position.Z;
+                var drawn = p.DrawnPosition;   // (where it's drawn: the body's own place stands still between two ticks)
+                double spd = Math.Sqrt((drawn.X - cur.Lx) * (drawn.X - cur.Lx) + (drawn.Z - cur.Lz) * (drawn.Z - cur.Lz)) / Math.Max(dt, 0.001);
+                cur.Lx = drawn.X;
+                cur.Lz = drawn.Z;
                 CcAnimalLooks.Animate(cur.Look, now + pid, spd);
                 int act = st.Act;
                 cur.Look.Root.localScale = (act & 1) != 0 ? new Vector3(1.15f, 0.8f, 1.15f) : (act & 2) != 0 ? new Vector3(1, 0.92f + 0.05f * Mathf.Sin(now * 30f), 1.1f) : Vector3.one;
@@ -531,13 +532,19 @@ namespace SmuckoDome.Modes.CritterCourt
             }
         }
 
+        /// <summary>The host's Pen is as wide as the game says: people stand on it, so at the ticks.</summary>
+        void HostPen()
+        {
+            if (Game.IsServer && Math.Abs(CR.PenR(S) - PenR) > 1e-6)
+                SetPenRadius(CR.PenR(S));
+        }
+
         /// <summary>game.gd:2594-2646 _update_pen_visual: the warning ring (blinking while the Pen is about to shrink) and the
         /// edge; the platform itself follows the state (OnState / SetPenRadius).</summary>
         void UpdatePenVisual()
         {
             double r = Game.IsServer ? CR.PenR(S) : ClPenR;
-            if (Game.IsServer && Math.Abs(r - PenR) > 1e-6)
-                SetPenRadius(r);
+            HostPen();
             var pen = CR.Pen + new Vec3(0, (float)CR.PenY + 0.03f, 0);
             if (_warn == null)
                 _warn = Prim(PrimitiveType.Cylinder, pen, new Vector3(1, 0.005f, 1), new Rgba(1f, 0.25f, 0.15f, 0.7f));

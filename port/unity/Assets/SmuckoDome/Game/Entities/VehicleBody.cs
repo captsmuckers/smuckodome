@@ -58,6 +58,8 @@ namespace SmuckoDome.Game.Entities
         public override void Setup(GdDict<string, object?> d)
         {
             Data = d;
+            if (!(Game is GameSession on) || !on.Roster.Dedicated)
+                WalkDraw.For(this);   // (drawn between ticks; a race's kart by its own look instead: KartLook)
             VehicleKind = d.TryGetValue("kind", out var k) && k is string ks ? ks : "cart";
             var p = VehiclePresets.Of(VehicleKind);
             Rb.mass = (float)(GdVar.Float(p["mass"]) * GdVar.Float(d.TryGetValue("mass_mult", out var mm) ? mm : 1.0));
@@ -435,6 +437,57 @@ namespace SmuckoDome.Game.Entities
             for (int i = 0; i < Passengers.Count; i++)
                 if (Passengers[i] != null)
                     Passengers[i]!.PoseSeated(ToGlobal(Seats[i]), Rotation);
+        }
+
+        readonly List<PlayerBody> _seated = new List<PlayerBody>();
+        List<PlayerBody> _were = new List<PlayerBody>();
+
+        /// <summary>GameSession, after each tick: whoever sits in it is drawn in the seat of the drawn vehicle (their own body is put there before the physics
+        /// step, so it's a tick behind it). A client knows only that somebody sits: at which seat, their place says. Not on a ball, whose
+        /// rider stays upright (its mode says how), nor in a race's kart (KartLook).</summary>
+        internal void SeatRiders()
+        {
+            if (!Walks || VehicleKind == "ball")
+                return;
+            _were.Clear();
+            _were.AddRange(_seated);
+            _seated.Clear();
+            if (Puppet)
+            {
+                foreach (var e in ((GameSession)Game).PlayersByPeer.Values())
+                    if (e is PlayerBody p && p.Valid && (p.NetFlags & 16) != 0)
+                    {
+                        bool was = p.DrawnOn == this;
+                        if (p.DrawnOn != null && p.DrawnOn.Valid && !was)
+                            continue;
+                        var seat = Seat;
+                        float best = Vec3.Distance(p.Position, ToGlobal(Seat));
+                        foreach (var s in Seats)
+                            if (Vec3.Distance(p.Position, ToGlobal(s)) is float d && d < best)
+                                (seat, best) = (s, d);
+                        if (was ? best < 2f : best < 0.6f)
+                            Draw(p, was ? null : seat);
+                    }
+            }
+            else
+            {
+                if (Driver != null && Driver.Valid)
+                    Draw(Driver, Seat);
+                for (int i = 0; i < Passengers.Count; i++)
+                    if (Passengers[i] is PlayerBody q && q.Valid)
+                        Draw(q, Seats[i]);
+            }
+            foreach (var p in _were)
+                if (p != null && p.DrawnOn == this && !_seated.Contains(p))
+                    p.DrawnOn = null;
+        }
+
+        void Draw(PlayerBody p, Vec3? seat)
+        {
+            _seated.Add(p);
+            p.DrawnOn = this;
+            if (seat is Vec3 s)
+                p.DrawnSeat = s.ToUnity();
         }
 
         /// <summary>vehicle.gd:576-579 _on_ground: a ray down the body's own up, ride height + 0.35, past itself.</summary>

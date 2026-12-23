@@ -35,7 +35,7 @@ namespace SmuckoDome.Modes.Sentai
 
         public override void ClientFrame(double dt)
         {
-            if (Game.IsServer)
+            if (Game.IsServer && !HostFrames)
                 return;
             if (Cl != null)
                 EnsureView()?.Process(dt);
@@ -45,7 +45,7 @@ namespace SmuckoDome.Modes.Sentai
 
         void HostViewTick(double dt)
         {
-            if (!Game.Roster.Dedicated && Cl != null)
+            if (!Game.Roster.Dedicated && !HostFrames && Cl != null)
                 EnsureView()?.Process(dt);
             if (Lab == "sentai_face")
                 FaceView(dt);   // (labs.gd process: _face_view)

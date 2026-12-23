@@ -231,6 +231,7 @@ namespace SmuckoDome.Game
         {
             double dt = Dt;
             WalkDraw.BeforeTick();
+            TickDraw.BeforeTick(this);
             PreTick?.Invoke();
             if (_net.IsServer)
             {
@@ -309,6 +310,10 @@ namespace SmuckoDome.Game
             for (int i = 0; i < _stepList.Count; i++)
                 if (_stepList[i].Valid)
                     _stepList[i].Ticked();   // (what's drawn between two ticks: EntityBase.Between)
+            for (int i = 0; i < _stepList.Count; i++)
+                if (_stepList[i] is VehicleBody v && v.Valid)
+                    v.SeatRiders();
+            TickDraw.AfterTick(this);
         }
 
         /// <summary>How far this frame is from the last tick to the next (0..1): the network clock's (NetNode), 1 when the ticks are run by

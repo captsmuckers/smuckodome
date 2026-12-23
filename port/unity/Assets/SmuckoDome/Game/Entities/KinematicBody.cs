@@ -43,6 +43,8 @@ namespace SmuckoDome.Game.Entities
         public override void Setup(GdDict<string, object?> d)
         {
             Rb.isKinematic = true;
+            if (!(Game is GameSession on) || !on.Roster.Dedicated)
+                WalkDraw.For(this);   // (drawn between ticks)
             Rb.interpolation = RigidbodyInterpolation.None;
             if (!d.TryGetValue("parts", out var pv) || !(pv is IList parts))
                 return;
@@ -98,6 +100,18 @@ namespace SmuckoDome.Game.Entities
                     }
                     if (mat != null)
                         col.sharedMaterial = mat;
+                }
+                if (draw && !nocol)
+                {
+                    // (what's drawn of a solid part is a thing of its own: it's moved between ticks, the solid part isn't: WalkDraw)
+                    var look = new GameObject("look_" + shape);
+                    look.transform.SetParent(transform, false);
+                    look.transform.SetLocalPositionAndRotation(go.transform.localPosition, go.transform.localRotation);
+                    look.transform.localScale = go.transform.localScale;
+                    look.AddComponent<MeshFilter>().sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
+                    look.AddComponent<MeshRenderer>().sharedMaterial = go.GetComponent<Renderer>().sharedMaterial;
+                    DestroyImmediate(go.GetComponent<Renderer>());
+                    go = look;
                 }
                 if (!draw)
                     Destroy(go.GetComponent<Renderer>());
