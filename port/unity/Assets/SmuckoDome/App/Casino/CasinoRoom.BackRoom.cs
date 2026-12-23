@@ -19,8 +19,8 @@ namespace SmuckoDome.App.Lobby
         public const string BackName = "THE BACK ROOM";
         public const string BackSub = "CRAPS  &  SNAIL DERBY";
         public const float SignW = 4.6f, SignH = 1.3f, SignY = 3.95f;   // back_room.gd:21-23
-        static readonly Rgba BackRug = new Rgba(0.18f, 0.12f, 0.2f), BackPanel = new Rgba(0.26f, 0.16f, 0.1f), BackPaper = new Rgba(0.3f, 0.12f, 0.14f),
-            BackUpper = new Rgba(0.13f, 0.09f, 0.1f);
+        static readonly Rgba BackRug = new Rgba(0.28f, 0.19f, 0.32f), BackPanel = new Rgba(0.4f, 0.24f, 0.15f), BackPaper = new Rgba(0.44f, 0.19f, 0.22f),
+            BackUpper = new Rgba(0.25f, 0.17f, 0.18f);
 
         /// <summary>back_room.gd:27-43 sign_bulbs: the chaser bulbs round the sign board's frame, never on the text (room space).</summary>
         public static List<Vec3> SignBulbs()
@@ -49,19 +49,13 @@ namespace SmuckoDome.App.Lobby
             Annex(m, x0, x1, z0, z1, BackPanel, BackPaper, BackUpper, 9);
             // a runner from the door down the east side, then along the room between the craps pit and the derby
             float dx = (BdoorX0 + BdoorX1) * 0.5f;
-            VBox(m, new Vec3(2.4f, 0.014f, 9.4f), C + new Vec3(dx + 0.3f, 0.007f, z0 + 4.7f), BackRug);
-            VBox(m, new Vec3(w - 1.6f, 0.014f, 2.2f), C + new Vec3(cx, 0.007f, 21.0f), BackRug);
+            Cut(m, new Vec3(2.4f, 0.014f, 9.4f), C + new Vec3(dx + 0.3f, 0.007f, z0 + 4.7f), BackRug);
+            Cut(m, new Vec3(w - 1.6f, 0.014f, 2.2f), C + new Vec3(cx, 0.007f, 21.0f), BackRug);
             foreach (float s in new[] { -1f, 1f })
-                VBox(m, new Vec3(w - 1.0f, 0.012f, 0.16f), C + new Vec3(cx, 0.006f, cz + s * (d * 0.5f - 0.6f)), CarpetGold);
+                Cut(m, new Vec3(w - 1.0f, 0.012f, 0.16f), C + new Vec3(cx, 0.006f, cz + s * (d * 0.5f - 0.6f)), CarpetGold);
             BackDoor(m);
             BackDecor(m);
-            if (!Bld.Draws)
-                return;
-            foreach (var (lp, col, e, r) in new[] {
-                         (Pit + new Vec3(0, 3.0f, 0), new Rgba(1, 0.85f, 0.6f), 4.5f, 8.0f), (new Vec3(-4.8f, 3.0f, 14.5f), new Rgba(1, 0.8f, 0.6f), 3.0f, 6.0f),
-                         (new Vec3(-8.8f, 3.0f, 21.0f), new Rgba(1, 0.8f, 0.65f), 3.0f, 8.0f), (new Vec3(-6.0f, 2.6f, 25.0f), new Rgba(1, 0.9f, 0.7f), 4.0f, 7.0f),
-                         (new Vec3(-11.6f, 2.6f, 25.0f), new Rgba(1, 0.9f, 0.7f), 4.0f, 7.0f), (new Vec3(-8.9f, 3.4f, 28.4f), new Rgba(0.75f, 1.0f, 0.7f), 2.5f, 6.0f) })
-                PointLight(m, C + lp, col, e, r);
+            Pools(m, BackPools);   // (CasinoRoom.Light.cs)
         }
 
         /// <summary>back_room.gd:96-128 _door: the doorway's trim and the sign over it (a framed board, both lines sized
@@ -100,9 +94,6 @@ namespace SmuckoDome.App.Lobby
             }
             foreach (var pl in new[] { new Vec3(L.BackLo.X + 0.5f, 0, L.BackHi.Y - 0.5f), new Vec3(L.BackHi.X - 0.5f, 0, 18.6f) })
                 Bld.Model(m, "furniture/pottedPlant", C + pl, new Vec3(0, 1.3f, 0));
-            foreach (var lp in new[] { Pit + new Vec3(-1.5f, 0, 0), Pit + new Vec3(1.5f, 0, 0), new Vec3(-7.0f, 0, 21.0f), new Vec3(-4.8f, 0, 14.0f),
-                         new Vec3(-6.4f, 0, 22.4f), new Vec3(-11.2f, 0, 22.4f) })
-                Lamp(m, lp, new Rgba(0.12f, 0.3f, 0.18f));
         }
     }
 }
