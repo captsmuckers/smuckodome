@@ -23,6 +23,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// kit x,z,yaw                        the casino kit's sample there
     /// hide NAME                          an object of that name off (to look behind it)
     /// hand                               a made-up deal lying on the poker table
+    /// stakes                             made-up bets on the roulette felt and the craps rail
     /// secs S                             let the casino run
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// </code>
@@ -51,6 +52,7 @@ namespace SmuckoDome.Tests.PlayMode
             }
             y!.Area.Keep = true;
             var c = y.Area.Make();
+            y.Area.GoIn(gs.PlayersByPeer[1]);   // (what lies about in the casino is drawn for who's in it)
             c.SetEnv(true);
             var cg = new GameObject("studio camera");
             var cam = cg.AddComponent<UnityEngine.Camera>();
@@ -96,6 +98,18 @@ namespace SmuckoDome.Tests.PlayMode
                             Card.Make(c.Root, "studio card").Place(HoldemTable.HolePose(i, k), i == 3 ? -1 : (i * 9 + k * 14) % 52);
                     for (int k = 0; k < 5; k++)
                         Card.Make(c.Root, "studio card").Place(HoldemTable.BoardPose(k, 0), new[] { 12, 24, 9, 35, 40 }[k]);
+                }
+                else if (p[0] == "stakes")   // (made-up bets of three players on the roulette felt and the craps rail)
+                {
+                    var l = new System.Collections.Generic.List<SmuckoDome.Core.Casino.RouletteBet>();
+                    foreach (var (sq, n, who) in new[] { ("n5", 25, 1), ("n13", 140, 2), ("n0", 10, 3), ("red", 630, 1), ("red", 85, 2), ("red", 5, 3), ("even", 100, 1), ("low", 1160, 2) })
+                        l.Add(new SmuckoDome.Core.Casino.RouletteBet { Pid = who, Sq = sq, Amt = n });
+                    var w = new System.Collections.Generic.List<object?>();
+                    foreach (var x in SmuckoDome.Core.Casino.RouletteRules.PackedBets(l))
+                        w.Add((long)x);
+                    c.Roulette!.OnMsg("_c_bets", new System.Collections.Generic.List<object?> { w });
+                    c.Craps!.MinePass = 90;
+                    c.Craps.Cs["bets"] = new GdDict<string, object?> { ["pass"] = 640L, ["dont"] = 85L };
                 }
                 else if (p[0] == "secs")
                     yield return Secs(double.Parse(p[1], CultureInfo.InvariantCulture));
