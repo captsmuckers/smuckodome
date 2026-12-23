@@ -112,22 +112,26 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Material Pavement()
         {
             const int N = 512, C = N / 4;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    int i = x / C, j = y / C, u = x % C, v = y % C;
-                    float g = 0.4f + 0.07f * RockMesh.Hash(i, j, 8701) + 0.045f * RockMesh.Hash(x / 2, y / 2, 8702) + 0.05f * Mathf.Sin(x * Mathf.PI * 4f / N) * Mathf.Sin(y * Mathf.PI * 6f / N);
-                    if (RockMesh.Hash(i, j, 8703) < 0.2f && Mathf.Abs(u - v * 0.7f - 12f - 7f * Mathf.Sin(v * 0.13f)) < 1.3f)
-                        g *= 0.6f;
-                    if (u < 3 || v < 3)
-                        g *= 0.55f;
-                    else if (u < 5 || v < 5)
-                        g *= 1.12f;
-                    px[y * N + x] = new Color(g * 1.03f, g, g * 0.98f, 1f);
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        int i = x / C, j = y / C, u = x % C, v = y % C;
+                        float g = 0.4f + 0.07f * RockMesh.Hash(i, j, 8701) + 0.045f * RockMesh.Hash(x / 2, y / 2, 8702) + 0.05f * Mathf.Sin(x * Mathf.PI * 4f / N) * Mathf.Sin(y * Mathf.PI * 6f / N);
+                        if (RockMesh.Hash(i, j, 8703) < 0.2f && Mathf.Abs(u - v * 0.7f - 12f - 7f * Mathf.Sin(v * 0.13f)) < 1.3f)
+                            g *= 0.6f;
+                        if (u < 3 || v < 3)
+                            g *= 0.55f;
+                        else if (u < 5 || v < 5)
+                            g *= 1.12f;
+                        px[y * N + x] = new Color(g * 1.03f, g, g * 0.98f, 1f);
+                    }
+                });
+            });
             var m = Paint("city_pavement", Color.white, 0.12f);
-            m.SetTexture("_BaseMap", Tex("city_pavement", N, N, px));
+            m.SetTexture("_BaseMap", Tex("city_pavement", N, N, sheet));
             return m;
         }
 

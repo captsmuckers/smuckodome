@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace SmuckoDome.Modes.Kart.Tracks
+{
+    /// <summary>
+    /// The tracks' pictures drawn in code: each is painted once, on worker threads, and kept until kart is left for good
+    /// (<see cref="Drop"/>). While a track is being built (<see cref="Begin"/> .. <see cref="Finish"/>) a picture is handed out at once,
+    /// still empty, and filled when its painter is done, so the build goes on meanwhile; outside a build it's finished when it's handed out.
+    /// A painter must depend on nothing but its pixel's place and fixed numbers (no shared random numbers, no Unity objects): the pixels
+    /// are the same whatever order the threads run in. A picture's name says everything it depends on.
+    /// </summary>
+    public static class Pics
+    {
+        /// <summary>A picture's pixels, to be painted: `paint` gets them all black and see-through.</summary>
+        public sealed class Sheet<T> where T : struct
+        {
+            readonly int _n;
+            readonly Action<T[]>? _paint;
+            readonly Sheet<T>? _with;
+            readonly Action<T[], T[]>? _both;
+            T[]? _px, _second;
+            Task? _job;
+
+            public Sheet(int n, Action<T[]> paint)
+            {
+                _n = n;
+                _paint = paint;
+            }
+
+            /// <summary>Two pictures painted in one go (a wall and what of it glows).</summary>
+            public Sheet(int n, Action<T[], T[]> both, out Sheet<T> second)
+            {
+                _n = n;
+                _both = both;
+                second = new Sheet<T>(this);
+            }
+
+            Sheet(Sheet<T> first)
+            {
+                _n = first._n;
+                _with = first;
+            }
+
+            Task Job
+            {
+                get
+                {
+                    if (_with != null)
+                        return _with.Job;
+                    if (_job == null)
+                    {
+                        _px = new T[_n];
+                        if (_both != null)
+                            _second = new T[_n];
+                        _job = Task.Run(() => { if (_both != null) _both(_px, _second!); else _paint!(_px); });
+                    }
+                    return _job;
+                }
+            }
+
+            internal void Start() => _ = Job;
+            internal bool Done => Job.IsCompleted;
+
+            internal T[] Take()
+            {
+                Job.GetAwaiter().GetResult();   // (a painter's own exception comes out here)
+                var px = _with != null ? _with._second! : _px!;
+                if (_with != null)
+                    _with._second = null;
+                else
+                    _px = null;
+                return px;
+            }
+        }
+
+        static readonly Dictionary<string, Texture2D> _kept = new Dictionary<string, Texture2D>();
+        static readonly List<(Func<bool> Done, Action Fill)> _wet = new List<(Func<bool>, Action)>();
+        static bool _building;
+
+        /// <summary>How many pictures are kept, and their memory (bytes, mipmaps too).</summary>
+        public static (int N, long Bytes) Kept
+        {
+            get
+            {
+                long b = 0;
+                int n = 0;
+                foreach (var t in _kept.Values)
+                    if (t != null)
+                    {
+                        n++;
+                        long one = (long)t.width * t.height * (t.format == TextureFormat.RGBAHalf ? 8 : 4);
+                        b += t.mipmapCount > 1 ? one * 4 / 3 : one;
+                    }
+                return (n, b);
+            }
+        }
+
+        /// <summary>Pictures still being painted.</summary>
+        public static int Wet => _wet.Count;
+
+        /// <summary>The picture called name, painted if it hasn't been. make: the empty texture (size, format, how it wraps).</summary>
+        public static Texture2D Of<T>(string name, Sheet<T> sheet, Func<Texture2D> make) where T : struct
+        {
+            if (_kept.TryGetValue(name, out var t) && t != null)
+                return t;
+            t = make();
+            t.name = name;
+            _kept[name] = t;
+            sheet.Start();
+            void Fill()
+            {
+                var px = sheet.Take();
+                if (t == null)
+                    return;
+                if (px is Color32[] small)
+                    t.SetPixels32(small);
+                else
+                    t.SetPixels((Color[])(object)px);
+                t.Apply(t.mipmapCount > 1, true);
+            }
+            if (_building)
+                _wet.Add((() => sheet.Done, Fill));
+            else
+                Fill();
+            return t;
+        }
+
+        /// <summary>A picture asked for by name alone (null: not painted yet).</summary>
+        public static Texture2D? Find(string name) => _kept.TryGetValue(name, out var t) && t != null ? t : null;
+
+        /// <summary>The usual kind: four bytes a pixel, mipmaps.</summary>
+        public static Texture2D Of<T>(string name, int w, int h, Sheet<T> sheet, TextureWrapMode wrap, int aniso) where T : struct
+            => Of(name, sheet, () => new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = wrap, anisoLevel = aniso });
+
+        /// <summary>A painter's rows, on as many cores as there are.</summary>
+        public static void Rows(int n, Action<int> row) => Parallel.For(0, n, row);
+
+        /// <summary>A track's build starts: its pictures may come later.</summary>
+        public static void Begin() => _building = true;
+
+        /// <summary>The build is over: every picture is filled when this returns.</summary>
+        public static void Finish()
+        {
+            _building = false;
+            try
+            {
+                foreach (var (_, fill) in _wet)
+                    fill();
+            }
+            finally
+            {
+                _wet.Clear();
+            }
+        }
+
+        /// <summary>Materials kept with a picture on them are to be forgotten too.</summary>
+        public static event Action? Dropped;
+
+        /// <summary>Kart is left for good: nothing here holds the pictures any more (Unity frees what nobody uses after the next load).</summary>
+        public static void Drop()
+        {
+            if (_kept.Count == 0)
+                return;
+            _kept.Clear();
+            Dropped?.Invoke();
+        }
+    }
+}

@@ -95,20 +95,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
         }
 
-        static Texture2D? _grass, _asphalt, _gravel, _rubber;
-
-        static Texture2D Pic(ref Texture2D? t, string name, int n, Func<int, int, Color> f, TextureWrapMode wrap = TextureWrapMode.Repeat)
+        static Texture2D Pic(string name, int n, Func<int, int, Color> f, TextureWrapMode wrap = TextureWrapMode.Repeat)
         {
-            if (t != null)
-                return t;
-            t = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = name, wrapMode = wrap, anisoLevel = 8 };
-            var px = new Color32[n * n];
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                    px[y * n + x] = f(x, y);
-            t.SetPixels32(px);
-            t.Apply(true, true);
-            return t;
+            var sheet = new Pics.Sheet<Color32>(n * n, px =>
+            {
+                Pics.Rows(n, y =>
+                {
+                    for (int x = 0; x < n; x++)
+                        px[y * n + x] = f(x, y);
+                });
+            });
+            return Pics.Of(name, sheet, () => new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = wrap, anisoLevel = 8 });
         }
 
         /// <summary>Wrapping noise: `cells` across the picture.</summary>
@@ -122,7 +119,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>16 m of lawn: two mown bands, blades and a little clover.</summary>
-        static Texture2D GrassPic() => Pic(ref _grass, "speedway grass", 512, (x, y) =>
+        static Texture2D GrassPic() => Pic("speedway grass", 512, (x, y) =>
         {
             float u = x / 512f, v = y / 512f;
             float band = u < 0.5f ? 1f : 0f;
@@ -276,7 +273,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Material AsphaltMat()
         {
             var m = Mats.Lit(Color.white, "speedway asphalt");
-            m.SetTexture("_BaseMap", Pic(ref _asphalt, "speedway asphalt", 512, (x, y) =>
+            m.SetTexture("_BaseMap", Pic("speedway asphalt", 512, (x, y) =>
             {
                 float u = x / 512f, v = y / 512f;
                 float g = 0.39f + 0.05f * (Noise(u, v, 170, 21) - 0.5f) + 0.05f * (Noise(u, v, 60, 22) - 0.5f) + 0.05f * (Noise(u, v, 6, 23) - 0.5f);
@@ -378,7 +375,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Rubber()
         {
             var mat = Mats.Lit(new Color(1f, 1f, 1f, 0.99f), "rubber");
-            mat.SetTexture("_BaseMap", Pic(ref _rubber, "rubber", 128, (x, y) =>
+            mat.SetTexture("_BaseMap", Pic("rubber", 128, (x, y) =>
             {
                 // across: two wheel tracks with soft sides; along: worn unevenly
                 float u = (x + 0.5f) / 128f, v = y / 128f;
@@ -445,7 +442,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Gravel()
         {
             var mat = Mats.Lit(Color.white, "gravel");
-            mat.SetTexture("_BaseMap", Pic(ref _gravel, "gravel", 256, (x, y) =>
+            mat.SetTexture("_BaseMap", Pic("gravel", 256, (x, y) =>
             {
                 float u = x / 256f, v = y / 256f;
                 float g = 0.72f + 0.5f * (Noise(u, v, 85, 51) - 0.5f) + 0.12f * Mathf.Sin(v * Mathf.PI * 2f * 8f + Noise(u, v, 6, 52) * 2f);

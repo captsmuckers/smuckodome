@@ -33,8 +33,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float dx = X - ax - vx * t, dy = Y - ay - vy * t;
                 return Mathf.Sqrt(dx * dx + dy * dy) - w * 0.5f;
             }
-            /// <summary>A polygon (x, y, x, y...).</summary>
-            public float Poly(params float[] p)
+            /// <summary>A polygon (x, y, x, y...), three corners to six. (A picture asks this some million times: nothing here leaves garbage.)</summary>
+            public float Poly(float x0, float y0, float x1, float y1, float x2, float y2) => Shape(stackalloc[] { x0, y0, x1, y1, x2, y2 });
+            public float Poly(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) => Shape(stackalloc[] { x0, y0, x1, y1, x2, y2, x3, y3 });
+            public float Poly(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4) => Shape(stackalloc[] { x0, y0, x1, y1, x2, y2, x3, y3, x4, y4 });
+            public float Poly(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, float x5, float y5) => Shape(stackalloc[] { x0, y0, x1, y1, x2, y2, x3, y3, x4, y4, x5, y5 });
+
+            float Shape(ReadOnlySpan<float> p)
             {
                 float d = float.MaxValue;
                 bool inside = false;
@@ -50,14 +55,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             public float Star(float x, float y, float r, int points = 5, float inner = 0.45f, float turn = 0f)
             {
-                var p = new float[points * 4];
+                Span<float> p = stackalloc float[points * 4];
                 for (int i = 0; i < points * 2; i++)
                 {
                     float a = Mathf.PI * i / points + turn + Mathf.PI * 0.5f, q = i % 2 == 0 ? r : r * inner;
                     p[i * 2] = x + Mathf.Cos(a) * q;
                     p[i * 2 + 1] = y + Mathf.Sin(a) * q;
                 }
-                return Poly(p);
+                return Shape(p);
             }
             /// <summary>The chequered flag, cells of size s from (x0, y0).</summary>
             public Color Chequer(float s, float x0, float y0, Color a, Color b)
@@ -66,26 +71,30 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         public delegate void Painter(ref Pen p);
 
-        static readonly Dictionary<string, Texture2D> _done = new Dictionary<string, Texture2D>();
+        static readonly float[] Sides = { -1f, 1f }, Arms = { -0.6f, 0.6f };
+
         static readonly Dictionary<string, Material> _mats = new Dictionary<string, Material>();
+
+        static KartArt() => Pics.Dropped += _mats.Clear;
 
         /// <summary>The picture called key, painted if it hasn't been (w x h pixels).</summary>
         public static Texture2D Picture(string key, int w, int h, Painter paint)
         {
-            if (_done.TryGetValue(key, out var t) && t != null)
-                return t;
-            t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "art " + key, anisoLevel = 6, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[w * h];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+            if (Pics.Find("art " + key) is { } had)
+                return had;
+            var sheet = new Pics.Sheet<Color32>(w * h, px =>
+            {
+                Pics.Rows(h, y =>
                 {
-                    var p = new Pen { X = (x + 0.5f) / h, Y = (y + 0.5f) / h, Aspect = (float)w / h, Soft = 1.4f / h, C = Color.white };
-                    paint(ref p);
-                    px[y * w + x] = p.C;
-                }
-            t.SetPixels32(px);
-            t.Apply(true, true);
-            return _done[key] = t;
+                    for (int x = 0; x < w; x++)
+                    {
+                        var p = new Pen { X = (x + 0.5f) / h, Y = (y + 0.5f) / h, Aspect = (float)w / h, Soft = 1.4f / h, C = Color.white };
+                        paint(ref p);
+                        px[y * w + x] = p.C;
+                    }
+                });
+            });
+            return Pics.Of("art " + key, sheet, () => new Texture2D(w, h, TextureFormat.RGBA32, true) { anisoLevel = 6, wrapMode = TextureWrapMode.Clamp });
         }
 
         /// <summary>A board's material: the picture, lit like the rest of the scene.</summary>
@@ -153,7 +162,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     p.Fill(Mathf.Max(p.Disc(x - r * 0.75f, y, r * 1.2f), p.Disc(x + r * 0.75f, y, r * 1.2f)), Paper);
                     p.Fill(p.Line(x, y - r * 1.05f, x, y + r * 0.75f, r * 0.1f), Ink);
                     for (int k = -2; k <= 1; k++)
-                        foreach (float s in new[] { -1f, 1f })
+                        foreach (float s in Sides)
                             p.Fill(p.Line(x, y + k * r * 0.3f, x + s * r * 0.32f, y + k * r * 0.3f + r * 0.28f, r * 0.07f), Ink);
                     break;
                 case "factory": // a bomb, its fuse lit
@@ -179,7 +188,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         float t = k * Mathf.PI / 3f + Mathf.PI / 6f, c = Mathf.Cos(t), s = Mathf.Sin(t);
                         p.Fill(p.Line(x, y, x + c * r, y + s * r, r * 0.13f), Paper);
-                        foreach (float g in new[] { -0.6f, 0.6f })
+                        foreach (float g in Arms)
                             p.Fill(p.Line(x + c * r * 0.55f, y + s * r * 0.55f, x + c * r * 0.55f + Mathf.Cos(t + g) * r * 0.35f, y + s * r * 0.55f + Mathf.Sin(t + g) * r * 0.35f, r * 0.1f), Paper);
                     }
                     break;
@@ -195,7 +204,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     p.Fill(Mathf.Min(p.Disc(x, y + r * 0.25f, r * 0.7f), p.Box(x, y - r * 0.3f, r * 0.7f, r * 0.55f)), Paper);
                     for (int k = -1; k <= 1; k++)
                         p.Fill(p.Disc(x + k * r * 0.47f, y - r * 0.9f, r * 0.17f), Ink);
-                    foreach (float s in new[] { -1f, 1f })
+                    foreach (float s in Sides)
                         p.Fill(p.Disc(x + s * r * 0.26f, y + r * 0.3f, r * 0.14f), Ink);
                     break;
                 case "volcano": // it blows
@@ -245,7 +254,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     case 0:     // the bolt: yellow, black slants
                         p.C = Gold;
                         for (int k = 0; k < 4; k++)
-                            foreach (float s in new[] { -1f, 1f })
+                            foreach (float s in Sides)
                                 p.Fill(Mathf.Abs(dx - s * (1.15f + k * 0.5f) + y * 0.5f) - 0.13f, Ink);
                         p.Fill(p.Disc(mid, 0.5f, 0.42f), Ink);
                         p.Fill(p.Poly(mid + 0.12f, 0.88f, mid - 0.23f, 0.46f, mid - 0.02f, 0.47f, mid - 0.12f, 0.12f, mid + 0.23f, 0.56f, mid + 0.02f, 0.54f), Gold);
@@ -277,7 +286,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         p.C = new Color(0.22f, 0.08f, 0.38f);
                         p.Fill(Mathf.Max(p.Disc(mid, 0.5f, 0.4f), -p.Disc(mid + 0.18f, 0.58f, 0.34f)), new Color(1f, 0.5f, 0.75f));
                         for (int k = 0; k < 4; k++)
-                            foreach (float s in new[] { -1f, 1f })
+                            foreach (float s in Sides)
                                 p.Fill(p.Star(mid + s * (0.8f + k * 0.58f), 0.5f + ((k & 1) == 0 ? 0.12f : -0.12f), 0.24f - k * 0.03f), Gold);
                         break;
                     case 5:     // the toolmaker: hex nuts on green
@@ -291,7 +300,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     case 6:     // the airline: wings out of a chequered circle
                         p.C = Paper;
                         for (int k = 0; k < 4; k++)
-                            foreach (float s in new[] { -1f, 1f })
+                            foreach (float s in Sides)
                                 p.Fill(p.Line(mid + s * 0.35f, 0.42f + k * 0.07f, mid + s * (2.6f - k * 0.45f), 0.8f - k * 0.17f, 0.085f), k % 2 == 0 ? new Color(0.1f, 0.3f, 0.75f) : Racing);
                         p.Fill(p.Disc(mid, 0.5f, 0.42f), p.Chequer(0.14f, mid, 0.5f, Ink, Paper));
                         p.Fill(Mathf.Abs(p.Disc(mid, 0.5f, 0.41f)) - 0.035f, Ink);

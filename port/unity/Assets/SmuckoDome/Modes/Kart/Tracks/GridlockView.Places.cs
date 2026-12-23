@@ -205,20 +205,24 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D Checker()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float u = (float)x / N, v = (float)y / N;
-                    bool dark = (x / 64 + y / 64) % 2 == 0;
-                    float vein = Mathf.Abs(Mathf.Sin((u * 2f + v) * Mathf.PI * 2f + 2f * Mathf.Sin(v * Mathf.PI * 4f) + 1.3f * Mathf.Sin(u * Mathf.PI * 6f)));
-                    var c = (dark ? new Color(0.26f, 0.13f, 0.1f) : new Color(0.86f, 0.78f, 0.66f)) * (vein < 0.08f ? (dark ? 1.7f : 0.78f) : 1f);
-                    if (x % 64 < 2 || y % 64 < 2)
-                        c = new Color(0.62f, 0.44f, 0.2f);
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
-            return Tex("city_checker", N, N, px);
+                    for (int x = 0; x < N; x++)
+                    {
+                        float u = (float)x / N, v = (float)y / N;
+                        bool dark = (x / 64 + y / 64) % 2 == 0;
+                        float vein = Mathf.Abs(Mathf.Sin((u * 2f + v) * Mathf.PI * 2f + 2f * Mathf.Sin(v * Mathf.PI * 4f) + 1.3f * Mathf.Sin(u * Mathf.PI * 6f)));
+                        var c = (dark ? new Color(0.26f, 0.13f, 0.1f) : new Color(0.86f, 0.78f, 0.66f)) * (vein < 0.08f ? (dark ? 1.7f : 0.78f) : 1f);
+                        if (x % 64 < 2 || y % 64 < 2)
+                            c = new Color(0.62f, 0.44f, 0.2f);
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
+            });
+            return Tex("city_checker", N, N, sheet);
         }
 
         void Site()

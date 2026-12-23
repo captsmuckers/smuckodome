@@ -406,15 +406,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (_beam == null)
             {
                 const int Wd = 64, Hd = 128;
-                var px = new Color[Wd * Hd];
-                for (int y = 0; y < Hd; y++)
-                    for (int x = 0; x < Wd; x++)
+                var sheet = new Pics.Sheet<Color>(Wd * Hd, px =>
+                {
+                    Pics.Rows(Hd, y =>
                     {
-                        float u = Mathf.Abs((x + 0.5f) / Wd * 2f - 1f), a = Mathf.Pow(Mathf.Clamp01(1f - u), 1.6f) * Mathf.SmoothStep(0f, 1f, y / (Hd * 0.6f)) * 0.8f;
-                        px[y * Wd + x] = new Color(a, a, a, a);
-                    }
+                        for (int x = 0; x < Wd; x++)
+                        {
+                            float u = Mathf.Abs((x + 0.5f) / Wd * 2f - 1f), a = Mathf.Pow(Mathf.Clamp01(1f - u), 1.6f) * Mathf.SmoothStep(0f, 1f, y / (Hd * 0.6f)) * 0.8f;
+                            px[y * Wd + x] = new Color(a, a, a, a);
+                        }
+                    });
+                });
                 _beam = Mats.Unlit(new Color(1.1f, 1.5f, 1.7f, 0.9f), "snow_beam", true, true);
-                _beam.SetTexture("_BaseMap", Picture_("snow_beam", Wd, Hd, px, true));
+                _beam.SetTexture("_BaseMap", Picture_("snow_beam", Wd, Hd, sheet, true));
             }
             var m = new RockMesh();
             var d = (top - foot).normalized;

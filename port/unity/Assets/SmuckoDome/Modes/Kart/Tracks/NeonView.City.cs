@@ -124,6 +124,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         static readonly Material?[] _fronts = new Material?[3];
 
+        static NeonView() => Pics.Dropped += () =>
+        {
+            _made.Clear();
+            Array.Clear(_fronts, 0, _fronts.Length);
+        };
+
         /// <summary>A front's picture, 8 x 8 windows of 3 x 3.2 m: dark wall, some of them lit, blinds half down, somebody standing there. Its own
         /// light (unlit): the look of a wall at night is its windows.</summary>
         static Material Front(int style)
@@ -350,9 +356,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             g.transform.localScale = new Vector3(half, len, 1f);
         }
 
-        static Texture2D? _soft;
         /// <summary>A soft round spot, white, its light in alpha and colour both.</summary>
-        static Texture2D Soft() => _soft != null ? _soft : _soft = Pic("neon_soft", 64, (x, y) =>
+        static Texture2D Soft() => Pics.Find("neon_soft") ?? Pic("neon_soft", 64, (x, y) =>
         {
             float r = new Vector2((x + 0.5f) / 32f - 1f, (y + 0.5f) / 32f - 1f).magnitude, k = Mathf.Clamp01(1f - r);
             k = k * k * (3f - 2f * k);

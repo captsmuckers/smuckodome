@@ -182,7 +182,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public static class Pictures
         {
             const int N = 512;
-            static readonly Dictionary<string, Texture2D> _made = new Dictionary<string, Texture2D>();
 
             static float H(int x, int y, int s) => RockMesh.Hash(x, y, s);
 
@@ -259,9 +258,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             Mul(x0 + x, y0 + y, k);
                 }
 
-                public Texture2D Done(string name)
+                public void Done(Color[] px)
                 {
-                    var px = new Color[N * N];
                     var rust = new Color(0.62f, 0.33f, 0.16f);
                     for (int i = 0; i < px.Length; i++)
                     {
@@ -270,20 +268,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         c.a = 1f;
                         px[i] = c;
                     }
-                    var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
-                    t.SetPixels(px);
-                    t.Apply(true, true);
-                    return t;
                 }
             }
 
             static Texture2D Get(string name, Action<Paint> how)
             {
-                if (_made.TryGetValue(name, out var t) && t != null)
-                    return t;
-                var p = new Paint();
-                how(p);
-                return _made[name] = p.Done("station_" + name);
+                var sheet = new Pics.Sheet<Color>(N * N, px =>
+                {
+                    var p = new Paint();
+                    how(p);
+                    p.Done(px);
+                });
+                return Pics.Of("station_" + name, N, N, sheet, TextureWrapMode.Repeat, 8);
             }
 
             /// <summary>Deck plates, 4 m to the picture: two rows of them, a raised pattern worn off where everyone walks, scuffs.</summary>
@@ -396,24 +392,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
             /// <summary>Slanting yellow and black, 2 m to the picture, chipped.</summary>
             public static Texture2D Stripes()
             {
-                if (_made.TryGetValue("stripes", out var t) && t != null)
-                    return t;
                 const int M = 256;
-                var px = new Color[M * M];
-                for (int y = 0; y < M; y++)
-                    for (int x = 0; x < M; x++)
+                var sheet = new Pics.Sheet<Color>(M * M, px =>
+                {
+                    Pics.Rows(M, y =>
                     {
-                        bool yel = ((x + y) / 64) % 2 == 0;
-                        float g = 0.85f + 0.15f * H(x / 3, y / 3, 9161);
-                        var c = yel ? new Color(0.98f, 0.68f, 0.08f) : new Color(0.1f, 0.1f, 0.11f);
-                        if (H(x / 7, y / 7, 9162) > 0.93f)
-                            c = new Color(0.5f, 0.48f, 0.46f);
-                        px[y * M + x] = c * g + new Color(0, 0, 0, 1);
-                    }
-                t = new Texture2D(M, M, TextureFormat.RGBA32, true) { name = "station_stripes", wrapMode = TextureWrapMode.Repeat, anisoLevel = 6 };
-                t.SetPixels(px);
-                t.Apply(true, true);
-                return _made["stripes"] = t;
+                        for (int x = 0; x < M; x++)
+                        {
+                            bool yel = ((x + y) / 64) % 2 == 0;
+                            float g = 0.85f + 0.15f * H(x / 3, y / 3, 9161);
+                            var c = yel ? new Color(0.98f, 0.68f, 0.08f) : new Color(0.1f, 0.1f, 0.11f);
+                            if (H(x / 7, y / 7, 9162) > 0.93f)
+                                c = new Color(0.5f, 0.48f, 0.46f);
+                            px[y * M + x] = c * g + new Color(0, 0, 0, 1);
+                        }
+                    });
+                });
+                return Pics.Of("station_stripes", M, M, sheet, TextureWrapMode.Repeat, 6);
             }
         }
     }

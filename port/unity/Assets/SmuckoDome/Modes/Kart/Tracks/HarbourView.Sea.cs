@@ -204,55 +204,57 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Sky()
         {
             const int NU = 1024, NV = 320;
-            var px = new Color[NU * NV];
             float sunA = Mathf.Atan2(SunTo.Y, SunTo.X), stormA = Mathf.Atan2(StormTo.Y, StormTo.X), sunE = Mathf.Atan(SunUp);
-            var haze = new Color(0.8f, 0.7f, 0.62f);
-            for (int j = 0; j < NV; j++)
+            var sheet = new Pics.Sheet<Color>(NU * NV, px =>
             {
-                float up = Mathf.Lerp(-0.1f, 1f, Mathf.Pow((float)j / (NV - 1), 1.7f)), e = Mathf.Asin(up);
-                for (int i = 0; i < NU; i++)
+                var haze = new Color(0.8f, 0.7f, 0.62f);
+                Pics.Rows(NV, j =>
                 {
-                    float az = (i + 0.5f) / NU * Mathf.PI * 2f - Mathf.PI, flat = Mathf.Cos(e);
-                    float dx = Mathf.Cos(az) * flat, dz = Mathf.Sin(az) * flat;
-                    float ds = Mathf.DeltaAngle(az * 57.3f, sunA * 57.3f) / 57.3f, sun = Mathf.Exp(-(ds * ds + (e - sunE) * (e - sunE) * 1.6f) * 1.5f);
-                    // the clear sky
-                    float hi = Mathf.Clamp01(up);
-                    var c = Color.Lerp(new Color(0.92f, 0.7f, 0.5f), new Color(0.42f, 0.66f, 0.78f), Mathf.SmoothStep(0f, 1f, hi / 0.3f));
-                    c = Color.Lerp(c, new Color(0.13f, 0.36f, 0.66f), Mathf.SmoothStep(0f, 1f, (hi - 0.18f) / 0.65f));
-                    c = Color.Lerp(c, new Color(1f, 0.77f, 0.56f), sun * 0.92f);
-                    // fair clouds, in long flat flocks
-                    if (up > 0.01f)
+                    float up = Mathf.Lerp(-0.1f, 1f, Mathf.Pow((float)j / (NV - 1), 1.7f)), e = Mathf.Asin(up);
+                    for (int i = 0; i < NU; i++)
                     {
-                        float qx = dx / (up + 0.16f) * 1.15f, qy = dz / (up + 0.16f) * 1.15f;
-                        float f = Fbm(qx * 0.9f + 11f, qy * 1.5f + 5f, 9801, 5), g = Fbm((qx + SunTo.X * 0.16f) * 0.9f + 11f, (qy + SunTo.Y * 0.16f) * 1.5f + 5f, 9801, 4);
-                        float cover = Mathf.SmoothStep(0f, 1f, (f - 0.5f) / 0.1f) * Mathf.Clamp01(up / 0.05f), lit = Mathf.Clamp01(0.5f + (f - g) * 5.5f);
-                        lit = lit < 0.38f ? 0.12f : lit < 0.62f ? 0.55f : 1f;   // (three flat tones, like paint)
-                        var cl = Color.Lerp(new Color(0.56f, 0.48f, 0.56f), new Color(1f, 0.88f, 0.7f), lit);
-                        c = Color.Lerp(c, Color.Lerp(cl, new Color(1f, 0.86f, 0.66f), sun * 0.7f), cover * 0.92f);
+                        float az = (i + 0.5f) / NU * Mathf.PI * 2f - Mathf.PI, flat = Mathf.Cos(e);
+                        float dx = Mathf.Cos(az) * flat, dz = Mathf.Sin(az) * flat;
+                        float ds = Mathf.DeltaAngle(az * 57.3f, sunA * 57.3f) / 57.3f, sun = Mathf.Exp(-(ds * ds + (e - sunE) * (e - sunE) * 1.6f) * 1.5f);
+                        // the clear sky
+                        float hi = Mathf.Clamp01(up);
+                        var c = Color.Lerp(new Color(0.92f, 0.7f, 0.5f), new Color(0.42f, 0.66f, 0.78f), Mathf.SmoothStep(0f, 1f, hi / 0.3f));
+                        c = Color.Lerp(c, new Color(0.13f, 0.36f, 0.66f), Mathf.SmoothStep(0f, 1f, (hi - 0.18f) / 0.65f));
+                        c = Color.Lerp(c, new Color(1f, 0.77f, 0.56f), sun * 0.92f);
+                        // fair clouds, in long flat flocks
+                        if (up > 0.01f)
+                        {
+                            float qx = dx / (up + 0.16f) * 1.15f, qy = dz / (up + 0.16f) * 1.15f;
+                            float f = Fbm(qx * 0.9f + 11f, qy * 1.5f + 5f, 9801, 5), g = Fbm((qx + SunTo.X * 0.16f) * 0.9f + 11f, (qy + SunTo.Y * 0.16f) * 1.5f + 5f, 9801, 4);
+                            float cover = Mathf.SmoothStep(0f, 1f, (f - 0.5f) / 0.1f) * Mathf.Clamp01(up / 0.05f), lit = Mathf.Clamp01(0.5f + (f - g) * 5.5f);
+                            lit = lit < 0.38f ? 0.12f : lit < 0.62f ? 0.55f : 1f;   // (three flat tones, like paint)
+                            var cl = Color.Lerp(new Color(0.56f, 0.48f, 0.56f), new Color(1f, 0.88f, 0.7f), lit);
+                            c = Color.Lerp(c, Color.Lerp(cl, new Color(1f, 0.86f, 0.66f), sun * 0.7f), cover * 0.92f);
+                        }
+                        // the storm: a wall of heaped cloud, gilt where the sun gets at its edge, rain hanging under it
+                        float da = Mathf.DeltaAngle(az * 57.3f, stormA * 57.3f) / 57.3f, lump = Fbm(az * 5f + 40f, e * 7f + 3f, 9811, 5);
+                        float top = 0.6f * Mathf.Exp(-da * da * 1.15f) * (0.72f + 0.62f * Fbm(az * 2.6f + 9f, 0.5f, 9812, 4)), into = (top - e) / 0.09f + (lump - 0.5f) * 3.2f;
+                        if (into > 0f && top > 0.06f)
+                        {
+                            float bulge = Fbm(az * 9f + 20f, e * 14f, 9813, 4), side = Fbm((az + 0.05f * Mathf.Sign(ds)) * 9f + 20f, (e + 0.03f) * 14f, 9813, 4), li = 0.5f + (bulge - side) * 4f;
+                            li = li < 0.35f ? 0f : li < 0.6f ? 0.45f : 1f;
+                            var st = Color.Lerp(new Color(0.23f, 0.26f, 0.36f), new Color(0.46f, 0.48f, 0.58f), li);
+                            st = Color.Lerp(st, new Color(0.96f, 0.7f, 0.46f), Mathf.Clamp01(1.15f - into * 0.42f) * (0.35f + 0.65f * li) * Mathf.Clamp01(1f - Mathf.Abs(da) * 0.18f));
+                            c = Color.Lerp(c, st, Mathf.Clamp01(into * 2.4f) * Mathf.Clamp01(top * 6f));
+                        }
+                        if (e < 0.2f && Mathf.Abs(da) < 0.8f)
+                        {
+                            float slant = Hs(Mathf.FloorToInt((az + e * 0.35f) * 90f), 1, 9814) * 0.5f + Hs(Mathf.FloorToInt((az + e * 0.35f) * 34f), 2, 9814) * 0.5f;
+                            c = Color.Lerp(c, new Color(0.3f, 0.33f, 0.42f), Mathf.Clamp01(1.2f - Mathf.Abs(da) * 1.5f) * (0.45f + 0.5f * slant) * Mathf.Clamp01((e + 0.01f) / 0.05f) * Mathf.SmoothStep(0f, 1f, (0.2f - e) / 0.12f));
+                        }
+                        c = Color.Lerp(haze * (1f - 0.24f * Mathf.Exp(-da * da * 2f)), c, Mathf.SmoothStep(0f, 1f, (up + 0.004f) / 0.06f));
+                        c.a = 1f;
+                        px[j * NU + i] = c;
                     }
-                    // the storm: a wall of heaped cloud, gilt where the sun gets at its edge, rain hanging under it
-                    float da = Mathf.DeltaAngle(az * 57.3f, stormA * 57.3f) / 57.3f, lump = Fbm(az * 5f + 40f, e * 7f + 3f, 9811, 5);
-                    float top = 0.6f * Mathf.Exp(-da * da * 1.15f) * (0.72f + 0.62f * Fbm(az * 2.6f + 9f, 0.5f, 9812, 4)), into = (top - e) / 0.09f + (lump - 0.5f) * 3.2f;
-                    if (into > 0f && top > 0.06f)
-                    {
-                        float bulge = Fbm(az * 9f + 20f, e * 14f, 9813, 4), side = Fbm((az + 0.05f * Mathf.Sign(ds)) * 9f + 20f, (e + 0.03f) * 14f, 9813, 4), li = 0.5f + (bulge - side) * 4f;
-                        li = li < 0.35f ? 0f : li < 0.6f ? 0.45f : 1f;
-                        var st = Color.Lerp(new Color(0.23f, 0.26f, 0.36f), new Color(0.46f, 0.48f, 0.58f), li);
-                        st = Color.Lerp(st, new Color(0.96f, 0.7f, 0.46f), Mathf.Clamp01(1.15f - into * 0.42f) * (0.35f + 0.65f * li) * Mathf.Clamp01(1f - Mathf.Abs(da) * 0.18f));
-                        c = Color.Lerp(c, st, Mathf.Clamp01(into * 2.4f) * Mathf.Clamp01(top * 6f));
-                    }
-                    if (e < 0.2f && Mathf.Abs(da) < 0.8f)
-                    {
-                        float slant = Hs(Mathf.FloorToInt((az + e * 0.35f) * 90f), 1, 9814) * 0.5f + Hs(Mathf.FloorToInt((az + e * 0.35f) * 34f), 2, 9814) * 0.5f;
-                        c = Color.Lerp(c, new Color(0.3f, 0.33f, 0.42f), Mathf.Clamp01(1.2f - Mathf.Abs(da) * 1.5f) * (0.45f + 0.5f * slant) * Mathf.Clamp01((e + 0.01f) / 0.05f) * Mathf.SmoothStep(0f, 1f, (0.2f - e) / 0.12f));
-                    }
-                    c = Color.Lerp(haze * (1f - 0.24f * Mathf.Exp(-da * da * 2f)), c, Mathf.SmoothStep(0f, 1f, (up + 0.004f) / 0.06f));
-                    c.a = 1f;
-                    px[j * NU + i] = c;
-                }
-            }
+                });
+            });
             var m = Painted("cove_sky", new Color(1.06f, 1.06f, 1.06f));
-            m.SetTexture("_BaseMap", Picture_("cove_sky", NU, NV, px, true));
+            m.SetTexture("_BaseMap", Picture_("cove_sky", NU, NV, sheet, true));
             m.SetVector("_SunDir", Way(SunTo) + Vector3.up * SunUp);
             var v = new List<Vector3>();
             var uv = new List<Vector2>();

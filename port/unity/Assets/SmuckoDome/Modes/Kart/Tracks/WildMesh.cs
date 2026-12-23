@@ -255,6 +255,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         static Material? _mat;
 
+        static WildMesh() => Pics.Dropped += () => _mat = _leaves = null;
+
         public static Material Mat
         {
             get
@@ -338,47 +340,46 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D Atlas()
         {
             int w = Strips * StripW;
-            var px = new Color[w * TexH];
-            for (int s = 0; s < Strips; s++)
+            var sheet = new Pics.Sheet<Color>(w * TexH, px =>
             {
-                var (foot, mid, top, kind) = Paints[Mathf.Min(s, Paints.Length - 1)];
-                for (int y = 0; y < TexH; y++)
-                    for (int x = 0; x < StripW; x++)
-                    {
-                        float f = (y + 0.5f) / TexH, k = 1f;
-                        if (kind == 0)
-                        {   // dabs: the nearest of a scatter of points, each its own tone
-                            float best = 9f, tone = 0f;
-                            int cx = x / 8, cy = y / 40;
-                            for (int j = -1; j <= 1; j++)
-                                for (int i = -1; i <= 1; i++)
-                                {
-                                    int gx = (cx + i + 8) % 8, gy = cy + j;
-                                    float dx = (cx + i + H(gx, gy, 9100 + s)) * 8f - x, dy = ((gy + H(gx, gy, 9130 + s)) * 40f - y) * 0.2f, d = dx * dx + dy * dy;
-                                    if (d < best || best > 8.9f && i == -1 && j == -1) { best = d; tone = H(gx, gy, 9160 + s); }
-                                }
-                            f += 0.26f * (tone - 0.5f);
-                            k = 0.94f + 0.12f * tone;
+                Pics.Rows(Strips, s =>
+                {
+                    var (foot, mid, top, kind) = Paints[Mathf.Min(s, Paints.Length - 1)];
+                    for (int y = 0; y < TexH; y++)
+                        for (int x = 0; x < StripW; x++)
+                        {
+                            float f = (y + 0.5f) / TexH, k = 1f;
+                            if (kind == 0)
+                            {   // dabs: the nearest of a scatter of points, each its own tone
+                                float best = 9f, tone = 0f;
+                                int cx = x / 8, cy = y / 40;
+                                for (int j = -1; j <= 1; j++)
+                                    for (int i = -1; i <= 1; i++)
+                                    {
+                                        int gx = (cx + i + 8) % 8, gy = cy + j;
+                                        float dx = (cx + i + H(gx, gy, 9100 + s)) * 8f - x, dy = ((gy + H(gx, gy, 9130 + s)) * 40f - y) * 0.2f, d = dx * dx + dy * dy;
+                                        if (d < best || best > 8.9f && i == -1 && j == -1) { best = d; tone = H(gx, gy, 9160 + s); }
+                                    }
+                                f += 0.26f * (tone - 0.5f);
+                                k = 0.94f + 0.12f * tone;
+                            }
+                            else if (kind == 1)
+                                k = 0.8f + 0.3f * H(x / 4, y / 128, 9200 + s) + 0.08f * H(x / 2, y / 18, 9210 + s) - (H(x / 6, y / 192, 9220 + s) < 0.22f && x % 6 < 2 ? 0.28f : 0f);
+                            else if (kind == 2)
+                                k = 0.88f + 0.16f * H(0, y / 28, 9300 + s) + 0.1f * H(x / 8, y / 10, 9310 + s) - (H(0, y / 28, 9320 + s) < 0.3f && y % 28 < 4 ? 0.16f : 0f);
+                            else if (kind == 4)
+                                k = H(x / 18, y / 10, 9400) < 0.2f && y % 10 < 6 ? 0.28f : 0.94f + 0.08f * H(x, y / 4, 9410);
+                            else if (kind == 6)
+                                k = 0.93f + 0.09f * H(x / 7, y / 36, 9330 + s) + 0.04f * H(x / 2, y / 6, 9340 + s) - (H(x / 9, y / 44, 9350 + s) < 0.07f ? 0.14f : 0f);
+                            else if (kind == 5)
+                                k = 0.9f + 0.16f * Mathf.Sin(y * 0.28f);
+                            f = Mathf.Clamp01(f);
+                            var c = f < 0.5f ? Color.Lerp(foot, mid, f * 2f) : Color.Lerp(mid, top, f * 2f - 1f);
+                            px[y * w + s * StripW + x] = new Color(c.r * k, c.g * k, c.b * k, 1f);
                         }
-                        else if (kind == 1)
-                            k = 0.8f + 0.3f * H(x / 4, y / 128, 9200 + s) + 0.08f * H(x / 2, y / 18, 9210 + s) - (H(x / 6, y / 192, 9220 + s) < 0.22f && x % 6 < 2 ? 0.28f : 0f);
-                        else if (kind == 2)
-                            k = 0.88f + 0.16f * H(0, y / 28, 9300 + s) + 0.1f * H(x / 8, y / 10, 9310 + s) - (H(0, y / 28, 9320 + s) < 0.3f && y % 28 < 4 ? 0.16f : 0f);
-                        else if (kind == 4)
-                            k = H(x / 18, y / 10, 9400) < 0.2f && y % 10 < 6 ? 0.28f : 0.94f + 0.08f * H(x, y / 4, 9410);
-                        else if (kind == 6)
-                            k = 0.93f + 0.09f * H(x / 7, y / 36, 9330 + s) + 0.04f * H(x / 2, y / 6, 9340 + s) - (H(x / 9, y / 44, 9350 + s) < 0.07f ? 0.14f : 0f);
-                        else if (kind == 5)
-                            k = 0.9f + 0.16f * Mathf.Sin(y * 0.28f);
-                        f = Mathf.Clamp01(f);
-                        var c = f < 0.5f ? Color.Lerp(foot, mid, f * 2f) : Color.Lerp(mid, top, f * 2f - 1f);
-                        px[y * w + s * StripW + x] = new Color(c.r * k, c.g * k, c.b * k, 1f);
-                    }
-            }
-            var t = new Texture2D(w, TexH, TextureFormat.RGBA32, 4, false) { name = "wild atlas", wrapMode = TextureWrapMode.Clamp, anisoLevel = 2 };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
+                });
+            });
+            return Pics.Of("wild atlas", sheet, () => new Texture2D(w, TexH, TextureFormat.RGBA32, 4, false) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 2 });
         }
 
         // ------------------------------------------------------------------ trees (about life size, their foot at 0)

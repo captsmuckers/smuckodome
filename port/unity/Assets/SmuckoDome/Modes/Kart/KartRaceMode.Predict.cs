@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Net;
@@ -44,8 +45,11 @@ namespace SmuckoDome.Modes.Kart
             v.AngularVelocity = Vec3.Zero;
             Pc = new KartDriveState(Tune.Top, Tune);
             System.Array.Clear(_was, 0, _was.Length);
-            _driftOff = 0;
+            _driftOff = _chainOff = 0;
+            _near.By = null;
+            _near.NearCd = _near.HazT = _near.OverT = 0.0;
             Boosts.Clear();
+            _sent.Clear();
             Pc.Locked = true;
             _seq0 = null;
             _gasT = -1.0;
@@ -78,26 +82,37 @@ namespace SmuckoDome.Modes.Kart
             Pred.BeforeStep(v);
             var k = LocalKin();
             int seq = Pred.NextSeq();
-            Game.Net.ToServer(new KartKinMsg { Seq = seq, Raw = k.Raw, B = k.B }, Delivery.UnreliableOrdered);
             int b = k.B;
             int pressed = b & ~_pprevB;
             _pprevB = b;
             UseLocal(pressed, k.Raw, b);
             StartMyself(seq, KartRace.CtlFrom(k.Raw, b, 0).Thr);
-            var inp = KartHelp.Drive(T, KartDrive.At(v), pc, k.Raw, b, pressed, Tune, dt);
+            var inp = KartHelp.Drive(T, KartDrive.At(v), pc, k.Raw, b, pressed, Tune, dt, out var did);
+            _sent.Insert(0, new KartKinMsg.One { Raw = k.Raw, B = b, Did = did });
+            if (_sent.Count > KartKinMsg.Again + 1)
+                _sent.RemoveAt(_sent.Count - 1);
+            var kin = new KartKinMsg { Seq = seq };
+            kin.Ins.AddRange(_sent);
+            Game.Net.ToServer(kin, Delivery.UnreliableOrdered);
             // the pads: the server gives their boost and jump too; doing it here as well means no wait for it
             var vp = v.Position;
+            CloseShave(new Vec2(vp.X, vp.Z), v.Velocity, seq, dt);
             if (T != null && !pc.Locked)
             {
                 var hit = KartRace.TouchPads(T, pc.B, new Vec2(vp.X, vp.Z), vp.Y, dt);
+                if (hit == KartRace.PadHit.Jump)
+                    _near.OverT = 0.95;
                 if (hit != KartRace.PadHit.None)
                     SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", vp, 1.1, hit == KartRace.PadHit.Jump ? 1.35 : 1.15);
             }
             // a moving belt: as it runs when the server gets to this input
             pc.BeltK = T == null || !HazClockRuns ? 1.0 : T.BeltK(new Vec2(vp.X, vp.Z), _seq0 is double t0 ? t0 + seq / 60.0 : HazClock);
-            _was[(seq - 1) % Was] = new Feat { Seq = seq - 1, Dir = pc.B.Drift ? pc.B.Dir : 0.0, Charge = pc.B.Charge };   // (as the server's ack has it)
+            _was[(seq - 1) % Was] = new Feat { Seq = seq - 1, Dir = pc.B.Drift ? pc.B.Dir : 0.0, Charge = pc.B.Charge, Chain = pc.Chain, Id = _driftId };   // (as the server's ack has it)
             Boosts.Mine(seq - 1, pc.B.BoostT);
+            bool drifted = pc.B.Drift;
             KartDrive.Step(v, pc, inp, dt);
+            if (pc.B.Drift && !drifted)
+                _driftId++;
             foreach (var e in pc.Events)
             {
                 switch (e.Name)
@@ -175,12 +190,31 @@ namespace SmuckoDome.Modes.Kart
             if (left <= 0.0 || pc.SpinT > 0.0 || now < 0.5 / 60.0)
                 return;
             pc.SpinT = now;
+            _near.HazT = now + KartRace.Mercy;
             _upAt = Pred.Seq + (int)Math.Ceiling(now * 60.0);
             pc.SpinW = KartHandling.SpinRate(left);   // (at its rate: it joins the server's turn, and comes out of it facing the same way)
             pc.B.BoostT = 0.0;
             pc.B.Stack = 0;
             Boosts.Lost(seq);
             EndDrift(seq);
+        }
+
+        /// <summary>My own near misses (only that part of it is used).</summary>
+        readonly KartRacer _near = new KartRacer();
+
+        /// <summary>A hazard just missed me: the boost for it at the same input as on the server, by the same rule at the same race time. (It came as a correction, a
+        /// fifth of a second and more later.)</summary>
+        void CloseShave(Vec2 at, Vec3 v, int seq, double dt)
+        {
+            _near.HazT = Math.Max(0.0, _near.HazT - dt);
+            _near.OverT = Math.Max(0.0, _near.OverT - dt);
+            if (T == null || Pc!.Locked || !(_seq0 is double t0) || Me != null && Me.Fin || _near.HazT > 0.0)
+            {
+                _near.By = null;
+                return;
+            }
+            if (KartRace.NearMissed(T, _near, at, new Vec2(v.X, v.Z).LengthGd(), t0 + seq / 60.0, dt, Tune))
+                Pc.B.Give(Tune.NearT, Tune.NearPow);
         }
 
         void EndDrift(int seq)
@@ -200,18 +234,23 @@ namespace SmuckoDome.Modes.Kart
         {
             Pc!.Clear();
             _upAt = 0;
+            _near.HazT = KartRace.HazRespawn;
             Boosts.Clear();
             Array.Clear(_was, 0, Was);
-            _driftOff = 0;
+            _driftOff = _chainOff = 0;
         }
 
         /// <summary>What my kart's drift was after each input, to compare with what the server says it was.</summary>
-        struct Feat { public int Seq; public double Dir, Charge; }
+        struct Feat { public int Seq, Chain, Id; public double Dir, Charge; public bool Told; }
         const int Was = 128;
         readonly Feat[] _was = new Feat[Was];
         /// <summary>The same for its boost.</summary>
         public readonly KartBoostAgree Boosts = new KartBoostAgree();
-        int _driftOff, _puts;
+        int _driftOff, _chainOff, _puts;
+        /// <summary>My last inputs, the newest first.</summary>
+        readonly List<KartKinMsg.One> _sent = new List<KartKinMsg.One>();
+        /// <summary>Which of my drifts it is.</summary>
+        int _driftId;
         /// <summary>The input a spin ends at.</summary>
         int _upAt;
         double? _seq0;
@@ -268,26 +307,57 @@ namespace SmuckoDome.Modes.Kart
                 if (dt > 0.0)
                     (b.BoostPow, b.Stack) = (had ? Math.Max(b.BoostPow, a[12]) : a[12], (int)a[23]);
             }
-            _driftOff = a[21] != (float)h.Dir ? _driftOff + 1 : 0;
-            if (_driftOff >= 4)
+            // the clean drifts in a row: every third is worth more, so one that only one side counted made a boost wrong seconds later
+            var c = Pc;
+            int more = (int)a[26] - h.Chain;
+            _chainOff = more != 0 ? _chainOff + 1 : 0;
+            if (_chainOff >= 4)
             {
-                b.Drift = a[21] != 0f;
-                if (b.Drift)
-                    b.Dir = a[21];
-                b.Charge = a[22];
-                b.Lvl = b.Drift ? KartHandling.DriftLevel(b.Charge, b.Tune) : 0;
+                c.Chain = Math.Max(0, c.Chain + more);
+                c.ChainT = Math.Max(c.ChainT, a[27] - (Pred.Seq - seq) / 60.0);
                 for (int i = 0; i < Was; i++)
                     if (_was[i].Seq >= seq)
-                        (_was[i].Dir, _was[i].Charge) = (a[21], a[22]);
+                        _was[i].Chain += more;
+                _chainOff = 0;
+            }
+            if (h.Told)
+                return;
+            _driftOff = a[21] != (float)h.Dir ? _driftOff + 1 : 0;
+            double since = (Pred.Seq - seq) / 60.0;
+            bool same = b.Drift && h.Id == _driftId;   // (it's still the one from then)
+            if (_driftOff >= 4)
+            {
+                // what the server had THEN, as far as it still matters now: I may have let go since, or begun another
+                if (a[21] == 0f)
+                {
+                    if (same)
+                    {
+                        b.Drift = false;
+                        b.Charge = 0.0;
+                        b.Lvl = 0;
+                        c.DriftCd = Math.Max(c.DriftCd, a[28] - since);
+                    }
+                }
+                else if (same || !b.Drift && (_pprevB & KartRace.DriftBtn) != 0)
+                {
+                    b.Drift = true;
+                    b.Dir = a[21];
+                    b.Charge = a[22] + since;
+                    b.Lvl = KartHandling.DriftLevel(b.Charge, b.Tune);
+                    c.Mind = a[29];
+                }
+                for (int i = 0; i < Was; i++)
+                    if (_was[i].Seq >= seq)
+                        _was[i].Told = true;   // (from here on it's about what I do from now on)
                 _driftOff = 0;
                 DriftFixes++;
             }
-            else if (b.Drift && h.Dir != 0.0 && a[21] == (float)h.Dir && Math.Abs(a[22] - h.Charge) > 0.05)
+            else if (same && a[21] != 0f && a[21] == (float)h.Dir && Math.Abs(a[22] - h.Charge) > 0.004)
             {
-                double dc = a[22] - h.Charge;
+                double dc = a[22] - h.Charge;   // (however little: at a threshold it's a colour more or less)
                 b.Charge = Math.Max(0.0, b.Charge + dc);
                 for (int i = 0; i < Was; i++)
-                    if (_was[i].Seq >= seq)
+                    if (_was[i].Seq >= seq && _was[i].Id == h.Id)
                         _was[i].Charge += dc;
             }
         }

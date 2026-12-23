@@ -37,54 +37,54 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 return;
             const int NU = 2048, NV = 448;
             const float Low = -0.12f, Bend = 1.6f;
-            var px = new Color[NU * NV];
-            Color deep = new Color(0.03f, 0.018f, 0.085f), haze = new Color(0.72f, 0.2f, 0.56f), teal = new Color(0.16f, 0.45f, 0.62f);
-            // the towers: rows from far (pale, tall) to near (dark), each a run of blocks round the horizon
-            var rows = new (int N, float Low, float High, float Fade)[] { (46, 0.12f, 0.5f, 0.82f), (90, 0.1f, 0.34f, 0.6f), (130, 0.08f, 0.24f, 0.34f), (170, 0.05f, 0.15f, 0.12f) };
-            // (nearly a second on one core)
-            System.Threading.Tasks.Parallel.For(0, NV, j =>
+            var sheet = new Pics.Sheet<Color>(NU * NV, px =>
             {
-                float up = Mathf.Lerp(Low, 1f, Mathf.Pow((float)j / (NV - 1), Bend));
-                for (int i = 0; i < NU; i++)
+                Color deep = new Color(0.03f, 0.018f, 0.085f), haze = new Color(0.72f, 0.2f, 0.56f), teal = new Color(0.16f, 0.45f, 0.62f);
+                // the towers: rows from far (pale, tall) to near (dark), each a run of blocks round the horizon
+                var rows = new (int N, float Low, float High, float Fade)[] { (46, 0.12f, 0.5f, 0.82f), (90, 0.1f, 0.34f, 0.6f), (130, 0.08f, 0.24f, 0.34f), (170, 0.05f, 0.15f, 0.12f) };
+                // (nearly a second on one core)
+                Pics.Rows(NV, j =>
                 {
-                    float az = (float)i / NU, side = az * Mathf.PI * 2f, ca = Mathf.Cos(side), sa = Mathf.Sin(side);
-                    // (noise on a circle: no seam)
-                    float cloud = Fog2(ca * 2.2f / (up + 0.35f) + 20f, sa * 2.2f / (up + 0.35f) + 20f, 7501, 5), hue = Fog2(ca * 1.3f + 7f, sa * 1.3f + 7f, 7511, 2);
-                    var lit = Color.Lerp(haze, teal, Mathf.Clamp01((hue - 0.42f) * 5f));
-                    var c = Color.Lerp(lit, deep, Mathf.Clamp01(Mathf.Pow(Mathf.Max(0f, up) * 1.15f, 0.8f)));
-                    c += lit * (0.55f * Mathf.Clamp01((cloud - 0.42f) * 4f) * Mathf.Clamp01(1.1f - up * 1.1f) * Mathf.Clamp01(up * 6f));
-                    for (int r = 0; r < rows.Length; r++)
+                    float up = Mathf.Lerp(Low, 1f, Mathf.Pow((float)j / (NV - 1), Bend));
+                    for (int i = 0; i < NU; i++)
                     {
-                        var (n, lo, hi, fade) = rows[r];
-                        float at = az * n + 0.37f * r;
-                        int b = Mathf.FloorToInt(at);
-                        float u = at - b;
-                        b %= n;
-                        float tall = Mathf.Lerp(lo, hi, Mathf.Pow(Hash(b, r, 7521), 2.2f)), pad = 0.02f + 0.16f * Hash(b, r, 7522);
-                        if (Hash(b, r, 7523) < 0.4f && u > 0.32f && u < 0.68f)
-                            tall *= 1.18f;   // (a step at the top)
-                        if (Mathf.Abs(u - 0.5f) < 0.018f && Hash(b, r, 7524) < 0.5f)
-                            tall *= 1.35f;   // (a mast)
-                        if (u < pad || u > 1f - pad || up > tall)
-                            continue;
-                        var body = Color.Lerp(new Color(0.06f, 0.035f, 0.11f), lit * 0.85f, fade * (0.55f + 0.45f * Mathf.Clamp01(1f - up / tall)));
-                        int wx = i / 3, wy = j / 3;
-                        if (i % 3 != 0 && j % 3 != 0 && up < tall * 0.97f && Hash(wx, wy, 7530 + r) < 0.24f)
+                        float az = (float)i / NU, side = az * Mathf.PI * 2f, ca = Mathf.Cos(side), sa = Mathf.Sin(side);
+                        // (noise on a circle: no seam)
+                        float cloud = Fog2(ca * 2.2f / (up + 0.35f) + 20f, sa * 2.2f / (up + 0.35f) + 20f, 7501, 5), hue = Fog2(ca * 1.3f + 7f, sa * 1.3f + 7f, 7511, 2);
+                        var lit = Color.Lerp(haze, teal, Mathf.Clamp01((hue - 0.42f) * 5f));
+                        var c = Color.Lerp(lit, deep, Mathf.Clamp01(Mathf.Pow(Mathf.Max(0f, up) * 1.15f, 0.8f)));
+                        c += lit * (0.55f * Mathf.Clamp01((cloud - 0.42f) * 4f) * Mathf.Clamp01(1.1f - up * 1.1f) * Mathf.Clamp01(up * 6f));
+                        for (int r = 0; r < rows.Length; r++)
                         {
-                            float w = Hash(wx, wy, 7540 + r);
-                            body += (w < 0.6f ? new Color(1f, 0.6f, 0.28f) : w < 0.8f ? new Color(0.9f, 0.25f, 0.55f) : new Color(0.3f, 0.75f, 0.95f)) * (0.55f - 0.42f * fade);
+                            var (n, lo, hi, fade) = rows[r];
+                            float at = az * n + 0.37f * r;
+                            int b = Mathf.FloorToInt(at);
+                            float u = at - b;
+                            b %= n;
+                            float tall = Mathf.Lerp(lo, hi, Mathf.Pow(Hash(b, r, 7521), 2.2f)), pad = 0.02f + 0.16f * Hash(b, r, 7522);
+                            if (Hash(b, r, 7523) < 0.4f && u > 0.32f && u < 0.68f)
+                                tall *= 1.18f;   // (a step at the top)
+                            if (Mathf.Abs(u - 0.5f) < 0.018f && Hash(b, r, 7524) < 0.5f)
+                                tall *= 1.35f;   // (a mast)
+                            if (u < pad || u > 1f - pad || up > tall)
+                                continue;
+                            var body = Color.Lerp(new Color(0.06f, 0.035f, 0.11f), lit * 0.85f, fade * (0.55f + 0.45f * Mathf.Clamp01(1f - up / tall)));
+                            int wx = i / 3, wy = j / 3;
+                            if (i % 3 != 0 && j % 3 != 0 && up < tall * 0.97f && Hash(wx, wy, 7530 + r) < 0.24f)
+                            {
+                                float w = Hash(wx, wy, 7540 + r);
+                                body += (w < 0.6f ? new Color(1f, 0.6f, 0.28f) : w < 0.8f ? new Color(0.9f, 0.25f, 0.55f) : new Color(0.3f, 0.75f, 0.95f)) * (0.55f - 0.42f * fade);
+                            }
+                            if (Hash(b, r, 7525) < 0.22f && (u < pad + 0.05f || u > 1f - pad - 0.05f))
+                                body += new Color(Neons[b % 6].R, Neons[b % 6].G, Neons[b % 6].B) * (0.7f - 0.6f * fade);
+                            c = body;
                         }
-                        if (Hash(b, r, 7525) < 0.22f && (u < pad + 0.05f || u > 1f - pad - 0.05f))
-                            body += new Color(Neons[b % 6].R, Neons[b % 6].G, Neons[b % 6].B) * (0.7f - 0.6f * fade);
-                        c = body;
+                        c.a = 1f;
+                        px[j * NU + i] = c;
                     }
-                    c.a = 1f;
-                    px[j * NU + i] = c;
-                }
+                });
             });
-            var tex = new Texture2D(NU, NV, TextureFormat.RGBA32, true) { name = "neon_sky", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, anisoLevel = 4 };
-            tex.SetPixels(px);
-            tex.Apply(true, true);
+            var tex = Pics.Of("neon_sky", sheet, () => new Texture2D(NU, NV, TextureFormat.RGBA32, true) { wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, anisoLevel = 4 });
             var src = Resources.Load<Material>(Mats.Dir + "PaintedSky");
             var m = src != null ? new Material(src) : Mats.Unlit(Color.white, null, true);
             m.name = "neon_sky";

@@ -173,18 +173,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D ConcretePic()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float g = 0.86f + 0.1f * (Hs(x / 3, y / 3, 8561) - 0.5f) + 0.05f * Mathf.Sin(y * Mathf.PI * 2f / 64f);
-                    if (y % 64 < 2 || x % 128 < 2)
-                        g *= 0.62f;
-                    if (y % 64 is > 28 and < 35 && x % 64 is > 28 and < 35)
-                        g *= 0.7f;
-                    px[y * N + x] = new Color(g, g, g, 1f);
-                }
-            return Picture_("snow_concrete", N, N, px);
+                    for (int x = 0; x < N; x++)
+                    {
+                        float g = 0.86f + 0.1f * (Hs(x / 3, y / 3, 8561) - 0.5f) + 0.05f * Mathf.Sin(y * Mathf.PI * 2f / 64f);
+                        if (y % 64 < 2 || x % 128 < 2)
+                            g *= 0.62f;
+                        if (y % 64 is > 28 and < 35 && x % 64 is > 28 and < 35)
+                            g *= 0.7f;
+                        px[y * N + x] = new Color(g, g, g, 1f);
+                    }
+                });
+            });
+            return Picture_("snow_concrete", N, N, sheet);
         }
     }
 }

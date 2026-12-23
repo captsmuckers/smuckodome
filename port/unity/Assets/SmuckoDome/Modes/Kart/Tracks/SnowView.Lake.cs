@@ -82,36 +82,38 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D BlackIce()
         {
             const int N = 1024, C = 7;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float a = 0.2f;
-                    foreach (var (c, wide, much, seed) in new[] { (C, 0.02f, 0.85f, 8211), (C * 3, 0.03f, 0.35f, 8221) })
+                    for (int x = 0; x < N; x++)
                     {
-                        float fx = x * (float)c / N, fy = y * (float)c / N, d1 = 9f, d2 = 9f;
-                        int cx = (int)fx, cy = (int)fy;
-                        for (int j = -2; j <= 2; j++)
-                            for (int i = -2; i <= 2; i++)
-                            {
-                                int gx = (cx + i + c) % c, gy = (cy + j + c) % c;
-                                float dx = cx + i + Hs(gx, gy, seed) - fx, dy = cy + j + Hs(gx, gy, seed + 1) - fy, d = Mathf.Sqrt(dx * dx + dy * dy);
-                                if (d < d1) { d2 = d1; d1 = d; }
-                                else if (d < d2) d2 = d;
-                            }
-                        float e = d2 - d1;
-                        a = Mathf.Max(a, much * Mathf.Clamp01(1f - e / wide));
-                        a = Mathf.Max(a, 0.2f + 0.22f * much * Mathf.Pow(Mathf.Clamp01(1f - e / 0.3f), 2f));
+                        float a = 0.2f;
+                        foreach (var (c, wide, much, seed) in new[] { (C, 0.02f, 0.85f, 8211), (C * 3, 0.03f, 0.35f, 8221) })
+                        {
+                            float fx = x * (float)c / N, fy = y * (float)c / N, d1 = 9f, d2 = 9f;
+                            int cx = (int)fx, cy = (int)fy;
+                            for (int j = -2; j <= 2; j++)
+                                for (int i = -2; i <= 2; i++)
+                                {
+                                    int gx = (cx + i + c) % c, gy = (cy + j + c) % c;
+                                    float dx = cx + i + Hs(gx, gy, seed) - fx, dy = cy + j + Hs(gx, gy, seed + 1) - fy, d = Mathf.Sqrt(dx * dx + dy * dy);
+                                    if (d < d1) { d2 = d1; d1 = d; }
+                                    else if (d < d2) d2 = d;
+                                }
+                            float e = d2 - d1;
+                            a = Mathf.Max(a, much * Mathf.Clamp01(1f - e / wide));
+                            a = Mathf.Max(a, 0.2f + 0.22f * much * Mathf.Pow(Mathf.Clamp01(1f - e / 0.3f), 2f));
+                        }
+                        float bx = x % 16 - 8f, by = y % 16 - 8f, br = 2f + 4f * Hs(x / 16, y / 16, 8232);
+                        if (Hs(x / 16, y / 16, 8231) > 0.95f && bx * bx + by * by < br * br)
+                            a = Mathf.Max(a, 0.5f);
+                        float w = Mathf.Clamp01((a - 0.2f) * 1.6f);
+                        px[y * N + x] = new Color(Mathf.Lerp(0.1f, 0.9f, w), Mathf.Lerp(0.24f, 0.97f, w), Mathf.Lerp(0.36f, 1f, w), a);
                     }
-                    float bx = x % 16 - 8f, by = y % 16 - 8f, br = 2f + 4f * Hs(x / 16, y / 16, 8232);
-                    if (Hs(x / 16, y / 16, 8231) > 0.95f && bx * bx + by * by < br * br)
-                        a = Mathf.Max(a, 0.5f);
-                    float w = Mathf.Clamp01((a - 0.2f) * 1.6f);
-                    px[y * N + x] = new Color(Mathf.Lerp(0.1f, 0.9f, w), Mathf.Lerp(0.24f, 0.97f, w), Mathf.Lerp(0.36f, 1f, w), a);
-                }
+                });
             });
-            return Picture_("snow_black_ice", N, N, px);
+            return Picture_("snow_black_ice", N, N, sheet);
         }
 
         double _beastS, _beastLat, _beastWay = 1.0;

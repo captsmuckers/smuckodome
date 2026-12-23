@@ -591,51 +591,55 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D FlagArt(bool navy)
         {
             const int W_ = 192, H_ = 120;
-            var px = new Color[W_ * H_];
-            for (int y = 0; y < H_; y++)
-                for (int x = 0; x < W_; x++)
+            var sheet = new Pics.Sheet<Color>(W_ * H_, px =>
+            {
+                Pics.Rows(H_, y =>
                 {
-                    var p = new Vector2((x + 0.5f - W_ * 0.5f) / (H_ * 0.5f), (y + 0.5f) / (H_ * 0.5f) - 1f);
-                    float Disc(float cx, float cy, float r, float sy = 1f) => new Vector2(p.x - cx, (p.y - cy) * sy).magnitude - r;
-                    float Box(float cx, float cy, float hx, float hy) => Mathf.Max(Mathf.Abs(p.x - cx) - hx, Mathf.Abs(p.y - cy) - hy);
-                    float Line(float ax, float ay, float bx, float by, float r)
+                    for (int x = 0; x < W_; x++)
                     {
-                        Vector2 a = new Vector2(ax, ay), b = new Vector2(bx, by) - a, q = p - a;
-                        return (q - b * Mathf.Clamp01(Vector2.Dot(q, b) / b.sqrMagnitude)).magnitude - r;
-                    }
-                    Color c;
-                    if (navy)
-                    {
-                        c = new Color(0.08f, 0.17f, 0.42f);
-                        float cross = Mathf.Min(Mathf.Abs(p.x) - 0.2f, Mathf.Abs(p.y) - 0.2f);
-                        if (cross < 0f)
-                            c = new Color(0.93f, 0.88f, 0.78f);
-                        if (Disc(0, 0, 0.62f) < 0f)
-                            c = new Color(0.62f, 0.1f, 0.1f);
-                        float g = Mathf.Min(Mathf.Min(Box(0, -0.05f, 0.05f, 0.36f), Box(0, 0.12f, 0.2f, 0.045f)), Mathf.Max(Mathf.Abs(Disc(0, -0.08f, 0.32f)) - 0.05f, p.y + 0.12f));
-                        g = Mathf.Min(g, Mathf.Min(Box(0, 0.38f, 0.2f, 0.05f), Mathf.Min(Disc(-0.18f, 0.5f, 0.055f), Mathf.Min(Disc(0f, 0.53f, 0.065f), Disc(0.18f, 0.5f, 0.055f)))));
-                        if (g < 0f)
-                            c = new Color(0.98f, 0.76f, 0.24f);
-                    }
-                    else
-                    {
-                        c = new Color(0.05f, 0.045f, 0.05f);
-                        float bottles = Mathf.Min(Line(-0.72f, -0.72f, 0.3f, 0.1f, 0.1f), Line(0.72f, -0.72f, -0.3f, 0.1f, 0.1f));
-                        bottles = Mathf.Min(bottles, Mathf.Min(Line(0.3f, 0.1f, 0.62f, 0.36f, 0.05f), Line(-0.3f, 0.1f, -0.62f, 0.36f, 0.05f)));
-                        if (bottles < 0f)
-                            c = new Color(0.78f, 0.16f, 0.1f);
-                        float skull = Mathf.Min(Disc(0, 0.16f, 0.46f), Box(0, -0.32f, 0.25f, 0.18f));
-                        if (skull < 0f)
-                            c = new Color(0.93f, 0.88f, 0.76f);
-                        if (Disc(0.18f, 0.12f, 0.12f) < 0f || Disc(0, -0.1f, 0.06f) < 0f || Mathf.Abs(p.x) < 0.17f && Mathf.Abs(Mathf.Repeat(p.x, 0.12f) - 0.06f) < 0.014f && Box(0, -0.36f, 0.25f, 0.12f) < 0f)
+                        var p = new Vector2((x + 0.5f - W_ * 0.5f) / (H_ * 0.5f), (y + 0.5f) / (H_ * 0.5f) - 1f);
+                        float Disc(float cx, float cy, float r, float sy = 1f) => new Vector2(p.x - cx, (p.y - cy) * sy).magnitude - r;
+                        float Box(float cx, float cy, float hx, float hy) => Mathf.Max(Mathf.Abs(p.x - cx) - hx, Mathf.Abs(p.y - cy) - hy);
+                        float Line(float ax, float ay, float bx, float by, float r)
+                        {
+                            Vector2 a = new Vector2(ax, ay), b = new Vector2(bx, by) - a, q = p - a;
+                            return (q - b * Mathf.Clamp01(Vector2.Dot(q, b) / b.sqrMagnitude)).magnitude - r;
+                        }
+                        Color c;
+                        if (navy)
+                        {
+                            c = new Color(0.08f, 0.17f, 0.42f);
+                            float cross = Mathf.Min(Mathf.Abs(p.x) - 0.2f, Mathf.Abs(p.y) - 0.2f);
+                            if (cross < 0f)
+                                c = new Color(0.93f, 0.88f, 0.78f);
+                            if (Disc(0, 0, 0.62f) < 0f)
+                                c = new Color(0.62f, 0.1f, 0.1f);
+                            float g = Mathf.Min(Mathf.Min(Box(0, -0.05f, 0.05f, 0.36f), Box(0, 0.12f, 0.2f, 0.045f)), Mathf.Max(Mathf.Abs(Disc(0, -0.08f, 0.32f)) - 0.05f, p.y + 0.12f));
+                            g = Mathf.Min(g, Mathf.Min(Box(0, 0.38f, 0.2f, 0.05f), Mathf.Min(Disc(-0.18f, 0.5f, 0.055f), Mathf.Min(Disc(0f, 0.53f, 0.065f), Disc(0.18f, 0.5f, 0.055f)))));
+                            if (g < 0f)
+                                c = new Color(0.98f, 0.76f, 0.24f);
+                        }
+                        else
+                        {
                             c = new Color(0.05f, 0.045f, 0.05f);
-                        if (Disc(-0.18f, 0.12f, 0.14f) < 0f || Line(-0.46f, 0.36f, 0.38f, 0.44f, 0.035f) < 0f && skull < 0.02f)
-                            c = new Color(0.78f, 0.16f, 0.1f);
+                            float bottles = Mathf.Min(Line(-0.72f, -0.72f, 0.3f, 0.1f, 0.1f), Line(0.72f, -0.72f, -0.3f, 0.1f, 0.1f));
+                            bottles = Mathf.Min(bottles, Mathf.Min(Line(0.3f, 0.1f, 0.62f, 0.36f, 0.05f), Line(-0.3f, 0.1f, -0.62f, 0.36f, 0.05f)));
+                            if (bottles < 0f)
+                                c = new Color(0.78f, 0.16f, 0.1f);
+                            float skull = Mathf.Min(Disc(0, 0.16f, 0.46f), Box(0, -0.32f, 0.25f, 0.18f));
+                            if (skull < 0f)
+                                c = new Color(0.93f, 0.88f, 0.76f);
+                            if (Disc(0.18f, 0.12f, 0.12f) < 0f || Disc(0, -0.1f, 0.06f) < 0f || Mathf.Abs(p.x) < 0.17f && Mathf.Abs(Mathf.Repeat(p.x, 0.12f) - 0.06f) < 0.014f && Box(0, -0.36f, 0.25f, 0.12f) < 0f)
+                                c = new Color(0.05f, 0.045f, 0.05f);
+                            if (Disc(-0.18f, 0.12f, 0.14f) < 0f || Line(-0.46f, 0.36f, 0.38f, 0.44f, 0.035f) < 0f && skull < 0.02f)
+                                c = new Color(0.78f, 0.16f, 0.1f);
+                        }
+                        c.a = 1f;
+                        px[y * W_ + x] = c;
                     }
-                    c.a = 1f;
-                    px[y * W_ + x] = c;
-                }
-            return Picture_("cove_flag_" + navy, W_, H_, px, true);
+                });
+            });
+            return Picture_("cove_flag_" + navy, W_, H_, sheet, true);
         }
 
         // ------------------------------------------------------------------ every frame

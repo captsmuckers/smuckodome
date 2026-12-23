@@ -21,19 +21,57 @@ namespace SmuckoDome.Core.Kart
         /// ever does (<see cref="Firm"/>, a share: the player always keeps the rest).</summary>
         public const double Look = 0.65, From = 1.5, Full = 1.2, Firm = 0.88;
 
-        /// <summary>A tick's controls from what a player sends, for their kart where it is now: the server and their own client alike. Sets the tune the
-        /// kart drives with.</summary>
-        public static KartInput Drive(KartTrack? t, in KartPose at, KartDriveState c, Vector2 raw, int b, int pressed, KartTune tune, double dt)
+        /// <summary>What the help made of one tick's controls.</summary>
+        public struct Did
         {
+            /// <summary>The wheel and the gas as it left them; how firmly it holds the wheel (c.Hand); it let go of the slide.</summary>
+            public double Steer, Thr, Hand;
+            public bool LetGo;
+        }
+
+        /// <summary>A tick's controls from what a player does, for their kart where it is now. Sets the tune the kart drives with. Whoever sits at this machine:
+        /// a joined player's own machine does it for them, once, and sends what it did along (<see cref="Given"/>).</summary>
+        public static KartInput Drive(KartTrack? t, in KartPose at, KartDriveState c, Vector2 raw, int b, int pressed, KartTune tune, double dt)
+            => Drive(t, at, c, raw, b, pressed, tune, dt, out _);
+
+        /// <summary>The server, for a joined player: their controls with what the help on their own machine did to them. (Until 2026-12-22 the server worked the help
+        /// out again for itself. It looks 18 m down the road: after the slightest shove, which that player hears of later, the two sides
+        /// disagreed whether to take the wheel or to let go of the drift, and nearly every other boost had to be put right.)</summary>
+        public static KartInput Given(KartDriveState c, Vector2 raw, int b, int pressed, KartTune tune, in Did did)
+        {
+            c.B.Tune = tune.Helped;
+            var inp = KartInput.From(KartRace.CtlFrom(raw, b, pressed, c.B.Tune));
+            (inp.Steer, inp.Thr, c.Hand) = (Safe(did.Steer, -1.0), Safe(did.Thr, -1.0), Safe(did.Hand, 0.0));
+            if (did.LetGo)
+                LetGo(c, ref inp);
+            return inp;
+        }
+
+        static double Safe(double v, double least) => double.IsNaN(v) ? 0.0 : GdMath.Clamp(v, least, 1.0);
+
+        /// <summary>Out of the slide, without the boost.</summary>
+        static void LetGo(KartDriveState c, ref KartInput inp)
+        {
+            c.B.Charge = 0.0;
+            c.DriftCd = Math.Max(c.DriftCd, 0.4);
+            inp.Drift = false;
+        }
+
+        /// <summary>The same, and what it did.</summary>
+        public static KartInput Drive(KartTrack? t, in KartPose at, KartDriveState c, Vector2 raw, int b, int pressed, KartTune tune, double dt, out Did did)
+        {
+            did = default;
             bool on = (b & Bit) != 0;
             c.B.Tune = on ? tune.Helped : tune;
             var inp = KartInput.From(KartRace.CtlFrom(raw, b, pressed, c.B.Tune));
             if (!on || t == null)
             {
                 c.Hand = 0.0;
-                return inp;
             }
-            return Steady(t, at, c, inp, dt);
+            else
+                inp = Steady(t, at, c, inp, dt, out did.LetGo);
+            (did.Steer, did.Thr, did.Hand) = (inp.Steer, inp.Thr, c.Hand);
+            return inp;
         }
 
         /// <summary>How far p is past the edge of anything one may drive on (m; less than 0: on it), and the point `on` metres further along it.</summary>
@@ -57,8 +95,9 @@ namespace SmuckoDome.Core.Kart
             return best;
         }
 
-        static KartInput Steady(KartTrack t, in KartPose at, KartDriveState c, KartInput inp, double dt)
+        static KartInput Steady(KartTrack t, in KartPose at, KartDriveState c, KartInput inp, double dt, out bool letGo)
         {
+            letGo = false;
             var bs = c.B;
             var pos = new Vector2(at.P.X, at.P.Z);
             var v = new Vector2(at.V.X, at.V.Z);
@@ -82,9 +121,8 @@ namespace SmuckoDome.Core.Kart
             if (bs.Drift && c.Hand > 0.5 && err * bs.Dir < -0.12)
             {
                 // (a slide the wrong way: it lets go of it, without the boost that would throw it off the road)
-                bs.Charge = 0.0;
-                c.DriftCd = Math.Max(c.DriftCd, 0.4);
-                inp.Drift = false;
+                letGo = true;
+                LetGo(c, ref inp);
             }
             if (Math.Abs(err) > 0.35)
                 inp.Thr = Math.Min(inp.Thr, c.Hand > 0.8 && Math.Abs(err) > 0.5 && sp > 13.0 ? -0.5 : GdMath.Lerp(1.0, 0.45, c.Hand));

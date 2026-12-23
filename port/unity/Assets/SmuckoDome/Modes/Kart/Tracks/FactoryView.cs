@@ -264,26 +264,30 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Sky()
         {
             const int W0 = 1024, H0 = 512;
-            var px = new Color[W0 * H0];
-            for (int y = 0; y < H0; y++)
-                for (int x = 0; x < W0; x++)
+            var sheet = new Pics.Sheet<Color>(W0 * H0, px =>
+            {
+                Pics.Rows(H0, y =>
                 {
-                    float up = y / (float)(H0 - 1) * 2f - 1f, u = x / (float)W0;
-                    var c = Color.Lerp(new Color(0.75f, 0.8f, 0.82f), new Color(0.32f, 0.54f, 0.82f), Mathf.Pow(Mathf.Clamp01(up / 0.5f), 0.7f));
-                    c = Color.Lerp(c, new Color(0.14f, 0.32f, 0.64f), Mathf.Clamp01((up - 0.4f) / 0.6f));
-                    float a = u * Mathf.PI * 2f, r = 1f / (Mathf.Max(0.05f, up) + 0.12f);
-                    var q = V(Math.Cos(a) * r * 2.2, Math.Sin(a) * r * 2.2);
-                    float cl = 0.55f * Noise(q, 1.3f, 9130) + 0.3f * Noise(q, 0.55f, 9131) + 0.15f * Noise(q, 0.24f, 9132);
-                    float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.46f, 0.66f, cl)) * Mathf.Clamp01(up * 9f) * 0.85f;
-                    c = Color.Lerp(c, Color.Lerp(new Color(0.66f, 0.71f, 0.77f), new Color(1f, 0.98f, 0.94f), Mathf.InverseLerp(0.5f, 0.72f, cl)), k);
-                    float smog = Mathf.Exp(-Mathf.Pow((up - 0.1f - 0.05f * Noise(V(u * 12, 0), 1f, 9133)) / 0.07f, 2f)) * Mathf.Clamp01(Noise(V(u * 7, up * 20), 1f, 9134) * 1.6f - 0.4f);
-                    c = Color.Lerp(c, new Color(0.62f, 0.55f, 0.48f), 0.5f * smog);
-                    px[y * W0 + x] = c;
-                }
+                    for (int x = 0; x < W0; x++)
+                    {
+                        float up = y / (float)(H0 - 1) * 2f - 1f, u = x / (float)W0;
+                        var c = Color.Lerp(new Color(0.75f, 0.8f, 0.82f), new Color(0.32f, 0.54f, 0.82f), Mathf.Pow(Mathf.Clamp01(up / 0.5f), 0.7f));
+                        c = Color.Lerp(c, new Color(0.14f, 0.32f, 0.64f), Mathf.Clamp01((up - 0.4f) / 0.6f));
+                        float a = u * Mathf.PI * 2f, r = 1f / (Mathf.Max(0.05f, up) + 0.12f);
+                        var q = V(Math.Cos(a) * r * 2.2, Math.Sin(a) * r * 2.2);
+                        float cl = 0.55f * Noise(q, 1.3f, 9130) + 0.3f * Noise(q, 0.55f, 9131) + 0.15f * Noise(q, 0.24f, 9132);
+                        float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.46f, 0.66f, cl)) * Mathf.Clamp01(up * 9f) * 0.85f;
+                        c = Color.Lerp(c, Color.Lerp(new Color(0.66f, 0.71f, 0.77f), new Color(1f, 0.98f, 0.94f), Mathf.InverseLerp(0.5f, 0.72f, cl)), k);
+                        float smog = Mathf.Exp(-Mathf.Pow((up - 0.1f - 0.05f * Noise(V(u * 12, 0), 1f, 9133)) / 0.07f, 2f)) * Mathf.Clamp01(Noise(V(u * 7, up * 20), 1f, 9134) * 1.6f - 0.4f);
+                        c = Color.Lerp(c, new Color(0.62f, 0.55f, 0.48f), 0.5f * smog);
+                        px[y * W0 + x] = c;
+                    }
+                });
+            });
             var src = Resources.Load<Material>(Mats.Dir + "PictureSky");
             if (src == null)
                 return;   // (the look's own gradient, then)
-            var tex = Pic("works_sky", W0, H0, px, false);
+            var tex = Pic("works_sky", W0, H0, sheet, false);
             tex.wrapModeV = TextureWrapMode.Clamp;
             _sky = new Material(src) { name = "works_sky" };
             _sky.SetTexture("_BaseMap", tex);

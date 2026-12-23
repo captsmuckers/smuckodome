@@ -214,18 +214,46 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>kart_race.gd:1690-1701 _s_kin: one tick's numbered input from a predicting client.</summary>
     public sealed class KartKinMsg : INetMessage
     {
+        /// <summary>One tick's: the stick, the buttons, and (with <see cref="KartHelp.Bit"/> in them) what the steering help on the driver's machine made of it.</summary>
+        public struct One { public Vec2 Raw; public int B; public KartHelp.Did Did; }
+        /// <summary>The newest one's number.</summary>
         public int Seq;
-        public Vec2 Raw;
-        public int B;
-        public void Write(NetWriter w) { w.Int(Seq); w.Vec2(Raw); w.Int(B); }
-        public void Read(NetReader r) { Seq = r.Int(); Raw = r.Vec2(); B = r.Int(); }
+        /// <summary>The newest, and the few before it again (newest first): one lost on the way comes with the next.</summary>
+        public readonly List<One> Ins = new List<One>();
+        public const int Again = 2;
+
+        public void Write(NetWriter w)
+        {
+            w.Int(Seq);
+            w.Int(Ins.Count);
+            foreach (var o in Ins)
+            {
+                w.Vec2(o.Raw); w.Int(o.B);
+                if ((o.B & KartHelp.Bit) == 0) continue;
+                w.Float((float)o.Did.Steer); w.Float((float)o.Did.Thr); w.Float((float)o.Did.Hand); w.Bool(o.Did.LetGo);
+            }
+        }
+
+        public void Read(NetReader r)
+        {
+            Seq = r.Int();
+            Ins.Clear();
+            for (int n = System.Math.Min(r.Int(), Again + 1); n > 0; n--)
+            {
+                var o = new One { Raw = r.Vec2(), B = r.Int() };
+                if ((o.B & KartHelp.Bit) != 0)
+                    o.Did = new KartHelp.Did { Steer = r.Float(), Thr = r.Float(), Hand = r.Float(), LetGo = r.Bool() };
+                Ins.Add(o);
+            }
+        }
     }
 
-    /// <summary>kart_race.gd:1704-1715 _c_ack: 26 floats (the acked seq, position, rotation, velocity, boost_t, boost_pow,
-    /// spin_t, top, base_top, accel_k, grip_k, steer_k, locked, drafting; and since the new handling: which way it drifts, its charge, boosts stacked, the race time it was at, how often it's been put back on the road).</summary>
+    /// <summary>kart_race.gd:1704-1715 _c_ack: 30 floats (the acked seq, position, rotation, velocity, boost_t, boost_pow,
+    /// spin_t, top, base_top, accel_k, grip_k, steer_k, locked, drafting; and since the new handling: which way it drifts, its charge, boosts stacked, the race time it was at, how often it's been put back on the road; and what decides about the drifts to come: the clean ones in a row and
+    /// how long the next may take, no drift until, how young this one may still change sides).</summary>
     public sealed class KartAckMsg : INetMessage
     {
-        public const int Len = 26;
+        public const int Len = 30;
         public readonly float[] A = new float[Len];
         public void Write(NetWriter w) { for (int i = 0; i < Len; i++) w.Float(A[i]); }
         public void Read(NetReader r) { for (int i = 0; i < Len; i++) A[i] = r.Float(); }

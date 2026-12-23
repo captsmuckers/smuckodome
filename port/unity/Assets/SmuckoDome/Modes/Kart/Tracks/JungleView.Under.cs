@@ -223,24 +223,26 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D CausticPic()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float d1 = 9f, d2 = 9f, fx = x * 5f / N, fy = y * 5f / N;
-                    for (int j = -1; j <= 1; j++)
-                        for (int i = -1; i <= 1; i++)
-                        {
-                            int cx = (int)fx + i, cy = (int)fy + j, gx = (cx + 5) % 5, gy = (cy + 5) % 5;
-                            float dx = cx + Hs(gx, gy, 7341) - fx, dy = cy + Hs(gx, gy, 7342) - fy, d = dx * dx + dy * dy;
-                            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-                        }
-                    float k = Mathf.Pow(Mathf.Clamp01(1f - (Mathf.Sqrt(d2) - Mathf.Sqrt(d1)) * 1.9f), 2.4f);
-                    px[y * N + x] = new Color(k, k, k, k);
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        float d1 = 9f, d2 = 9f, fx = x * 5f / N, fy = y * 5f / N;
+                        for (int j = -1; j <= 1; j++)
+                            for (int i = -1; i <= 1; i++)
+                            {
+                                int cx = (int)fx + i, cy = (int)fy + j, gx = (cx + 5) % 5, gy = (cy + 5) % 5;
+                                float dx = cx + Hs(gx, gy, 7341) - fx, dy = cy + Hs(gx, gy, 7342) - fy, d = dx * dx + dy * dy;
+                                if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                            }
+                        float k = Mathf.Pow(Mathf.Clamp01(1f - (Mathf.Sqrt(d2) - Mathf.Sqrt(d1)) * 1.9f), 2.4f);
+                        px[y * N + x] = new Color(k, k, k, k);
+                    }
+                });
             });
-            return Picture_("jungle_caustic", N, N, px);
+            return Picture_("jungle_caustic", N, N, sheet);
         }
 
         /// <summary>The sinkhole's edge: broken rock and earth hanging over, vines down its sides.</summary>

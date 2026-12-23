@@ -96,28 +96,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         // ------------------------------------------------------------------ the pictures (each painted once a run)
 
-        static readonly Dictionary<string, Texture2D> _pics = new Dictionary<string, Texture2D>();
-
-        static Texture2D Pic(string name, int w, int h, Color[] px, bool clamp)
-        {
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, anisoLevel = 8 };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
-        }
+        static Texture2D Pic(string name, int w, int h, Pics.Sheet<Color> px, bool clamp)
+            => Pics.Of(name, w, h, px, clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, 8);
 
         static Texture2D Paint(string name, int w, int h, Func<int, int, Color> at, bool clamp = false)
         {
-            if (_pics.TryGetValue(name, out var t) && t != null)
-                return t;
-            var px = new Color[w * h];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+            var sheet = new Pics.Sheet<Color>(w * h, px =>
+            {
+                Pics.Rows(h, y =>
                 {
-                    var c = at(x, y);
-                    px[y * w + x] = new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), Mathf.Clamp01(c.a));
-                }
-            return _pics[name] = Pic("works_" + name, w, h, px, clamp);
+                    for (int x = 0; x < w; x++)
+                    {
+                        var c = at(x, y);
+                        px[y * w + x] = new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), Mathf.Clamp01(c.a));
+                    }
+                });
+            });
+            return Pic("works_" + name, w, h, sheet, clamp);
         }
 
         /// <summary>Noise 0..1 that wraps: `cells` bumps across the picture.</summary>

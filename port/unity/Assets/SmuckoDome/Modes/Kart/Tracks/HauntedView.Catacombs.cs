@@ -211,33 +211,34 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D SkullWall()
         {
             const int N = 512, C = 64;
-            var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "manor_skulls", wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
-            var px = new Color32[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color32>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    int row = y / C, sx = (x + (row % 2) * C / 2) % N, col = sx / C;
-                    float u = (sx % C + 0.5f) / C * 2f - 1f, v = (y % C + 0.5f) / C * 2f - 1f, g;
-                    if (row % 4 == 3)
-                    {   // a course of long bones, end on: rings
-                        float uu = Mathf.Repeat((u + 1f) * 1.5f, 1f) * 2f - 1f, vv = Mathf.Repeat((v + 1f) * 1.5f, 1f) * 2f - 1f, d = Mathf.Sqrt(uu * uu + vv * vv);
-                        g = d > 0.95f ? 0.1f : d < 0.35f ? 0.3f : 0.95f - 0.4f * d;
-                    }
-                    else
+                    for (int x = 0; x < N; x++)
                     {
-                        float k = 0.8f + 0.25f * RockMesh.Hash(col, row, 91);
-                        float head = Mathf.Sqrt(u * u / 0.82f + (v - 0.12f) * (v - 0.12f) / 0.72f), jaw = Mathf.Max(Mathf.Abs(u) / 0.5f, Mathf.Abs(v + 0.62f) / 0.33f);
-                        g = head < 1f ? k * (1f - 0.45f * head * head) : jaw < 1f ? k * 0.62f : 0.07f;
-                        float ex = (Mathf.Abs(u) - 0.36f) / 0.2f, ey = (v - 0.02f) / 0.24f;
-                        if (ex * ex + ey * ey < 1f || Mathf.Abs(u) < 0.08f && v < -0.2f && v > -0.4f || v < -0.58f && v > -0.9f && jaw < 1f && Mathf.Repeat(u * 5f, 1f) < 0.16f)
-                            g = 0.08f;
+                        int row = y / C, sx = (x + (row % 2) * C / 2) % N, col = sx / C;
+                        float u = (sx % C + 0.5f) / C * 2f - 1f, v = (y % C + 0.5f) / C * 2f - 1f, g;
+                        if (row % 4 == 3)
+                        {   // a course of long bones, end on: rings
+                            float uu = Mathf.Repeat((u + 1f) * 1.5f, 1f) * 2f - 1f, vv = Mathf.Repeat((v + 1f) * 1.5f, 1f) * 2f - 1f, d = Mathf.Sqrt(uu * uu + vv * vv);
+                            g = d > 0.95f ? 0.1f : d < 0.35f ? 0.3f : 0.95f - 0.4f * d;
+                        }
+                        else
+                        {
+                            float k = 0.8f + 0.25f * RockMesh.Hash(col, row, 91);
+                            float head = Mathf.Sqrt(u * u / 0.82f + (v - 0.12f) * (v - 0.12f) / 0.72f), jaw = Mathf.Max(Mathf.Abs(u) / 0.5f, Mathf.Abs(v + 0.62f) / 0.33f);
+                            g = head < 1f ? k * (1f - 0.45f * head * head) : jaw < 1f ? k * 0.62f : 0.07f;
+                            float ex = (Mathf.Abs(u) - 0.36f) / 0.2f, ey = (v - 0.02f) / 0.24f;
+                            if (ex * ex + ey * ey < 1f || Mathf.Abs(u) < 0.08f && v < -0.2f && v > -0.4f || v < -0.58f && v > -0.9f && jaw < 1f && Mathf.Repeat(u * 5f, 1f) < 0.16f)
+                                g = 0.08f;
+                        }
+                        byte c = (byte)(Mathf.Clamp01(g) * 255f);
+                        px[y * N + x] = new Color32(c, c, c, 255);
                     }
-                    byte c = (byte)(Mathf.Clamp01(g) * 255f);
-                    px[y * N + x] = new Color32(c, c, c, 255);
-                }
-            t.SetPixels32(px);
-            t.Apply(true, true);
-            return t;
+                });
+            });
+            return Pics.Of("manor_skulls", sheet, () => new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 });
         }
     }
 }

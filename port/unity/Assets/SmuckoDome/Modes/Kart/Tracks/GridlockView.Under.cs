@@ -38,44 +38,52 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D Tiles()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    int row = y / 16, col = (x + row % 2 * 16) % N / 32;
-                    bool gap = y % 16 < 1 || (x + row % 2 * 16) % 32 < 1;
-                    float h = RockMesh.Hash(col, row, 8201), v = (float)y / N;
-                    var c = new Color(0.78f, 0.77f, 0.7f) * (0.84f + 0.2f * h);
-                    if (v > 0.56f && v < 0.72f)
-                        c = (v < 0.595f || v > 0.69f ? new Color(0.72f, 0.5f, 0.14f) : new Color(0.06f, 0.34f, 0.26f)) * (0.8f + 0.35f * h);
-                    if (h > 0.992f)
-                        c *= 0.35f;   // (missing)
-                    c *= Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(v * 5f + 0.4f * RockMesh.Hash(x / 24, 1, 8202)));   // (dirt at the foot)
-                    if (gap)
-                        c *= 0.55f;
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
-            return Tex("city_tiles", N, N, px);
+                    for (int x = 0; x < N; x++)
+                    {
+                        int row = y / 16, col = (x + row % 2 * 16) % N / 32;
+                        bool gap = y % 16 < 1 || (x + row % 2 * 16) % 32 < 1;
+                        float h = RockMesh.Hash(col, row, 8201), v = (float)y / N;
+                        var c = new Color(0.78f, 0.77f, 0.7f) * (0.84f + 0.2f * h);
+                        if (v > 0.56f && v < 0.72f)
+                            c = (v < 0.595f || v > 0.69f ? new Color(0.72f, 0.5f, 0.14f) : new Color(0.06f, 0.34f, 0.26f)) * (0.8f + 0.35f * h);
+                        if (h > 0.992f)
+                            c *= 0.35f;   // (missing)
+                        c *= Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(v * 5f + 0.4f * RockMesh.Hash(x / 24, 1, 8202)));   // (dirt at the foot)
+                        if (gap)
+                            c *= 0.55f;
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
+            });
+            return Tex("city_tiles", N, N, sheet);
         }
 
         /// <summary>Old sewer brick, 4 m to a repeat, green and black with damp.</summary>
         static Texture2D SewerBrick()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    int row = y / 32, off = (x + row % 2 * 32) % N;
-                    float h = RockMesh.Hash(off / 64, row, 8211), damp = RockMesh.Hash(x / 64, y / 64, 8212);
-                    var c = Color.Lerp(new Color(0.5f, 0.26f, 0.17f), new Color(0.32f, 0.36f, 0.2f), damp * 0.7f) * (0.7f + 0.45f * h);
-                    if (y % 32 < 3 || off % 64 < 3)
-                        c = new Color(0.13f, 0.14f, 0.1f);
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
-            return Tex("city_sewer", N, N, px);
+                    for (int x = 0; x < N; x++)
+                    {
+                        int row = y / 32, off = (x + row % 2 * 32) % N;
+                        float h = RockMesh.Hash(off / 64, row, 8211), damp = RockMesh.Hash(x / 64, y / 64, 8212);
+                        var c = Color.Lerp(new Color(0.5f, 0.26f, 0.17f), new Color(0.32f, 0.36f, 0.2f), damp * 0.7f) * (0.7f + 0.45f * h);
+                        if (y % 32 < 3 || off % 64 < 3)
+                            c = new Color(0.13f, 0.14f, 0.1f);
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
+            });
+            return Tex("city_sewer", N, N, sheet);
         }
 
         void CutLooks(Cut c)

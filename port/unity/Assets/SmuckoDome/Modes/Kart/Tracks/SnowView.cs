@@ -131,104 +131,94 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D DriftPic()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float a = y + 9f * Mathf.Sin(x * Mathf.PI * 2f / 256f) + 4f * Mathf.Sin(x * Mathf.PI * 6f / 512f + 1f);
-                    float g = 0.95f + 0.018f * Mathf.Sin(a * Mathf.PI * 2f / 64f) + 0.05f * (Hs(x / 2, y / 2, 8011) - 0.5f);
-                    if (Hs(x, y, 8012) > 0.9985f)
-                        g = 1.2f;
-                    px[y * N + x] = new Color(g * 0.985f, g * 0.99f, g, 1f);
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        float a = y + 9f * Mathf.Sin(x * Mathf.PI * 2f / 256f) + 4f * Mathf.Sin(x * Mathf.PI * 6f / 512f + 1f);
+                        float g = 0.95f + 0.018f * Mathf.Sin(a * Mathf.PI * 2f / 64f) + 0.05f * (Hs(x / 2, y / 2, 8011) - 0.5f);
+                        if (Hs(x, y, 8012) > 0.9985f)
+                            g = 1.2f;
+                        px[y * N + x] = new Color(g * 0.985f, g * 0.99f, g, 1f);
+                    }
+                });
             });
-            return Picture_("snow_drift", N, N, px);
+            return Picture_("snow_drift", N, N, sheet);
         }
 
         /// <summary>The groomed road: u across it, corduroy along it, tracks worn in, blue where it's ice.</summary>
         static Texture2D PistePic()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float u = (x + 0.5f) / N, rib = Mathf.Repeat(u * 64f, 1f), g = 0.86f + 0.12f * Mathf.Sin(rib * Mathf.PI);
-                    var c = new Color(0.86f, 0.92f, 1f) * g;
-                    float worn = 0f;
-                    foreach (float w in new[] { 0.27f, 0.36f, 0.62f, 0.71f })
+                    for (int x = 0; x < N; x++)
                     {
-                        float d = Mathf.Abs(u - w - 0.008f * Mathf.Sin(y * Mathf.PI * 2f / N + w * 20f)) * 30f;
-                        worn = Mathf.Max(worn, Mathf.Clamp01(1f - d));
+                        float u = (x + 0.5f) / N, rib = Mathf.Repeat(u * 64f, 1f), g = 0.86f + 0.12f * Mathf.Sin(rib * Mathf.PI);
+                        var c = new Color(0.86f, 0.92f, 1f) * g;
+                        float worn = 0f;
+                        foreach (float w in new[] { 0.27f, 0.36f, 0.62f, 0.71f })
+                        {
+                            float d = Mathf.Abs(u - w - 0.008f * Mathf.Sin(y * Mathf.PI * 2f / N + w * 20f)) * 30f;
+                            worn = Mathf.Max(worn, Mathf.Clamp01(1f - d));
+                        }
+                        float n = 0.6f * Mathf.PerlinNoise(x * 0.02f, 7f + Mathf.PingPong(y, 256) * 0.02f) + 0.4f * Hs(x / 6, y / 14, 8021);
+                        c = Color.Lerp(c, new Color(0.5f, 0.68f, 0.86f) * (0.9f + 0.2f * n), Mathf.Clamp01(worn * 0.75f + Mathf.Clamp01((n - 0.62f) * 4f) * 0.55f));
+                        c.a = 1f;
+                        px[y * N + x] = c;
                     }
-                    float n = 0.6f * Mathf.PerlinNoise(x * 0.02f, 7f + Mathf.PingPong(y, 256) * 0.02f) + 0.4f * Hs(x / 6, y / 14, 8021);
-                    c = Color.Lerp(c, new Color(0.5f, 0.68f, 0.86f) * (0.9f + 0.2f * n), Mathf.Clamp01(worn * 0.75f + Mathf.Clamp01((n - 0.62f) * 4f) * 0.55f));
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
+                });
             });
-            return Picture_("snow_piste", N, N, px);
+            return Picture_("snow_piste", N, N, sheet);
         }
 
         /// <summary>Old ice: big facets of blue, white cracks through them, bubbles caught in rows.</summary>
         static Texture2D IcePic()
         {
             const int N = 1024, C = 6;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float fx = x * (float)C / N, fy = y * (float)C / N, d1 = 9f, d2 = 9f, tone = 0f, lean = 0f;
-                    int cx = (int)fx, cy = (int)fy;
-                    for (int j = -2; j <= 2; j++)
-                        for (int i = -2; i <= 2; i++)
-                        {
-                            int gx = (cx + i + C) % C, gy = (cy + j + C) % C;
-                            float dx = cx + i + 0.05f + 0.9f * Hs(gx, gy, 8031) - fx, dy = cy + j + 0.05f + 0.9f * Hs(gx, gy, 8032) - fy, d = Mathf.Sqrt(dx * dx + dy * dy);
-                            if (d < d1) { d2 = d1; d1 = d; tone = Hs(gx, gy, 8033); lean = dx * (Hs(gx, gy, 8034) - 0.5f) + dy * (Hs(gx, gy, 8035) - 0.5f); }
-                            else if (d < d2) d2 = d;
-                        }
-                    // (old and new ice in soft bands, bent; the breaks only show here and there)
-                    float px2 = x * Mathf.PI * 2f / N, py2 = y * Mathf.PI * 2f / N;
-                    float band = 0.5f + 0.5f * Mathf.Sin(py2 * 3f + 1.4f * Mathf.Sin(px2 * 2f) + 0.8f * Mathf.Sin(px2 * 3f + py2 * 2f)), haze = 0.5f + 0.5f * Mathf.Sin(px2 * 2f - py2 + 1.7f * Mathf.Sin(py2 * 2f + 2f));
-                    float e = d2 - d1, k = Mathf.Clamp01(0.3f + 0.12f * band + 0.14f * haze + 0.34f * tone + 0.6f * lean);
-                    var c = Color.Lerp(new Color(0.08f, 0.33f, 0.56f), new Color(0.6f, 0.9f, 1f), k);
-                    float show = Mathf.Clamp01((0.5f + 0.5f * Mathf.Sin(px2 * 4f + 2f * Mathf.Sin(py2 * 3f)) - 0.45f) * 3f);
-                    c = Color.Lerp(c, new Color(0.85f, 0.98f, 1f), show * (0.3f * Mathf.Pow(Mathf.Clamp01(1f - e / 0.2f), 2f) + (e < 0.014f ? 0.5f : 0f)));
-                    float b = Hs(x / 7, y / 7, 8036), bx = x % 7 - 3f, by = y % 7 - 3f;
-                    if (b > 0.985f && bx * bx + by * by < 9f)
-                        c = Color.Lerp(c, new Color(0.8f, 0.97f, 1f), 0.6f);
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        float fx = x * (float)C / N, fy = y * (float)C / N, d1 = 9f, d2 = 9f, tone = 0f, lean = 0f;
+                        int cx = (int)fx, cy = (int)fy;
+                        for (int j = -2; j <= 2; j++)
+                            for (int i = -2; i <= 2; i++)
+                            {
+                                int gx = (cx + i + C) % C, gy = (cy + j + C) % C;
+                                float dx = cx + i + 0.05f + 0.9f * Hs(gx, gy, 8031) - fx, dy = cy + j + 0.05f + 0.9f * Hs(gx, gy, 8032) - fy, d = Mathf.Sqrt(dx * dx + dy * dy);
+                                if (d < d1) { d2 = d1; d1 = d; tone = Hs(gx, gy, 8033); lean = dx * (Hs(gx, gy, 8034) - 0.5f) + dy * (Hs(gx, gy, 8035) - 0.5f); }
+                                else if (d < d2) d2 = d;
+                            }
+                        // (old and new ice in soft bands, bent; the breaks only show here and there)
+                        float px2 = x * Mathf.PI * 2f / N, py2 = y * Mathf.PI * 2f / N;
+                        float band = 0.5f + 0.5f * Mathf.Sin(py2 * 3f + 1.4f * Mathf.Sin(px2 * 2f) + 0.8f * Mathf.Sin(px2 * 3f + py2 * 2f)), haze = 0.5f + 0.5f * Mathf.Sin(px2 * 2f - py2 + 1.7f * Mathf.Sin(py2 * 2f + 2f));
+                        float e = d2 - d1, k = Mathf.Clamp01(0.3f + 0.12f * band + 0.14f * haze + 0.34f * tone + 0.6f * lean);
+                        var c = Color.Lerp(new Color(0.08f, 0.33f, 0.56f), new Color(0.6f, 0.9f, 1f), k);
+                        float show = Mathf.Clamp01((0.5f + 0.5f * Mathf.Sin(px2 * 4f + 2f * Mathf.Sin(py2 * 3f)) - 0.45f) * 3f);
+                        c = Color.Lerp(c, new Color(0.85f, 0.98f, 1f), show * (0.3f * Mathf.Pow(Mathf.Clamp01(1f - e / 0.2f), 2f) + (e < 0.014f ? 0.5f : 0f)));
+                        float b = Hs(x / 7, y / 7, 8036), bx = x % 7 - 3f, by = y % 7 - 3f;
+                        if (b > 0.985f && bx * bx + by * by < 9f)
+                            c = Color.Lerp(c, new Color(0.8f, 0.97f, 1f), 0.6f);
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
             });
-            return Picture_("snow_ice", N, N, px);
+            return Picture_("snow_ice", N, N, sheet);
         }
 
         /// <summary>The wild kit's own colours, brighter: what stands in the shade all day, or in the ice.</summary>
         static Material Bright(float k)
         {
             var m = new Material(WildMesh.Mat) { name = "snow_bright" };
-            if (WildMesh.Mat.GetTexture("_BaseMap") is Texture2D { isReadable: true } from)
-            {
-                // (each colour up to nearly white and no further: snow stays snow)
-                var px = from.GetPixels();
-                for (int i = 0; i < px.Length; i++)
-                {
-                    var c = px[i];
-                    float up = Mathf.Min(k, Mathf.Max(1f, 0.93f / Mathf.Max(0.01f, c.maxColorComponent)));
-                    px[i] = new Color(c.r * up, c.g * up, c.b * up, c.a);
-                }
-                var to = new Texture2D(from.width, from.height, TextureFormat.RGBA32, true) { name = "snow_bright", wrapMode = from.wrapMode, filterMode = from.filterMode, anisoLevel = from.anisoLevel };
-                to.SetPixels(px);
-                to.Apply(true, true);
-                m.SetTexture("_BaseMap", to);
-            }
-            else
-                m.SetColor(BaseId, new Color(1.15f, 1.15f, 1.18f));
+            m.SetColor(BaseId, new Color(1.15f, 1.15f, 1.18f));
             return m;
         }
 
@@ -246,26 +236,26 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Sky()
         {
             const int Wd = 512, Hd = 256;
-            var px = new Color[Wd * Hd];
-            System.Threading.Tasks.Parallel.For(0, Hd, y =>
+            var sheet = new Pics.Sheet<Color>(Wd * Hd, px =>
             {
-                for (int x = 0; x < Wd; x++)
+                Pics.Rows(Hd, y =>
                 {
-                    float up = y / (Hd - 1f) * 2f - 1f, a = x * Mathf.PI * 2f / Wd;
-                    float near = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(a - SunAz), 2.2f);
-                    var low = Color.Lerp(new Color(0.72f, 0.62f, 0.95f), new Color(1.9f, 1.15f, 0.58f), near);
-                    var c = Color.Lerp(low, Color.Lerp(new Color(0.3f, 0.5f, 1.0f), new Color(0.75f, 0.75f, 0.95f), near * 0.6f), Mathf.Pow(Mathf.Clamp01(up / 0.42f), 0.75f));
-                    c = Color.Lerp(c, new Color(0.07f, 0.2f, 0.62f), Mathf.Clamp01((up - 0.3f) / 0.65f));
-                    var q = V(Math.Cos(a) * 7.0 + up * 5.0, Math.Sin(a) * 7.0 + up * 30.0);
-                    float n = 0.6f * Noise(q, 2.6f, 8041) + 0.4f * Noise(q, 0.8f, 8042), band = Mathf.Clamp01(1f - Mathf.Abs(up - 0.4f) / 0.3f);
-                    c = Color.Lerp(c, Color.Lerp(new Color(0.95f, 0.7f, 0.9f), new Color(2.1f, 1.35f, 0.85f), near), 0.75f * band * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((n - 0.52f) * 4f)));
-                    c.a = 1f;
-                    px[y * Wd + x] = c;
-                }
+                    for (int x = 0; x < Wd; x++)
+                    {
+                        float up = y / (Hd - 1f) * 2f - 1f, a = x * Mathf.PI * 2f / Wd;
+                        float near = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(a - SunAz), 2.2f);
+                        var low = Color.Lerp(new Color(0.72f, 0.62f, 0.95f), new Color(1.9f, 1.15f, 0.58f), near);
+                        var c = Color.Lerp(low, Color.Lerp(new Color(0.3f, 0.5f, 1.0f), new Color(0.75f, 0.75f, 0.95f), near * 0.6f), Mathf.Pow(Mathf.Clamp01(up / 0.42f), 0.75f));
+                        c = Color.Lerp(c, new Color(0.07f, 0.2f, 0.62f), Mathf.Clamp01((up - 0.3f) / 0.65f));
+                        var q = V(Math.Cos(a) * 7.0 + up * 5.0, Math.Sin(a) * 7.0 + up * 30.0);
+                        float n = 0.6f * Noise(q, 2.6f, 8041) + 0.4f * Noise(q, 0.8f, 8042), band = Mathf.Clamp01(1f - Mathf.Abs(up - 0.4f) / 0.3f);
+                        c = Color.Lerp(c, Color.Lerp(new Color(0.95f, 0.7f, 0.9f), new Color(2.1f, 1.35f, 0.85f), near), 0.75f * band * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((n - 0.52f) * 4f)));
+                        c.a = 1f;
+                        px[y * Wd + x] = c;
+                    }
+                });
             });
-            var tex = new Texture2D(Wd, Hd, TextureFormat.RGBAHalf, false) { name = "snow_sky", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp };
-            tex.SetPixels(px);
-            tex.Apply(false, true);
+            var tex = Pics.Of("snow_sky", sheet, () => new Texture2D(Wd, Hd, TextureFormat.RGBAHalf, false) { wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp });
             var mat = new Material(Mats.Unlit(Color.white)) { name = "snow_sky", renderQueue = 1000 };
             mat.SetTexture("_BaseMap", tex);
             mat.SetFloat("_ZWrite", 0f);

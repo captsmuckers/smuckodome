@@ -199,9 +199,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>track.gd:281-285 build.</summary>
         public void Build_()
         {
-            BuildScene();
-            BuildStart();
-            BuildPads();
+            Pics.Begin();   // (its pictures are painted meanwhile, on other cores)
+            try
+            {
+                BuildScene();
+                BuildStart();
+                BuildPads();
+            }
+            finally
+            {
+                Pics.Finish();
+            }
         }
 
         /// <summary>track.gd:289-308 build_flat_road: flat asphalt, a slab per segment plus a disc at each corner, centre

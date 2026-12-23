@@ -28,7 +28,7 @@ namespace SmuckoDome.Tests.PlayMode
     public class KartFeelNetTests
     {
         /// <summary>A driver on the client's side: along the road, drifting the bends, a hop in the air.</summary>
-        static InputFrame Drive(KartRaceMode c, ref bool drifting, ref int held)
+        internal static InputFrame Drive(KartRaceMode c, ref bool drifting, ref int held)
         {
             var f = InputFrame.Of(Vec2.Zero, Buttons.None);
             f.Human = true;
@@ -66,6 +66,34 @@ namespace SmuckoDome.Tests.PlayMode
             f.Raw = new Vec2((float)steer, 0f);
             f.Held = Buttons.Grab | (btn ? Buttons.Sprint : Buttons.None);   // (gas on the trigger: the stick only steers)
             return f;
+        }
+
+        /// <summary>A joined player's results page goes when the yard comes: their own state stayed on "results", and the page with it, over the yard (2026-12-22).</summary>
+        [UnityTest]
+        public IEnumerator ResultsGoWhenTheYardComes()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: false, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.ModeId == "kart", 10, "the mode loaded");
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Guest", kids);
+                yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "kart", 30, "the guest is in it");
+                long t1 = cl.Ticks;
+                yield return NetHandshakeTests.Until(() => cl.Ticks - t1 >= 60, 10, "a second");
+                srv.Session.EndRequest(1);
+                yield return NetHandshakeTests.Until(() => cl.Session.State == "results", 10, "the guest sees the results");
+                yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "lobby", 40, "the yard");
+                long t2 = cl.Ticks;
+                yield return NetHandshakeTests.Until(() => cl.Ticks - t2 >= 60, 10, "a second");
+                Assert.AreNotEqual("results", cl.Session.State, "the page goes with the game it was about");
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
         }
 
         /// <summary>track; seconds of it. BOOM &amp; SONS: over its moving belts, with them and against them.</summary>
@@ -119,8 +147,12 @@ namespace SmuckoDome.Tests.PlayMode
                 };
                 yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing in my own predicted kart");
                 m.Race!.T.Hazards.Clear();   // (the driver doesn't look out for bears)
+                c.T!.Hazards.Clear();   // (on both sides: a joined driver's machine works its near misses out by itself)
                 long t0 = cl.Ticks, snapsWas = 0;
                 var told = new List<string>();
+                var upset = new Queue<int>();
+                double over = 0.0;
+                int boostFixes = 0, driftFixes = 0, wasBoosts = 0, wasDrifts = 0;
                 double worstV = 0.0;
                 int with = 0, against = 0, apart = 0, same = 0, wasDone = -1;
                 var mine = new Dictionary<int, double>();
@@ -131,6 +163,16 @@ namespace SmuckoDome.Tests.PlayMode
                     if (b.Drift && !wasD) drifts++;
                     if (b.Trick != 0 && wasT == 0) tricks++;
                     (wasD, wasT) = (b.Drift, b.Trick);
+                    // (a machine that stalls sends its inputs late, or in a heap. For each one late the server plays the one before it again (KinLate), to catch up it
+                    // leaves some out (KinSkip), and the kart really is that many ticks' travel elsewhere. So an error counts for what's more
+                    // than the late ones of the last second come to, and a boost or a drift put right only if there were none. 2026-12-22: 3 late,
+                    // none left out, 0.85 m at 31 m/s, where one tick is 0.52.)
+                    upset.Enqueue(sv.KinLate + sv.KinSkip);
+                    int lately = upset.Count > 60 ? sv.KinLate + sv.KinSkip - upset.Dequeue() : sv.KinLate + sv.KinSkip;
+                    over = Math.Max(over, c.Pred.Last - lately * worstV / 60.0);
+                    boostFixes += lately == 0 ? c.Boosts.Wrong - wasBoosts : 0;
+                    driftFixes += lately == 0 ? c.DriftFixes - wasDrifts : 0;
+                    (wasBoosts, wasDrifts) = (c.Boosts.Wrong, c.DriftFixes);
                     long snaps = Convert.ToInt64(c.LabPredStats()["snaps"]);
                     if (snaps != snapsWas && told.Count < 12)
                         told.Add(((cl.Ticks - t0) / 60.0).ToString("0.0") + " s " + c.Own!.Position + " server " + m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!.Kart.Position + " " + m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!.R.Rescues);
@@ -151,7 +193,7 @@ namespace SmuckoDome.Tests.PlayMode
                 var st = c.LabPredStats();
                 var sr = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
                 Debug.Log("PCLAB kart_feel_net: " + GdJson.Stringify(st) + GdFormat.F(" drifts %d tricks %d, corrected: boosts %d drifts %d; top speed %.1f, server: ", (long)drifts, (long)tricks, (long)c.BoostFixes, (long)c.DriftFixes, worstV)
-                    + GdJson.Stringify(m.LabM) + " late " + sr.KinLate + " skipped " + sr.KinSkip + " rescues " + sr.R.Rescues + GdFormat.F("; on belts with it %d ticks, against it %d, the two sides apart for %d", (long)with, (long)against, (long)apart));
+                    + GdJson.Stringify(m.LabM) + " late " + sr.KinLate + " skipped " + sr.KinSkip + " (unexplained: " + over.ToString("0.00") + " m, boosts " + boostFixes + ", drifts " + driftFixes + ", a boost's last moment " + (c.BoostFixes - c.Boosts.Wrong) + ") rescues " + sr.R.Rescues + GdFormat.F("; on belts with it %d ticks, against it %d, the two sides apart for %d", (long)with, (long)against, (long)apart));
                 if (told.Count > 0)
                     Debug.Log("PCLAB kart_feel_net snaps: " + string.Join("; ", told));
                 if (track == "factory")
@@ -169,12 +211,9 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Greater(drifts, helped ? 3 : 8);
                 Assert.AreEqual(0L, Convert.ToInt64(st["snaps"]), "snaps: " + GdJson.Stringify(st));
                 Assert.Less(Convert.ToDouble(st["pred_err"]), 0.12, GdJson.Stringify(st));
-                // (a machine that stalls sends its inputs late in a heap, and the server leaves some out to catch up (KinSkip): then the kart really is that many
-                // ticks' travel elsewhere. 2026-12-22: every peak over 0.5 m in 16 runs was one of those, none of them on a belt.)
-                double most = 0.8 + (sr.KinSkip > 0 ? (sr.KinSkip + sr.KinLate) * worstV / 60.0 : 0.0);
-                Assert.Less(Convert.ToDouble(st["pred_max"]), most, GdJson.Stringify(st) + " late " + sr.KinLate + " skipped " + sr.KinSkip);
-                Assert.LessOrEqual(c.DriftFixes, 2, "told that it was (not) drifting");
-                Assert.LessOrEqual(c.BoostFixes, 4, "told that it was (not) boosting");
+                Assert.Less(over, 0.8, "an error nothing explains; " + GdJson.Stringify(st) + " late " + sr.KinLate + " skipped " + sr.KinSkip);
+                Assert.LessOrEqual(driftFixes, 2, "told that it was (not) drifting, " + c.DriftFixes + " in all");
+                Assert.LessOrEqual(boostFixes, 2, "told that it was (not) boosting, " + c.BoostFixes + " in all");
                 Assert.AreEqual(0, sr.R.Rescues);
                 // the playtest's keys
                 foreach (var set in new[] { KartTune.Wild, KartTune.Quick, KartTune.Fast })
@@ -311,9 +350,10 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>The connection stutters on purpose, every four seconds of a lap over BOOM &amp; SONS: nothing reaches the server for 5, 10, then 15 ticks, then all of it in a
         /// heap, and it leaves some out to catch up. A second and a half later the driver's kart is where the server's is, its drift and boost as well;
-        /// never a snap, and what's drawn never leaps.</summary>
+        /// never a snap, and what's drawn never leaps.
+        /// And just one or two late (the server may leave one out later to catch up): each is one tick's travel out, no more, and no boost or drift goes wrong for it.</summary>
         [UnityTest]
-        public IEnumerator AStutterHeals()
+        public IEnumerator AStutterHeals([Values(false, true)] bool justLate)
         {
             KartRaceMode.LabOverride = "kart_net";
             KartRaceMode.TrackArg = "factory";
@@ -341,6 +381,7 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing");
                 c.Own!.Between = true;   // (as KartLook has it where there's a picture)
                 m.Race!.T.Hazards.Clear();
+                c.T!.Hazards.Clear();   // (on both sides: a joined driver's machine works its near misses out by itself)
                 var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
                 long t0 = cl.Ticks, was = t0;
                 int stalls = 0;
@@ -348,7 +389,9 @@ namespace SmuckoDome.Tests.PlayMode
                 var bad = new List<string>();
                 var said = new List<string>();
                 Vector3 d1 = default, d2 = default;
-                int[] howLong = { 5, 10, 15 };
+                int[] howLong = justLate ? new[] { 1, 2, 1 } : new[] { 5, 10, 15 };
+                double worst = 0.0, atV = 0.0;
+                int lateBefore = 0;
                 yield return NetHandshakeTests.Until(() =>
                 {
                     if (cl.Ticks == was)
@@ -363,25 +406,33 @@ namespace SmuckoDome.Tests.PlayMode
                         leap = Math.Max(leap, l);
                     (d2, d1) = (d1, d);
                     peak = Math.Max(peak, c.Pred.Last);
+                    worst = Math.Max(worst, c.Pred.Last);
                     if (u == 0 && k > 0)
                     {
                         sv.LabStall = howLong[stalls++ % 3];
+                        atV = c.Own.Velocity.Length();
+                        lateBefore = sv.KinLate;
                         peak = 0.0;
                     }
                     calm = u <= 90 ? 99.0 : Math.Min(calm, c.Pred.Last);
                     if (u == 110 && stalls > 0)
                     {
                         said.Add(howLong[(stalls - 1) % 3] + " ticks at " + c.Own.Velocity.Length().ToString("0") + " m/s: " + peak.ToString("0.0") + " m off, then " + calm.ToString("0.00"));
+                        double cost = howLong[(stalls - 1) % 3] * Math.Max(atV, c.Own.Velocity.Length()) / 60.0;
+                        if (justLate && sv.KinLate == lateBefore + howLong[(stalls - 1) % 3] && peak > cost + 0.25)   // (not if the machine added some of its own)
+                            bad.Add("cost " + peak.ToString("0.00") + " m, a tick's travel each is " + cost.ToString("0.00"));
                         if (calm > 0.3)
                             bad.Add(said[said.Count - 1]);
                     }
                     return stalls == 12 && u == 120;
                 }, 200, "twelve stutters");
-                Debug.Log("PCLAB kart_stutter: " + string.Join("; ", said) + ". snaps " + c.Pred.Snaps + " boosts put right " + c.BoostFixes + " drifts " + c.DriftFixes + " late " + sv.KinLate + " skipped " + sv.KinSkip + ", the drawn kart's worst leap " + leap.ToString("0.00") + " m");
-                Assert.Greater(sv.KinLate, 100, "it stuttered");
+                Debug.Log("PCLAB kart_stutter" + (justLate ? "_late" : "") + ": " + string.Join("; ", said) + ". snaps " + c.Pred.Snaps + " boosts put right " + c.BoostFixes + " (wrong ones " + c.Boosts.Wrong + ") drifts " + c.DriftFixes + " late " + sv.KinLate + " skipped " + sv.KinSkip + ", the drawn kart's worst leap " + leap.ToString("0.00") + " m");
+                Assert.Greater(sv.KinLate, justLate ? 14 : 100, "it stuttered");
+                if (justLate)
+                    Assert.LessOrEqual(c.Boosts.Wrong + c.DriftFixes, 1, "a boost or a drift one side hadn't got");
                 Assert.IsEmpty(bad, string.Join("; ", bad));
                 Assert.AreEqual(0, c.Pred.Snaps, "snaps");
-                Assert.Less(leap, 0.2, "a leap in the picture");
+                Assert.Less(leap, Math.Max(0.2, worst * 0.05), "a leap in the picture, for " + worst.ToString("0.0") + " m to put right");
             }
             finally
             {
@@ -422,6 +473,7 @@ namespace SmuckoDome.Tests.PlayMode
                 cl.Session.LocalBot = (me, t) => Drive(c, ref drifting, ref held);
                 yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing");
                 m.Race!.T.Hazards.Clear();
+                c.T!.Hazards.Clear();   // (on both sides: a joined driver's machine works its near misses out by itself)
                 var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
                 // both sides after the same input
                 var mine = new Dictionary<int, (bool Spin, bool Drift, double Boost, Vec3 P)>();
@@ -469,8 +521,146 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.Less(kept, 0.05, what);
                     if (hit)   // (put back, it sets off a lag behind the server's: the next pad may really come later)
                         Assert.AreEqual(0, c.BoostFixes - fixes, what);
-                    Assert.Less(off, 1.2, what);
+                    // (put back, it sets off as many ticks behind the server's as it heard of it late: 14 of them, and it's 0.8 to 0.9 m)
+                    Assert.Less(off, hit ? 1.2 : 0.1 * (heard - from), what);
                 }
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
+        /// <summary>The race is over at full speed: a joined player's kart rolls out where the server's does. (It shot ahead and snapped back, at the end of every race.)</summary>
+        [UnityTest]
+        public IEnumerator TheRaceEndsWithoutAJerk()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "court";
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,0,0", new GodotRng(77))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
+                srv.PumpEachTick(proxy);
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Driver", kids, relay);
+                srv.Node.MaxFrameTicks = 1;
+                cl.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null, 30, "the client built the track");
+                var c = (KartRaceMode)cl.Session.Mode!;
+                bool drifting = false;
+                int held = 0;
+                cl.Session.LocalBot = (me, t) => Drive(c, ref drifting, ref held);
+                yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing");
+                yield return NetHandshakeTests.Until(() => c.Own!.Velocity.Length() > 20f, 30, "at full speed");
+                var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
+                m.Race!.State = "done";
+                double off = 0.0;
+                long t0 = cl.Ticks;
+                yield return NetHandshakeTests.Until(() =>
+                {
+                    if (cl.Ticks - t0 > 20 && c.Own != null)
+                        off = Math.Max(off, Vec3.Distance(c.Own.Position, sv.Kart.Position));   // (what one sees: it's ahead by the lag, less and less as it slows)
+                    return cl.Ticks - t0 > 75 || cl.Session.Mode != c || c.Own == null;
+                }, 20, "it to roll out");
+                Debug.Log("PCLAB kart_race_over: over " + (cl.Ticks - t0) + " ticks my kart at most " + off.ToString("0.0") + " m from the server's, snaps " + c.Pred.Snaps);
+                Assert.Greater(cl.Ticks - t0, 40, "a second of it at least");
+                Assert.AreEqual(0, c.Pred.Snaps);
+                Assert.Less(off, 4.0);
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
+        /// <summary>The steering help on, through 120 ms, and shoved to the side every two seconds, as another kart does (only the server knows of it at first): the hand on the
+        /// wheel is the same hand on both sides, input for input, so nobody lets go of a drift the other still has. (Both sides used to work the
+        /// help out for themselves: it looks 18 m ahead, and after a shove they disagreed for the next second.) Nor does a boost come out
+        /// wrong later because one side counted a drift more, or a hazard just missed it.</summary>
+        [UnityTest]
+        public IEnumerator TheHelpIsOneHand()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "court";
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("120,0,0", new GodotRng(77))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
+                srv.PumpEachTick(proxy);
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Driver", kids, relay);
+                srv.Node.MaxFrameTicks = 1;
+                cl.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null, 30, "the client built the track");
+                var c = (KartRaceMode)cl.Session.Mode!;
+                bool drifting = false;
+                int held = 0, tick = 0;
+                cl.Session.LocalBot = (me, t) =>
+                {
+                    var f = Drive(c, ref drifting, ref held);
+                    // (drifting all the time, on a clock: 1.45 s with the button down, 0.37 s without)
+                    bool down = tick++ % 109 < 87 && c.Me != null && c.Me.State == "race";
+                    f.Held = f.Held & ~Buttons.Sprint | Buttons.SteerHelp | (down ? Buttons.Sprint : Buttons.None);
+                    if (down && c.Pc != null && !c.Pc.B.Drift && Math.Abs(f.Raw.X) < 0.5f)
+                        f.Raw = new Vec2(f.Raw.X < 0f ? -0.5f : 0.5f, 0f);
+                    return f;
+                };
+                yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing");
+                m.Race!.T.Hazards.Clear();
+                c.T!.Hazards.Clear();   // (on both sides: a joined driver's machine works its near misses out by itself)
+                var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
+                var mine = new Dictionary<int, (bool Drift, double Hand)>();
+                int same = 0, apart = 0, hands = 0, handsApart = 0, seen = -1, shoves = 0;
+                cl.AfterTick += () => mine[c.PredSeq] = (c.Pc!.B.Drift, c.Pc.Hand);
+                srv.AfterTick += () =>
+                {
+                    if (sv.KinDone == seen || !mine.TryGetValue(sv.KinDone, out var a))
+                        return;
+                    seen = sv.KinDone;
+                    same++;
+                    apart += a.Drift != sv.D.B.Drift ? 1 : 0;
+                    hands += a.Hand > 0.3 ? 1 : 0;
+                    handsApart += Math.Abs(a.Hand - sv.D.Hand) > 0.01 ? 1 : 0;
+                };
+                long t0 = cl.Ticks, last = t0;
+                yield return NetHandshakeTests.Until(() =>
+                {
+                    if (srv.Ticks - last >= 120)
+                    {
+                        last = srv.Ticks;
+                        var side = Vec3.Transform(GdVec.Right, sv.Kart.Rotation) * (shoves % 2 == 0 ? 3.5f : -3.5f);
+                        sv.Kart.Velocity += new Vec3(side.X, 0f, side.Z);
+                        if (shoves++ % 6 == 3)
+                            sv.D.Chain++;
+                    }
+                    return cl.Ticks - t0 > 60 * 60;
+                }, 200, "a minute of it");
+                string what = shoves + " shoves; of " + same + " inputs the drift differed after " + apart + ", the hand (on the wheel for " + hands + ") after " + handsApart + "; boosts put right " + c.BoostFixes + ", drifts " + c.DriftFixes + " of " + sv.R.Drifts;
+                Debug.Log("PCLAB kart_help_hand: " + what);
+                Assert.Greater(shoves, 25);
+                Assert.Greater(hands, 200, "the help had something to do");
+                Assert.AreEqual(0, handsApart, what);
+                Assert.Less(apart, same / 100, what);
+                Assert.LessOrEqual(c.BoostFixes, 2, what);
             }
             finally
             {

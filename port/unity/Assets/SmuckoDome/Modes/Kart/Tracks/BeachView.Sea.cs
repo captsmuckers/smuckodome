@@ -192,52 +192,54 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (src == null)
                 return;   // (the look's own gradient, then)
             const int NU = 1792, NV = 896;
-            var px = new Color[NU * NV];
-            float sunA = Mathf.Atan2(SunTo.Y, SunTo.X), sunE = (float)SunDrawn * Mathf.Deg2Rad;
-            var sun = new Vector3(Mathf.Cos(sunA) * Mathf.Cos(sunE), Mathf.Sin(sunE), Mathf.Sin(sunA) * Mathf.Cos(sunE));
-            for (int j = 0; j < NV; j++)
+            var sheet = new Pics.Sheet<Color>(NU * NV, px =>
             {
-                float up = Mathf.Clamp((j + 0.5f) / NV * 2f - 1f, -1f, 1f), flat = Mathf.Sqrt(1f - up * up), h = Mathf.Clamp01(up);
-                for (int i = 0; i < NU; i++)
+                float sunA = Mathf.Atan2(SunTo.Y, SunTo.X), sunE = (float)SunDrawn * Mathf.Deg2Rad;
+                var sun = new Vector3(Mathf.Cos(sunA) * Mathf.Cos(sunE), Mathf.Sin(sunE), Mathf.Sin(sunA) * Mathf.Cos(sunE));
+                Pics.Rows(NV, j =>
                 {
-                    float az = -((i + 0.5f) / NU - 0.5f) * Mathf.PI * 2f;   // (Godot's: its z is the other way)
-                    var d = new Vector3(Mathf.Cos(az) * flat, up, Mathf.Sin(az) * flat);
-                    float near = Mathf.Clamp01(Vector3.Dot(d, sun)), glow = Mathf.Pow(near, 6f), round = 0.5f + 0.5f * Mathf.Cos(az - sunA);
-                    var low = Color.Lerp(new Color(0.86f, 0.55f, 0.6f), new Color(1f, 0.66f, 0.4f), round * round);
-                    var mid = Color.Lerp(new Color(0.63f, 0.47f, 0.68f), new Color(0.97f, 0.56f, 0.52f), round);
-                    var c = Color.Lerp(low, mid, Step(0.0f, 0.24f, h));
-                    c = Color.Lerp(c, new Color(0.56f, 0.5f, 0.74f), Step(0.16f, 0.55f, h));
-                    c = Color.Lerp(c, new Color(0.3f, 0.36f, 0.62f), Step(0.45f, 1f, h));
-                    c = Color.Lerp(c, new Color(1f, 0.74f, 0.42f), glow * 0.65f);
-                    // clouds: long flat ones, close together toward the horizon
-                    if (up > 0.012f)
+                    float up = Mathf.Clamp((j + 0.5f) / NV * 2f - 1f, -1f, 1f), flat = Mathf.Sqrt(1f - up * up), h = Mathf.Clamp01(up);
+                    for (int i = 0; i < NU; i++)
                     {
-                        float k = 1f / (up + 0.13f), qx = d.x * k, qz = d.z * k;
-                        // (stretched along the horizon under the sun)
-                        float along = qx * -sun.z + qz * sun.x, into = qx * sun.x + qz * sun.z;
-                        float f = Fbm(along * 0.55f + 13f, into * 1.7f + 4f, 9801, 5), g = Fbm(along * 0.55f + 13f, (into + 0.16f) * 1.7f + 4f, 9801, 4);
-                        float cover = Step(0.49f, 0.66f, f) * Mathf.Clamp01(up / 0.05f) * (1f - 0.6f * Step(0.5f, 0.9f, h));
-                        float lit = Mathf.Clamp01(0.5f + (f - g) * 5f);
-                        lit = Mathf.Lerp(lit, lit < 0.36f ? 0.2f : lit < 0.62f ? 0.6f : 1f, 0.6f);   // (nearly flat tones, like paint)
-                        var dark = Color.Lerp(new Color(0.66f, 0.5f, 0.68f), new Color(0.86f, 0.5f, 0.5f), round * (1f - h));
-                        var gold = Color.Lerp(new Color(0.98f, 0.62f, 0.6f), new Color(1f, 0.83f, 0.52f), round);
-                        c = Color.Lerp(c, Color.Lerp(dark, gold, lit), cover * 0.9f);
+                        float az = -((i + 0.5f) / NU - 0.5f) * Mathf.PI * 2f;   // (Godot's: its z is the other way)
+                        var d = new Vector3(Mathf.Cos(az) * flat, up, Mathf.Sin(az) * flat);
+                        float near = Mathf.Clamp01(Vector3.Dot(d, sun)), glow = Mathf.Pow(near, 6f), round = 0.5f + 0.5f * Mathf.Cos(az - sunA);
+                        var low = Color.Lerp(new Color(0.86f, 0.55f, 0.6f), new Color(1f, 0.66f, 0.4f), round * round);
+                        var mid = Color.Lerp(new Color(0.63f, 0.47f, 0.68f), new Color(0.97f, 0.56f, 0.52f), round);
+                        var c = Color.Lerp(low, mid, Step(0.0f, 0.24f, h));
+                        c = Color.Lerp(c, new Color(0.56f, 0.5f, 0.74f), Step(0.16f, 0.55f, h));
+                        c = Color.Lerp(c, new Color(0.3f, 0.36f, 0.62f), Step(0.45f, 1f, h));
+                        c = Color.Lerp(c, new Color(1f, 0.74f, 0.42f), glow * 0.65f);
+                        // clouds: long flat ones, close together toward the horizon
+                        if (up > 0.012f)
+                        {
+                            float k = 1f / (up + 0.13f), qx = d.x * k, qz = d.z * k;
+                            // (stretched along the horizon under the sun)
+                            float along = qx * -sun.z + qz * sun.x, into = qx * sun.x + qz * sun.z;
+                            float f = Fbm(along * 0.55f + 13f, into * 1.7f + 4f, 9801, 5), g = Fbm(along * 0.55f + 13f, (into + 0.16f) * 1.7f + 4f, 9801, 4);
+                            float cover = Step(0.49f, 0.66f, f) * Mathf.Clamp01(up / 0.05f) * (1f - 0.6f * Step(0.5f, 0.9f, h));
+                            float lit = Mathf.Clamp01(0.5f + (f - g) * 5f);
+                            lit = Mathf.Lerp(lit, lit < 0.36f ? 0.2f : lit < 0.62f ? 0.6f : 1f, 0.6f);   // (nearly flat tones, like paint)
+                            var dark = Color.Lerp(new Color(0.66f, 0.5f, 0.68f), new Color(0.86f, 0.5f, 0.5f), round * (1f - h));
+                            var gold = Color.Lerp(new Color(0.98f, 0.62f, 0.6f), new Color(1f, 0.83f, 0.52f), round);
+                            c = Color.Lerp(c, Color.Lerp(dark, gold, lit), cover * 0.9f);
+                        }
+                        if (h > 0.4f && Hs(i, j, 9811) > 0.9993f)
+                            c = Color.Lerp(c, new Color(1f, 0.95f, 0.9f), Step(0.4f, 0.8f, h));
+                        // the sun itself, a strip of haze across its foot
+                        float ang = Mathf.Acos(Mathf.Clamp(Vector3.Dot(d, sun), -1f, 1f)) * Mathf.Rad2Deg;
+                        float disc = Step(3.3f, 3.0f, ang);
+                        var face = Color.Lerp(new Color(1f, 0.6f, 0.28f), new Color(1f, 0.97f, 0.76f), Step((float)SunDrawn - 3f, (float)SunDrawn + 2.4f, Mathf.Asin(up) * Mathf.Rad2Deg));
+                        c = Color.Lerp(c, face * 1.0f, disc);
+                        c += new Color(0.5f, 0.27f, 0.1f) * (0.75f * Mathf.Exp(-ang * ang / 60f) * (1f - disc));
+                        if (up < 0f)
+                            c = Color.Lerp(low, new Color(0.45f, 0.34f, 0.42f), Mathf.Clamp01(-up * 5f));
+                        c.a = 1f;
+                        px[j * NU + i] = c;
                     }
-                    if (h > 0.4f && Hs(i, j, 9811) > 0.9993f)
-                        c = Color.Lerp(c, new Color(1f, 0.95f, 0.9f), Step(0.4f, 0.8f, h));
-                    // the sun itself, a strip of haze across its foot
-                    float ang = Mathf.Acos(Mathf.Clamp(Vector3.Dot(d, sun), -1f, 1f)) * Mathf.Rad2Deg;
-                    float disc = Step(3.3f, 3.0f, ang);
-                    var face = Color.Lerp(new Color(1f, 0.6f, 0.28f), new Color(1f, 0.97f, 0.76f), Step((float)SunDrawn - 3f, (float)SunDrawn + 2.4f, Mathf.Asin(up) * Mathf.Rad2Deg));
-                    c = Color.Lerp(c, face * 1.0f, disc);
-                    c += new Color(0.5f, 0.27f, 0.1f) * (0.75f * Mathf.Exp(-ang * ang / 60f) * (1f - disc));
-                    if (up < 0f)
-                        c = Color.Lerp(low, new Color(0.45f, 0.34f, 0.42f), Mathf.Clamp01(-up * 5f));
-                    c.a = 1f;
-                    px[j * NU + i] = c;
-                }
-            }
-            var tex = Pic("beach_sky", NU, NV, px, false);
+                });
+            });
+            var tex = Pic("beach_sky", NU, NV, sheet, false);
             tex.wrapModeV = TextureWrapMode.Clamp;
             _sky = new Material(src) { name = "beach_sky" };
             _sky.SetTexture("_BaseMap", tex);

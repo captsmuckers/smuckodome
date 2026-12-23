@@ -89,15 +89,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// mountains.</summary>
         void Sky()
         {
-            var px = new Color[256];
-            for (int k = 0; k < 256; k++)
+            var sheet = new Pics.Sheet<Color>(256, px =>
             {
-                float up = k / 255f * 2f - 1f;
-                var c = Color.Lerp(new Color(0.8f, 0.87f, 0.95f), new Color(0.36f, 0.67f, 1.07f), Mathf.Pow(Mathf.Clamp01(up / 0.5f), 0.9f));
-                px[k] = Color.Lerp(c, new Color(0.17f, 0.42f, 0.93f), Mathf.Clamp01((up - 0.35f) / 0.6f));
-            }
+                for (int k = 0; k < 256; k++)
+                {
+                    float up = k / 255f * 2f - 1f;
+                    var c = Color.Lerp(new Color(0.8f, 0.87f, 0.95f), new Color(0.36f, 0.67f, 1.07f), Mathf.Pow(Mathf.Clamp01(up / 0.5f), 0.9f));
+                    px[k] = Color.Lerp(c, new Color(0.17f, 0.42f, 0.93f), Mathf.Clamp01((up - 0.35f) / 0.6f));
+                }
+            });
             var m = new Material(Mats.Unlit(Color.white)) { name = "park_sky", renderQueue = 1000 };
-            m.SetTexture("_BaseMap", Picture_("park_sky", 1, 256, px, true));
+            m.SetTexture("_BaseMap", Picture_("park_sky", 1, 256, sheet, true));
             m.SetFloat("_ZWrite", 0f);
             m.SetFloat("_Cull", 0f);
             var v = new List<Vector3>();
@@ -205,52 +207,51 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Material EarthMat()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {
-                    int cx = x / 16, cy = y / 16;
-                    float best = 1e9f, tone = 0f;
-                    for (int j = -1; j <= 1; j++)
-                        for (int i = -1; i <= 1; i++)
-                        {
-                            int gx = (cx + i + 32) % 32, gy = (cy + j + 32) % 32;
-                            float dx = (cx + i + RockMesh.Hash(gx, gy, 9011)) * 16f - x, dy = (cy + j + RockMesh.Hash(gx, gy, 9012)) * 16f - y, d = dx * dx + dy * dy;
-                            if (d < best) { best = d; tone = RockMesh.Hash(gx, gy, 9013); }
-                        }
-                    float g = 0.8f + 0.2f * tone;
-                    px[y * N + x] = new Color(g, g, g, 1f);
-                }
-            // leaves, each a pointed oval of its own colour
-            var leaf = new[] { new Color(1.1f, 0.72f, 0.4f), new Color(1.15f, 1f, 0.55f), new Color(0.95f, 0.5f, 0.32f), new Color(0.72f, 0.6f, 0.5f) };
-            for (int k = 0; k < 420; k++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                float a = RockMesh.Hash(k, 1, 9014) * 6.28f, l = 6f + 5f * RockMesh.Hash(k, 2, 9014), ca = Mathf.Cos(a), sa = Mathf.Sin(a);
-                int ox = (int)(RockMesh.Hash(k, 3, 9014) * N), oy = (int)(RockMesh.Hash(k, 4, 9014) * N);
-                for (int j = -11; j <= 11; j++)
-                    for (int i = -11; i <= 11; i++)
+                Pics.Rows(N, y =>
+                {
+                    for (int x = 0; x < N; x++)
                     {
-                        float u = (i * ca + j * sa) / l, v = (-i * sa + j * ca) / (l * 0.45f);
-                        if (Mathf.Abs(u) + v * v > 1f)
-                            continue;
-                        px[((oy + j + N) % N) * N + (ox + i + N) % N] = leaf[k % 4] * (Mathf.Abs(v) < 0.14f ? 0.8f : 1f);
+                        int cx = x / 16, cy = y / 16;
+                        float best = 1e9f, tone = 0f;
+                        for (int j = -1; j <= 1; j++)
+                            for (int i = -1; i <= 1; i++)
+                            {
+                                int gx = (cx + i + 32) % 32, gy = (cy + j + 32) % 32;
+                                float dx = (cx + i + RockMesh.Hash(gx, gy, 9011)) * 16f - x, dy = (cy + j + RockMesh.Hash(gx, gy, 9012)) * 16f - y, d = dx * dx + dy * dy;
+                                if (d < best) { best = d; tone = RockMesh.Hash(gx, gy, 9013); }
+                            }
+                        float g = 0.8f + 0.2f * tone;
+                        px[y * N + x] = new Color(g, g, g, 1f);
                     }
-            }
-            for (int i = 0; i < px.Length; i++)
-                px[i] = new Color(Mathf.Min(1f, px[i].r), Mathf.Min(1f, px[i].g), Mathf.Min(1f, px[i].b), 1f);
+                });
+                // leaves, each a pointed oval of its own colour
+                var leaf = new[] { new Color(1.1f, 0.72f, 0.4f), new Color(1.15f, 1f, 0.55f), new Color(0.95f, 0.5f, 0.32f), new Color(0.72f, 0.6f, 0.5f) };
+                for (int k = 0; k < 420; k++)
+                {
+                    float a = RockMesh.Hash(k, 1, 9014) * 6.28f, l = 6f + 5f * RockMesh.Hash(k, 2, 9014), ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                    int ox = (int)(RockMesh.Hash(k, 3, 9014) * N), oy = (int)(RockMesh.Hash(k, 4, 9014) * N);
+                    for (int j = -11; j <= 11; j++)
+                        for (int i = -11; i <= 11; i++)
+                        {
+                            float u = (i * ca + j * sa) / l, v = (-i * sa + j * ca) / (l * 0.45f);
+                            if (Mathf.Abs(u) + v * v > 1f)
+                                continue;
+                            px[((oy + j + N) % N) * N + (ox + i + N) % N] = leaf[k % 4] * (Mathf.Abs(v) < 0.14f ? 0.8f : 1f);
+                        }
+                }
+                for (int i = 0; i < px.Length; i++)
+                    px[i] = new Color(Mathf.Min(1f, px[i].r), Mathf.Min(1f, px[i].g), Mathf.Min(1f, px[i].b), 1f);
+            });
             var m = new Material(Mats.VertexLit()) { name = "park_earth" };
-            m.SetTexture("_BaseMap", Picture_("park_earth", N, N, px));
+            m.SetTexture("_BaseMap", Picture_("park_earth", N, N, sheet));
             m.SetFloat("_Smoothness", 0f);
             return m;
         }
 
-        internal static Texture2D Picture_(string name, int w, int h, Color[] px, bool clamp = false)
-        {
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, anisoLevel = 6 };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
-        }
+        internal static Texture2D Picture_(string name, int w, int h, Pics.Sheet<Color> px, bool clamp = false)
+            => Pics.Of(name, w, h, px, clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, 6);
 
         internal static Material Plain(string name, Color c, float smooth = 0.08f, float metal = 0f)
         {
@@ -394,41 +395,49 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D Tar()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float g = 0.27f + 0.05f * RockMesh.Hash(x / 2, y / 2, 9030) + 0.03f * RockMesh.Hash(x, y, 9031) + 0.03f * Mathf.Sin(x * Mathf.PI * 4f / N + 1f) * Mathf.Sin(y * Mathf.PI * 2f / N);
-                    px[y * N + x] = new Color(g * 1.06f, g, g * 0.95f, 1f);
+                    for (int x = 0; x < N; x++)
+                    {
+                        float g = 0.27f + 0.05f * RockMesh.Hash(x / 2, y / 2, 9030) + 0.03f * RockMesh.Hash(x, y, 9031) + 0.03f * Mathf.Sin(x * Mathf.PI * 4f / N + 1f) * Mathf.Sin(y * Mathf.PI * 2f / N);
+                        px[y * N + x] = new Color(g * 1.06f, g, g * 0.95f, 1f);
+                    }
+                });
+                for (int k = 0; k < 9; k++)
+                {   // (a wandering crack)
+                    float x = RockMesh.Hash(k, 1, 9032) * N, y = RockMesh.Hash(k, 2, 9032) * N, a = RockMesh.Hash(k, 3, 9032) * 6.28f;
+                    for (int s = 0; s < 150; s++)
+                    {
+                        a += (RockMesh.Hash(k, s / 5, 9033) - 0.5f) * 0.35f;
+                        x += Mathf.Cos(a);
+                        y += Mathf.Sin(a);
+                        for (int j = -1; j <= 1; j++)
+                            for (int i = -1; i <= 1; i++)
+                                px[(((int)y + j) % N + N) % N * N + (((int)x + i) % N + N) % N] = new Color(0.15f, 0.14f, 0.14f, 1f);
+                    }
                 }
-            for (int k = 0; k < 9; k++)
-            {   // (a wandering crack)
-                float x = RockMesh.Hash(k, 1, 9032) * N, y = RockMesh.Hash(k, 2, 9032) * N, a = RockMesh.Hash(k, 3, 9032) * 6.28f;
-                for (int s = 0; s < 150; s++)
-                {
-                    a += (RockMesh.Hash(k, s / 5, 9033) - 0.5f) * 0.35f;
-                    x += Mathf.Cos(a);
-                    y += Mathf.Sin(a);
-                    for (int j = -1; j <= 1; j++)
-                        for (int i = -1; i <= 1; i++)
-                            px[(((int)y + j) % N + N) % N * N + (((int)x + i) % N + N) % N] = new Color(0.15f, 0.14f, 0.14f, 1f);
-                }
-            }
-            return Picture_("park_tar", N, N, px);
+            });
+            return Picture_("park_tar", N, N, sheet);
         }
 
         static Texture2D DirtPic()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float g = 0.82f + 0.14f * RockMesh.Hash(x / 6, y / 6, 9040) + 0.1f * RockMesh.Hash(x / 2, y / 2, 9041);
-                    bool stone = RockMesh.Hash(x / 9, y / 9, 9042) < 0.1f && (x % 9 - 4) * (x % 9 - 4) + (y % 9 - 4) * (y % 9 - 4) < 11;
-                    px[y * N + x] = stone ? new Color(0.62f, 0.55f, 0.47f, 1f) : new Color(0.6f * g, 0.4f * g, 0.24f * g, 1f);
-                }
-            return Picture_("park_dirt", N, N, px);
+                    for (int x = 0; x < N; x++)
+                    {
+                        float g = 0.82f + 0.14f * RockMesh.Hash(x / 6, y / 6, 9040) + 0.1f * RockMesh.Hash(x / 2, y / 2, 9041);
+                        bool stone = RockMesh.Hash(x / 9, y / 9, 9042) < 0.1f && (x % 9 - 4) * (x % 9 - 4) + (y % 9 - 4) * (y % 9 - 4) < 11;
+                        px[y * N + x] = stone ? new Color(0.62f, 0.55f, 0.47f, 1f) : new Color(0.6f * g, 0.4f * g, 0.24f * g, 1f);
+                    }
+                });
+            });
+            return Picture_("park_dirt", N, N, sheet);
         }
 
         /// <summary>The hikers' trail: packed earth between split logs, hoof prints all over it.</summary>

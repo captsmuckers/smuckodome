@@ -210,19 +210,21 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D SandPic()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
-                {   // (the disc's own metres: uv -2..2, so one turn of it to the picture)
-                    float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f, r = Mathf.Sqrt(u * u + v * v), a = Mathf.Atan2(v, u);
-                    float w = 0.5f + 0.5f * Mathf.Sin(a * 3f + r * 17f), g = 0.5f + 0.5f * w + 0.06f * Hs(x / 2, y / 2, 7462);
-                    var c = Color.Lerp(new Color(0.1f, 0.065f, 0.025f), new Color(0.56f, 0.37f, 0.15f), Mathf.Clamp01(r * 1.15f)) * g;
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
+                Pics.Rows(N, y =>
+                {
+                    for (int x = 0; x < N; x++)
+                    {   // (the disc's own metres: uv -2..2, so one turn of it to the picture)
+                        float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f, r = Mathf.Sqrt(u * u + v * v), a = Mathf.Atan2(v, u);
+                        float w = 0.5f + 0.5f * Mathf.Sin(a * 3f + r * 17f), g = 0.5f + 0.5f * w + 0.06f * Hs(x / 2, y / 2, 7462);
+                        var c = Color.Lerp(new Color(0.1f, 0.065f, 0.025f), new Color(0.56f, 0.37f, 0.15f), Mathf.Clamp01(r * 1.15f)) * g;
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
             });
-            return Picture_("jungle_quicksand", N, N, px);
+            return Picture_("jungle_quicksand", N, N, sheet);
         }
 
         const float BladeArm = 32.6f;

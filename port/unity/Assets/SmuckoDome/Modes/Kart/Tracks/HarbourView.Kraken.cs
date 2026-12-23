@@ -195,22 +195,26 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var ball = Mats.Glowing(new Color(1f, 0.72f, 0.12f), new Color(0.75f, 0.42f, 0.04f), "cove_eye");
             ball.SetFloat("_Smoothness", 0.85f);
             const int N = 256;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {   // (looked at along +z: uv across the front)
-                    float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f, r = Mathf.Sqrt(u * u + v * v), a = Mathf.Atan2(v, u);
-                    var c = Color.Lerp(new Color(1f, 0.9f, 0.35f), new Color(0.95f, 0.42f, 0.05f), Mathf.Clamp01(r / 0.72f)) * (0.82f + 0.3f * Hs((int)(a * 20f + 200), 1, 9812));
-                    if (r > 0.72f)
-                        c = Color.Lerp(new Color(0.35f, 0.06f, 0.05f), new Color(0.95f, 0.85f, 0.62f), Mathf.Clamp01((r - 0.74f) / 0.08f));
-                    if (Mathf.Abs(u) < 0.17f * (1f - (v * v) / 0.4f) && Mathf.Abs(v) < 0.63f)
-                        c = new Color(0.02f, 0.01f, 0.02f);
-                    if ((new Vector2(u + 0.24f, v - 0.3f)).magnitude < 0.11f)
-                        c = Color.white;
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
-            var tex = Picture_("cove_eye", N, N, px, true);
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
+                {
+                    for (int x = 0; x < N; x++)
+                    {   // (looked at along +z: uv across the front)
+                        float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f, r = Mathf.Sqrt(u * u + v * v), a = Mathf.Atan2(v, u);
+                        var c = Color.Lerp(new Color(1f, 0.9f, 0.35f), new Color(0.95f, 0.42f, 0.05f), Mathf.Clamp01(r / 0.72f)) * (0.82f + 0.3f * Hs((int)(a * 20f + 200), 1, 9812));
+                        if (r > 0.72f)
+                            c = Color.Lerp(new Color(0.35f, 0.06f, 0.05f), new Color(0.95f, 0.85f, 0.62f), Mathf.Clamp01((r - 0.74f) / 0.08f));
+                        if (Mathf.Abs(u) < 0.17f * (1f - (v * v) / 0.4f) && Mathf.Abs(v) < 0.63f)
+                            c = new Color(0.02f, 0.01f, 0.02f);
+                        if ((new Vector2(u + 0.24f, v - 0.3f)).magnitude < 0.11f)
+                            c = Color.white;
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
+            });
+            var tex = Picture_("cove_eye", N, N, sheet, true);
             ball.SetTexture("_BaseMap", tex);
             ball.SetTexture("_EmissionMap", tex);
             ball.SetColor("_EmissionColor", new Color(0.55f, 0.5f, 0.42f));

@@ -164,39 +164,41 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D FloorPic()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    int cx = x / 16, cy = y / 16;
-                    float best = 1e9f, tone = 0f;
-                    for (int j = -1; j <= 1; j++)
-                        for (int i = -1; i <= 1; i++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        int cx = x / 16, cy = y / 16;
+                        float best = 1e9f, tone = 0f;
+                        for (int j = -1; j <= 1; j++)
+                            for (int i = -1; i <= 1; i++)
+                            {
+                                int gx = (cx + i + 32) % 32, gy = (cy + j + 32) % 32;
+                                float dx = (cx + i + Hs(gx, gy, 7011)) * 16f - x, dy = (cy + j + Hs(gx, gy, 7012)) * 16f - y, d = dx * dx + dy * dy;
+                                if (d < best) { best = d; tone = Hs(gx, gy, 7013); }
+                            }
+                        float g = 0.76f + 0.24f * tone;
+                        px[y * N + x] = new Color(g, g, g * 0.96f, 1f);
+                    }
+                });
+                for (int k = 0; k < 230; k++)
+                {   // (long leaves lying about, their rib pale)
+                    float a = Hs(k, 1, 7014) * 6.28f, l = 10f + 9f * Hs(k, 2, 7014), ca = Mathf.Cos(a), sa = Mathf.Sin(a), t = Hs(k, 5, 7014);
+                    int ox = (int)(Hs(k, 3, 7014) * N), oy = (int)(Hs(k, 4, 7014) * N);
+                    var c = t < 0.5f ? new Color(0.66f, 0.92f, 0.5f) : t < 0.8f ? new Color(1f, 0.9f, 0.5f) : new Color(0.72f, 0.56f, 0.4f);
+                    for (int j = -19; j <= 19; j++)
+                        for (int i = -19; i <= 19; i++)
                         {
-                            int gx = (cx + i + 32) % 32, gy = (cy + j + 32) % 32;
-                            float dx = (cx + i + Hs(gx, gy, 7011)) * 16f - x, dy = (cy + j + Hs(gx, gy, 7012)) * 16f - y, d = dx * dx + dy * dy;
-                            if (d < best) { best = d; tone = Hs(gx, gy, 7013); }
+                            float u = (i * ca + j * sa) / l, v = (-i * sa + j * ca) / (l * 0.34f);
+                            if (u * u + Mathf.Abs(v) > 1f)
+                                continue;
+                            px[((oy + j + N) % N) * N + (ox + i + N) % N] = c * (Mathf.Abs(v) < 0.14f ? 1f : v > 0f ? 0.86f : 0.74f);
                         }
-                    float g = 0.76f + 0.24f * tone;
-                    px[y * N + x] = new Color(g, g, g * 0.96f, 1f);
                 }
             });
-            for (int k = 0; k < 230; k++)
-            {   // (long leaves lying about, their rib pale)
-                float a = Hs(k, 1, 7014) * 6.28f, l = 10f + 9f * Hs(k, 2, 7014), ca = Mathf.Cos(a), sa = Mathf.Sin(a), t = Hs(k, 5, 7014);
-                int ox = (int)(Hs(k, 3, 7014) * N), oy = (int)(Hs(k, 4, 7014) * N);
-                var c = t < 0.5f ? new Color(0.66f, 0.92f, 0.5f) : t < 0.8f ? new Color(1f, 0.9f, 0.5f) : new Color(0.72f, 0.56f, 0.4f);
-                for (int j = -19; j <= 19; j++)
-                    for (int i = -19; i <= 19; i++)
-                    {
-                        float u = (i * ca + j * sa) / l, v = (-i * sa + j * ca) / (l * 0.34f);
-                        if (u * u + Mathf.Abs(v) > 1f)
-                            continue;
-                        px[((oy + j + N) % N) * N + (ox + i + N) % N] = c * (Mathf.Abs(v) < 0.14f ? 1f : v > 0f ? 0.86f : 0.74f);
-                    }
-            }
-            return Picture_("jungle_floor", N, N, px);
+            return Picture_("jungle_floor", N, N, sheet);
         }
 
         /// <summary>Stones of every shape fitted together (nearest of scattered points), moss in the joints: the causeway.</summary>
@@ -206,83 +208,89 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D Stones(string name, int n, Color lo, Color hi, Color joint, float gap, int seed)
         {
             const int N = 512;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float fx = x * (float)n / N, fy = y * (float)n / N, d1 = 9f, d2 = 9f, tone = 0f;
-                    int cx = (int)fx, cy = (int)fy;
-                    for (int j = -2; j <= 2; j++)
-                        for (int i = -2; i <= 2; i++)
-                        {
-                            int gx = (cx + i + n) % n, gy = (cy + j + n) % n;
-                            float dx = cx + i + 0.12f + 0.76f * Hs(gx, gy, seed) - fx, dy = cy + j + 0.12f + 0.76f * Hs(gx, gy, seed + 1) - fy;
-                            float d = Mathf.Sqrt(dx * dx + dy * dy);
-                            if (d < d1) { d2 = d1; d1 = d; tone = Hs(gx, gy, seed + 2); }
-                            else if (d < d2) d2 = d;
-                        }
-                    float e = d2 - d1, grain = 0.93f + 0.1f * Hs(x / 3, y / 3, seed + 3);
-                    var c = Color.Lerp(lo, hi, tone) * grain * (0.82f + 0.18f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap) / 0.12f)));
-                    c = Color.Lerp(joint * (0.8f + 0.5f * Hs(x / 4, y / 4, seed + 4)), c, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap * 0.5f) / (gap * 0.6f))));
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        float fx = x * (float)n / N, fy = y * (float)n / N, d1 = 9f, d2 = 9f, tone = 0f;
+                        int cx = (int)fx, cy = (int)fy;
+                        for (int j = -2; j <= 2; j++)
+                            for (int i = -2; i <= 2; i++)
+                            {
+                                int gx = (cx + i + n) % n, gy = (cy + j + n) % n;
+                                float dx = cx + i + 0.12f + 0.76f * Hs(gx, gy, seed) - fx, dy = cy + j + 0.12f + 0.76f * Hs(gx, gy, seed + 1) - fy;
+                                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                                if (d < d1) { d2 = d1; d1 = d; tone = Hs(gx, gy, seed + 2); }
+                                else if (d < d2) d2 = d;
+                            }
+                        float e = d2 - d1, grain = 0.93f + 0.1f * Hs(x / 3, y / 3, seed + 3);
+                        var c = Color.Lerp(lo, hi, tone) * grain * (0.82f + 0.18f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap) / 0.12f)));
+                        c = Color.Lerp(joint * (0.8f + 0.5f * Hs(x / 4, y / 4, seed + 4)), c, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap * 0.5f) / (gap * 0.6f))));
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
             });
-            return Picture_(name, N, N, px);
+            return Picture_(name, N, N, sheet);
         }
 
         /// <summary>Square flagstones worn at their edges, every fourth one carved: the chamber's floor.</summary>
         static Texture2D Flags()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    int cx = x / 128, cy = y / 128;
-                    float u = (x % 128) / 64f - 1f, v = (y % 128) / 64f - 1f, m = Mathf.Max(Mathf.Abs(u), Mathf.Abs(v)), tone = Hs(cx, cy, 7041);
-                    float g = 0.62f + 0.26f * tone + 0.07f * Hs(x / 3, y / 3, 7042);
-                    if ((cx + 2 * cy) % 4 == 0)
-                    {   // (a ring of steps round a disc)
-                        float r = Mathf.Sqrt(u * u + v * v);
-                        if (r > 0.62f && r < 0.74f || r < 0.2f || m > 0.8f && m < 0.86f || r > 0.3f && r < 0.62f && Mathf.Repeat(Mathf.Atan2(v, u) * 8f / Mathf.PI, 2f) < 0.5f)
-                            g *= 0.66f;
+                    for (int x = 0; x < N; x++)
+                    {
+                        int cx = x / 128, cy = y / 128;
+                        float u = (x % 128) / 64f - 1f, v = (y % 128) / 64f - 1f, m = Mathf.Max(Mathf.Abs(u), Mathf.Abs(v)), tone = Hs(cx, cy, 7041);
+                        float g = 0.62f + 0.26f * tone + 0.07f * Hs(x / 3, y / 3, 7042);
+                        if ((cx + 2 * cy) % 4 == 0)
+                        {   // (a ring of steps round a disc)
+                            float r = Mathf.Sqrt(u * u + v * v);
+                            if (r > 0.62f && r < 0.74f || r < 0.2f || m > 0.8f && m < 0.86f || r > 0.3f && r < 0.62f && Mathf.Repeat(Mathf.Atan2(v, u) * 8f / Mathf.PI, 2f) < 0.5f)
+                                g *= 0.66f;
+                        }
+                        if (m > 0.955f)
+                            g *= 0.4f;
+                        else if (m > 0.91f)
+                            g *= 0.85f;
+                        px[y * N + x] = new Color(g, g * 0.93f, g * 0.76f, 1f);
                     }
-                    if (m > 0.955f)
-                        g *= 0.4f;
-                    else if (m > 0.91f)
-                        g *= 0.85f;
-                    px[y * N + x] = new Color(g, g * 0.93f, g * 0.76f, 1f);
-                }
+                });
             });
-            return Picture_("jungle_flags", N, N, px);
+            return Picture_("jungle_flags", N, N, sheet);
         }
 
         /// <summary>Great squared blocks in courses, stained from above, moss along the joints. 8 courses to the picture.</summary>
         static Texture2D BlockPic()
         {
             const int N = 512, R = 64;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    int row = y / R, off = row % 2 * 64 + (int)(20 * Hs(row, 0, 7051)), bx = (x + off) % N, col = bx / 128;
-                    float u = bx % 128, v = y % R, e = Mathf.Min(Mathf.Min(u, 127 - u), Mathf.Min(v, R - 1 - v)), tone = Hs(col, row, 7052);
-                    float g = 0.76f + 0.24f * tone + 0.08f * (Hs(x / 3, y / 3, 7053) - 0.5f) + 0.05f * (Hs(x / 10, y / 7, 7054) - 0.5f);
-                    if (e < 2.5f) g *= 0.42f;
-                    else if (e < 6f) g *= v > R - 8 ? 1.1f : 0.84f;
-                    var c = new Color(0.86f * g, 0.77f * g, 0.57f * g, 1f);
-                    float moss = Noise(V(x, y), 42f, 7055) * 0.7f + Hs(x / 4, y / 4, 7056) * 0.3f + (e < 7f ? 0.17f : 0f) + (v > R - 14 ? 0.07f : 0f);
-                    if (moss > 0.66f)
-                        c = Color.Lerp(c, new Color(0.3f, 0.42f, 0.14f) * (0.75f + 0.5f * Hs(x / 3, y / 3, 7057)), Mathf.Clamp01((moss - 0.66f) * 7f));
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        int row = y / R, off = row % 2 * 64 + (int)(20 * Hs(row, 0, 7051)), bx = (x + off) % N, col = bx / 128;
+                        float u = bx % 128, v = y % R, e = Mathf.Min(Mathf.Min(u, 127 - u), Mathf.Min(v, R - 1 - v)), tone = Hs(col, row, 7052);
+                        float g = 0.76f + 0.24f * tone + 0.08f * (Hs(x / 3, y / 3, 7053) - 0.5f) + 0.05f * (Hs(x / 10, y / 7, 7054) - 0.5f);
+                        if (e < 2.5f) g *= 0.42f;
+                        else if (e < 6f) g *= v > R - 8 ? 1.1f : 0.84f;
+                        var c = new Color(0.86f * g, 0.77f * g, 0.57f * g, 1f);
+                        float moss = Noise(V(x, y), 42f, 7055) * 0.7f + Hs(x / 4, y / 4, 7056) * 0.3f + (e < 7f ? 0.17f : 0f) + (v > R - 14 ? 0.07f : 0f);
+                        if (moss > 0.66f)
+                            c = Color.Lerp(c, new Color(0.3f, 0.42f, 0.14f) * (0.75f + 0.5f * Hs(x / 3, y / 3, 7057)), Mathf.Clamp01((moss - 0.66f) * 7f));
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                });
             });
-            return Picture_("jungle_blocks", N, N, px);
+            return Picture_("jungle_blocks", N, N, sheet);
         }
 
         /// <summary>Carved bands (ours, not anybody's writing): stepped frets, square spirals, rows of eyes, a snake that goes on for
@@ -290,111 +298,121 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D GlyphPic()
         {
             const int N = 512, R = 128;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    int row = y / R;
-                    float v = (y % R) / (float)R, u = (x % 128) / 128f, cut = 0f;
-                    int cell = x / 128;
-                    Color paint = Color.clear;
-                    if (v < 0.07f || v > 0.93f)
-                        cut = v < 0.03f || v > 0.97f ? 1f : 0f;
-                    else if (row == 0)
-                    {   // the stepped fret
-                        float w = (v - 0.07f) / 0.86f;
-                        int step = (int)(w * 5f);
-                        cut = Mathf.Abs(u - 0.5f) * 10f < 5 - step ? 0f : 1f;
-                        if (cut > 0f) paint = new Color(0.5f, 0.12f, 0.06f);
+                    for (int x = 0; x < N; x++)
+                    {
+                        int row = y / R;
+                        float v = (y % R) / (float)R, u = (x % 128) / 128f, cut = 0f;
+                        int cell = x / 128;
+                        Color paint = Color.clear;
+                        if (v < 0.07f || v > 0.93f)
+                            cut = v < 0.03f || v > 0.97f ? 1f : 0f;
+                        else if (row == 0)
+                        {   // the stepped fret
+                            float w = (v - 0.07f) / 0.86f;
+                            int step = (int)(w * 5f);
+                            cut = Mathf.Abs(u - 0.5f) * 10f < 5 - step ? 0f : 1f;
+                            if (cut > 0f) paint = new Color(0.5f, 0.12f, 0.06f);
+                        }
+                        else if (row == 1)
+                        {   // square spirals
+                            float a = Mathf.Abs(u - 0.5f), b = Mathf.Abs(v - 0.5f), m = Mathf.Max(a, b) * 9.5f;
+                            cut = (int)m % 2 == 1 && !(u > 0.5f && b < 0.06f + 0.05f * (cell % 2)) ? 1f : 0f;
+                            if (cut > 0f && m < 2f) paint = new Color(0.08f, 0.36f, 0.34f);
+                        }
+                        else if (row == 2)
+                        {   // faces: two eyes, a wide mouth full of teeth
+                            float fx = Mathf.Abs(u - 0.5f), eye = Mathf.Sqrt((fx - 0.2f) * (fx - 0.2f) + (v - 0.62f) * (v - 0.62f));
+                            cut = eye < 0.13f && eye > 0.055f || fx < 0.36f && v > 0.2f && v < 0.36f && (int)(fx * 22f) % 2 == 0 || fx < 0.05f && v > 0.42f && v < 0.56f || fx > 0.44f || v > 0.84f && (int)(u * 12f) % 2 == 0 ? 1f : 0f;
+                            if (eye < 0.055f) paint = new Color(0.75f, 0.5f, 0.1f);
+                        }
+                        else
+                        {   // the snake
+                            float s = 0.5f + 0.24f * Mathf.Sin(x * Mathf.PI * 2f / 128f), d = Mathf.Abs(v - s);
+                            cut = d > 0.13f && d < 0.17f || d < 0.09f && (int)(x / 8f + v * 6f) % 2 == 0 ? 1f : 0f;
+                            if (d < 0.13f) paint = new Color(0.12f, 0.36f, 0.14f);
+                        }
+                        float g = 0.84f + 0.12f * Hs(x / 4, y / 4, 7061) - 0.18f * Noise(V(x, y), 60f, 7062);
+                        var c = new Color(0.86f * g, 0.76f * g, 0.55f * g, 1f);
+                        if (paint.a > 0f)
+                            c = Color.Lerp(c, paint * (0.7f + 0.5f * g), 0.62f * Mathf.Clamp01(1.6f * Noise(V(x, y), 24f, 7063)));
+                        c *= 1f - 0.5f * cut;
+                        c.a = 1f;
+                        px[y * N + x] = c;
                     }
-                    else if (row == 1)
-                    {   // square spirals
-                        float a = Mathf.Abs(u - 0.5f), b = Mathf.Abs(v - 0.5f), m = Mathf.Max(a, b) * 9.5f;
-                        cut = (int)m % 2 == 1 && !(u > 0.5f && b < 0.06f + 0.05f * (cell % 2)) ? 1f : 0f;
-                        if (cut > 0f && m < 2f) paint = new Color(0.08f, 0.36f, 0.34f);
-                    }
-                    else if (row == 2)
-                    {   // faces: two eyes, a wide mouth full of teeth
-                        float fx = Mathf.Abs(u - 0.5f), eye = Mathf.Sqrt((fx - 0.2f) * (fx - 0.2f) + (v - 0.62f) * (v - 0.62f));
-                        cut = eye < 0.13f && eye > 0.055f || fx < 0.36f && v > 0.2f && v < 0.36f && (int)(fx * 22f) % 2 == 0 || fx < 0.05f && v > 0.42f && v < 0.56f || fx > 0.44f || v > 0.84f && (int)(u * 12f) % 2 == 0 ? 1f : 0f;
-                        if (eye < 0.055f) paint = new Color(0.75f, 0.5f, 0.1f);
-                    }
-                    else
-                    {   // the snake
-                        float s = 0.5f + 0.24f * Mathf.Sin(x * Mathf.PI * 2f / 128f), d = Mathf.Abs(v - s);
-                        cut = d > 0.13f && d < 0.17f || d < 0.09f && (int)(x / 8f + v * 6f) % 2 == 0 ? 1f : 0f;
-                        if (d < 0.13f) paint = new Color(0.12f, 0.36f, 0.14f);
-                    }
-                    float g = 0.84f + 0.12f * Hs(x / 4, y / 4, 7061) - 0.18f * Noise(V(x, y), 60f, 7062);
-                    var c = new Color(0.86f * g, 0.76f * g, 0.55f * g, 1f);
-                    if (paint.a > 0f)
-                        c = Color.Lerp(c, paint * (0.7f + 0.5f * g), 0.62f * Mathf.Clamp01(1.6f * Noise(V(x, y), 24f, 7063)));
-                    c *= 1f - 0.5f * cut;
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
+                });
             });
-            return Picture_("jungle_glyphs", N, N, px);
+            return Picture_("jungle_glyphs", N, N, sheet);
         }
 
         /// <summary>Coins on coins.</summary>
         static Texture2D CoinPic()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            for (int i = 0; i < px.Length; i++)
-                px[i] = new Color(0.5f, 0.27f, 0.04f, 1f);
-            for (int k = 0; k < 420; k++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                float r = 11f + 5f * Hs(k, 1, 7091), sq = 0.45f + 0.55f * Hs(k, 2, 7091), a = Hs(k, 3, 7091) * 3.14f, ca = Mathf.Cos(a), sa = Mathf.Sin(a), tone = 0.78f + 0.3f * Hs(k, 4, 7091);
-                int ox = (int)(Hs(k, 5, 7091) * N), oy = (int)(Hs(k, 6, 7091) * N);
-                for (int j = -17; j <= 17; j++)
-                    for (int i = -17; i <= 17; i++)
-                    {
-                        float u = (i * ca + j * sa) / r, v = (-i * sa + j * ca) / (r * sq), d = Mathf.Sqrt(u * u + v * v);
-                        if (d > 1f)
-                            continue;
-                        float g = tone * (d > 0.86f ? 0.62f : d > 0.72f ? 1.12f : 0.92f + 0.18f * v);
-                        px[((oy + j + N) % N) * N + (ox + i + N) % N] = new Color(Mathf.Min(1f, 1.05f * g), 0.7f * g, 0.17f * g, 1f);
-                    }
-            }
-            return Picture_("jungle_coins", N, N, px);
+                for (int i = 0; i < px.Length; i++)
+                    px[i] = new Color(0.5f, 0.27f, 0.04f, 1f);
+                for (int k = 0; k < 420; k++)
+                {
+                    float r = 11f + 5f * Hs(k, 1, 7091), sq = 0.45f + 0.55f * Hs(k, 2, 7091), a = Hs(k, 3, 7091) * 3.14f, ca = Mathf.Cos(a), sa = Mathf.Sin(a), tone = 0.78f + 0.3f * Hs(k, 4, 7091);
+                    int ox = (int)(Hs(k, 5, 7091) * N), oy = (int)(Hs(k, 6, 7091) * N);
+                    for (int j = -17; j <= 17; j++)
+                        for (int i = -17; i <= 17; i++)
+                        {
+                            float u = (i * ca + j * sa) / r, v = (-i * sa + j * ca) / (r * sq), d = Mathf.Sqrt(u * u + v * v);
+                            if (d > 1f)
+                                continue;
+                            float g = tone * (d > 0.86f ? 0.62f : d > 0.72f ? 1.12f : 0.92f + 0.18f * v);
+                            px[((oy + j + N) % N) * N + (ox + i + N) % N] = new Color(Mathf.Min(1f, 1.05f * g), 0.7f * g, 0.17f * g, 1f);
+                        }
+                }
+            });
+            return Picture_("jungle_coins", N, N, sheet);
         }
 
         /// <summary>A tongue of flame: white gold inside, orange out, ragged at its top.</summary>
         static Texture2D FlamePic()
         {
             const int N = 128;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float v = (y + 0.5f) / N, u = ((x + 0.5f) / N * 2f - 1f) + 0.12f * Mathf.Sin(v * 9f) * v, w = 0.74f * Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(v * 0.97f + 0.02f), 0.55f));
-                    w += 0.16f * v * Mathf.Sin(u * 11f + v * 7f);
-                    float d = Mathf.Clamp01(1f - Mathf.Abs(u) / Mathf.Max(0.02f, w)), a = Mathf.SmoothStep(0f, 1f, d * 1.7f) * (1f - 0.55f * v);
-                    var c = Color.Lerp(new Color(0.9f, 0.16f, 0.01f), new Color(1f, 0.55f, 0.07f), Mathf.Clamp01(d * 1.8f));
-                    c = Color.Lerp(c, new Color(1f, 0.93f, 0.55f), Mathf.Clamp01((d - 0.5f + 0.25f * (1f - v)) * 1.8f));
-                    px[y * N + x] = new Color(c.r * a, c.g * a, c.b * a, a);
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        float v = (y + 0.5f) / N, u = ((x + 0.5f) / N * 2f - 1f) + 0.12f * Mathf.Sin(v * 9f) * v, w = 0.74f * Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(v * 0.97f + 0.02f), 0.55f));
+                        w += 0.16f * v * Mathf.Sin(u * 11f + v * 7f);
+                        float d = Mathf.Clamp01(1f - Mathf.Abs(u) / Mathf.Max(0.02f, w)), a = Mathf.SmoothStep(0f, 1f, d * 1.7f) * (1f - 0.55f * v);
+                        var c = Color.Lerp(new Color(0.9f, 0.16f, 0.01f), new Color(1f, 0.55f, 0.07f), Mathf.Clamp01(d * 1.8f));
+                        c = Color.Lerp(c, new Color(1f, 0.93f, 0.55f), Mathf.Clamp01((d - 0.5f + 0.25f * (1f - v)) * 1.8f));
+                        px[y * N + x] = new Color(c.r * a, c.g * a, c.b * a, a);
+                    }
+                });
             });
-            return Picture_("jungle_flame", N, N, px, true);
+            return Picture_("jungle_flame", N, N, sheet, true);
         }
 
         /// <summary>A shaft of light: bright down its middle, gone at both sides, fading toward its foot (v = 0).</summary>
         static Texture2D BeamPic()
         {
             const int W0 = 64, H0 = 128;
-            var px = new Color[W0 * H0];
-            for (int y = 0; y < H0; y++)
-                for (int x = 0; x < W0; x++)
+            var sheet = new Pics.Sheet<Color>(W0 * H0, px =>
+            {
+                Pics.Rows(H0, y =>
                 {
-                    float u = Mathf.Abs((x + 0.5f) / W0 * 2f - 1f), v = (y + 0.5f) / H0;
-                    float a = Mathf.SmoothStep(0f, 1f, 1f - u) * Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, v * 2.2f)) * (0.75f + 0.25f * Mathf.Sin(u * 17f)) * Mathf.Min(1f, (1f - v) * 12f);
-                    px[y * W0 + x] = new Color(a, a, a, a);
-                }
-            return Picture_("jungle_beam", W0, H0, px, true);
+                    for (int x = 0; x < W0; x++)
+                    {
+                        float u = Mathf.Abs((x + 0.5f) / W0 * 2f - 1f), v = (y + 0.5f) / H0;
+                        float a = Mathf.SmoothStep(0f, 1f, 1f - u) * Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, v * 2.2f)) * (0.75f + 0.25f * Mathf.Sin(u * 17f)) * Mathf.Min(1f, (1f - v) * 12f);
+                        px[y * W0 + x] = new Color(a, a, a, a);
+                    }
+                });
+            });
+            return Picture_("jungle_beam", W0, H0, sheet, true);
         }
 
         // ------------------------------------------------------------------ the sky
@@ -405,26 +423,26 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Sky()
         {
             const int Wd = 512, Hd = 256;
-            var px = new Color[Wd * Hd];
-            System.Threading.Tasks.Parallel.For(0, Hd, y =>
+            var sheet = new Pics.Sheet<Color>(Wd * Hd, px =>
             {
-                for (int x = 0; x < Wd; x++)
+                Pics.Rows(Hd, y =>
                 {
-                    float up = y / (Hd - 1f) * 2f - 1f;
-                    var c = Color.Lerp(new Color(1.35f, 1.3f, 0.72f), new Color(0.42f, 1.0f, 0.98f), Mathf.Pow(Mathf.Clamp01(up / 0.4f), 0.7f));
-                    c = Color.Lerp(c, new Color(0.08f, 0.5f, 0.95f), Mathf.Clamp01((up - 0.35f) / 0.6f));
-                    // clouds: soft banks, flat below and lit on top
-                    float a = x * Mathf.PI * 2f / Wd;
-                    var q = V(Math.Cos(a) * 9.0, Math.Sin(a) * 9.0 + up * 34.0);
-                    float n = 0.62f * Noise(q, 3.1f, 7071) + 0.38f * Noise(q, 1.2f, 7072), band = Mathf.Clamp01(1f - Mathf.Abs(up - 0.36f) / 0.26f);
-                    c = Color.Lerp(c, Color.Lerp(new Color(0.95f, 1.1f, 0.95f), new Color(1.6f, 1.5f, 1.2f), Mathf.Clamp01((n - 0.5f) * 6f)), Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((n - 0.72f + 0.22f * band) * 9f)) * band);
-                    c.a = 1f;
-                    px[y * Wd + x] = c;
-                }
+                    for (int x = 0; x < Wd; x++)
+                    {
+                        float up = y / (Hd - 1f) * 2f - 1f;
+                        var c = Color.Lerp(new Color(1.35f, 1.3f, 0.72f), new Color(0.42f, 1.0f, 0.98f), Mathf.Pow(Mathf.Clamp01(up / 0.4f), 0.7f));
+                        c = Color.Lerp(c, new Color(0.08f, 0.5f, 0.95f), Mathf.Clamp01((up - 0.35f) / 0.6f));
+                        // clouds: soft banks, flat below and lit on top
+                        float a = x * Mathf.PI * 2f / Wd;
+                        var q = V(Math.Cos(a) * 9.0, Math.Sin(a) * 9.0 + up * 34.0);
+                        float n = 0.62f * Noise(q, 3.1f, 7071) + 0.38f * Noise(q, 1.2f, 7072), band = Mathf.Clamp01(1f - Mathf.Abs(up - 0.36f) / 0.26f);
+                        c = Color.Lerp(c, Color.Lerp(new Color(0.95f, 1.1f, 0.95f), new Color(1.6f, 1.5f, 1.2f), Mathf.Clamp01((n - 0.5f) * 6f)), Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((n - 0.72f + 0.22f * band) * 9f)) * band);
+                        c.a = 1f;
+                        px[y * Wd + x] = c;
+                    }
+                });
             });
-            var tex = new Texture2D(Wd, Hd, TextureFormat.RGBAHalf, false) { name = "jungle_sky", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp };
-            tex.SetPixels(px);
-            tex.Apply(false, true);
+            var tex = Pics.Of("jungle_sky", sheet, () => new Texture2D(Wd, Hd, TextureFormat.RGBAHalf, false) { wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp });
             _skyM = new Material(Mats.Unlit(Color.white)) { name = "jungle_sky", renderQueue = 1000 };
             _skyM.SetTexture("_BaseMap", tex);
             _skyM.SetFloat("_ZWrite", 0f);
