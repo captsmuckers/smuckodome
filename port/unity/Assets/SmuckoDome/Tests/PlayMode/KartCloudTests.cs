@@ -378,9 +378,9 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 foreach (var kv in by.OrderByDescending(x => x.Value.N).Where(x => x.Value.N > 5).Take(20))
                     Debug.Log(FormattableString.Invariant($"PCLAB clouds shakes {track} {kv.Key}: turns back {kv.Value.N} times in a second, at {t0 + kv.Value.F / 60.0:0.0} s"));
-                // (a lamp that shudders before it falls, a coffin that rattles before it goes, puffs, wings: not somebody)
+                // (a lamp that shudders before it falls, a coffin that rattles before it goes, puffs, wings, a parrot that flies after whoever's nearest: not somebody shaking)
                 if (!off)
-                    foreach (var kv in by.Where(x => !x.Key.Contains("puff") && !x.Key.Contains("wing") && !x.Key.Contains("chandelier") && !x.Key.Contains("coffin") && !x.Key.Contains("cart")))
+                    foreach (var kv in by.Where(x => !x.Key.Contains("puff") && !x.Key.Contains("wing") && !x.Key.Contains("chandelier") && !x.Key.Contains("coffin") && !x.Key.Contains("cart") && !x.Key.Contains("parrot")))
                         Assert.LessOrEqual(kv.Value.N, 8, kv.Key + " shakes");
                 Debug.Log("PCLAB clouds shakes " + track + ": " + turns.Count + " of " + all.Length + " swing at all");
             }
