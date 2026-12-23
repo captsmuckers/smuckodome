@@ -29,13 +29,13 @@ namespace SmuckoDome.App.Lobby
             return (-q + Mathf.Sqrt(q * q - 4f * p * w)) / (2f * p);
         }
 
-        /// <summary>Place i's hand on this table: on the felt, its near edge just inside the rail (nothing stands over it, and my desk doesn't hide it
+        /// <summary>Place i's hand on this table: on the felt, its near edge just inside the rail (every corner of up to six cards, at every place: worked out on the oval; nothing stands over it, and my desk doesn't hide it
         /// from my seat). Two cards lie as always; a longer hand lies closer together, every rank and suit still showing.</summary>
         static Pose HandOnFelt(int i, int k, int n, Vec3 dir)
         {
             var x = Vec3.Normalize(Vec3.Cross(Vec3.UnitY, -dir));
             float step = Math.Min((float)Step, Math.Max(0.064f, 0.23f / Math.Max(1, n - 1)));
-            var p = L.At(BjSeats.Bj) - dir * (Math.Min(1.375f, EdgeR(-dir) - 0.035f) - Card.H * 0.5f) + new Vec3(0, (float)BjSeats.Top + 0.002f + 0.003f * k, 0) + x * ((k - (n - 1) * 0.5f) * step);
+            var p = L.At(BjSeats.Bj) - dir * (Math.Min(1.32f, EdgeR(-dir) - 0.052f) - Card.H * 0.5f) + new Vec3(0, (float)BjSeats.Top + 0.002f + 0.003f * k, 0) + x * ((k - (n - 1) * 0.5f) * step);
             return Flat(p, dir);
         }
 
