@@ -81,7 +81,10 @@ namespace SmuckoDome.App.Lobby
         {
             Shown = s;
             if (!Casino.Game.Roster.Dedicated && Root != null)
+            {
                 SyncCards();
+                StakesLook();
+            }
         }
 
         /// <summary>blackjack.gd:531-544 _wanted: key -&gt; (hand, k, n, face).</summary>

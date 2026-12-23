@@ -21,9 +21,12 @@ namespace SmuckoDome.Tests.PlayMode
     /// pictures a script asks for, two minutes a round instead of a client build. Ignored in every ordinary run. Script lines (casino room space):
     /// <code>
     /// kit x,z,yaw                        the casino kit's sample there
+    /// at x,z / chips N                   the host's player stands there / has so many
+    /// press TABLE BUTTON                 that player presses it, for real (the log has the refusal, "" = pressed)
     /// hide NAME                          an object of that name off (to look behind it)
     /// hand                               a made-up deal lying on the poker table
     /// drop SLOT / race / wheel           Peg Drop, Derby, Big Spin at work (MoneyStudio)
+    /// stakes                             made-up bets on the roulette felt and the craps rail
     /// secs S                             let the casino run
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// </code>
@@ -39,6 +42,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (string.IsNullOrEmpty(script) || !Build.Draws)
                 Assert.Ignore("a photographer, not a test: tools/casino_studio.sh");
             LogAssert.ignoreFailingMessages = true;
+            Time.captureDeltaTime = 1f / 60f;   // (a picture a tick, however slow the machine is)
             using var srv = SessionPeer.Server(LabPort.At(17), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
@@ -52,6 +56,7 @@ namespace SmuckoDome.Tests.PlayMode
             }
             y!.Area.Keep = true;
             var c = y.Area.Make();
+            y.Area.GoIn(gs.PlayersByPeer[1]);   // (what lies about in the casino is drawn for who's in it)
             c.SetEnv(true);
             var cg = new GameObject("studio camera");
             var cam = cg.AddComponent<UnityEngine.Camera>();
@@ -85,6 +90,22 @@ namespace SmuckoDome.Tests.PlayMode
                     var a = F(p[1]);
                     KitSample.Build(c.Root, L.At(new Vec3(a[0], 0, a[1])), a[2]);
                 }
+                else if (p[0] == "at")
+                {
+                    var a = F(p[1]);
+                    y.Respawn(gs.PlayersByPeer[1], L.At(new Vec3(a[0], 1f, a[1])));
+                    yield return Secs(0.4);
+                }
+                else if (p[0] == "press")
+                {
+                    if (c.Btn.At == null || c.Btn.At.Value.Tid != p[1])
+                        c.Btn.Enter(1, p[1], SmuckoDome.Core.Casino.ButtonRules.PlaceOf(p[2]));
+                    yield return Secs(0.35);
+                    Debug.Log("CasinoStudio: press " + p[1] + " " + p[2] + " \"" + c.Btn.Press(1, p[1], p[2]) + "\"");
+                    yield return Secs(0.35);
+                }
+                else if (p[0] == "chips")
+                    c.WalletOf(1)!.Chips = long.Parse(p[1]);
                 else if (p[0] == "hide")
                 {
                     if (GameObject.Find(p[1]) is GameObject h)
@@ -99,6 +120,18 @@ namespace SmuckoDome.Tests.PlayMode
                         Card.Make(c.Root, "studio card").Place(HoldemTable.BoardPose(k, 0), new[] { 12, 24, 9, 35, 40 }[k]);
                 }
                 else if (MoneyStudio.Do(c, p)) { }
+                else if (p[0] == "stakes")   // (made-up bets of three players on the roulette felt and the craps rail)
+                {
+                    var l = new System.Collections.Generic.List<SmuckoDome.Core.Casino.RouletteBet>();
+                    foreach (var (sq, n, who) in new[] { ("n5", 25, 1), ("n13", 140, 2), ("n0", 10, 3), ("red", 630, 1), ("red", 85, 2), ("red", 5, 3), ("even", 100, 1), ("low", 1160, 2) })
+                        l.Add(new SmuckoDome.Core.Casino.RouletteBet { Pid = who, Sq = sq, Amt = n });
+                    var w = new System.Collections.Generic.List<object?>();
+                    foreach (var x in SmuckoDome.Core.Casino.RouletteRules.PackedBets(l))
+                        w.Add((long)x);
+                    c.Roulette!.OnMsg("_c_bets", new System.Collections.Generic.List<object?> { w });
+                    c.Craps!.MinePass = 90;
+                    c.Craps.Cs["bets"] = new GdDict<string, object?> { ["pass"] = 640L, ["dont"] = 85L };
+                }
                 else if (p[0] == "secs")
                     yield return Secs(double.Parse(p[1], CultureInfo.InvariantCulture));
                 else if (p[0] == "shot")
@@ -121,6 +154,7 @@ namespace SmuckoDome.Tests.PlayMode
                     Debug.Log("CasinoStudio: " + p[1]);
                 }
             }
+            Time.captureDeltaTime = 0f;
             c.SetEnv(false);
             UnityEngine.Object.Destroy(cg);
         }
