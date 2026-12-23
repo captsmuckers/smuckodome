@@ -45,7 +45,8 @@ namespace SmuckoDome.App.Lobby
             var sz = CasinoRoom.StageSize;
             // stage.gd:30 echo_zone: voices on the stage get a hall echo (the lobby mode owns it)
             Casino.Mode.EchoZone(L.At(st + new Vec3(0, 1.5f, 0)), new Vec3(sz.X, 3.0f, sz.Z), 0.7);
-            Bld.Box(Root, new Vec3(2.0f, 0.2f, 0.5f), L.At(st + new Vec3(0, 0.1f, sz.Z * 0.5f + 0.25f)), new Rgba(0.22f, 0.2f, 0.26f));
+            Bld.Box(Root, new Vec3(2.0f, 0.2f, 0.5f), L.At(st + new Vec3(0, 0.1f, sz.Z * 0.5f + 0.25f)), new Rgba(0.22f, 0.2f, 0.26f)).Unseen();
+            CasinoRoom.StageStep(Root, L.At(st + new Vec3(0, 0, sz.Z * 0.5f + 0.25f)));
             Bld.Cyl(Root, 0.3, 0.5, L.At(st + new Vec3(sz.X * 0.5f + 0.6f, 0.25f, sz.Z * 0.5f + 0.4f)), new Rgba(0.75f, 0.75f, 0.8f));
             if (Bld.Draws && !Casino.Game.Roster.Dedicated)
             {

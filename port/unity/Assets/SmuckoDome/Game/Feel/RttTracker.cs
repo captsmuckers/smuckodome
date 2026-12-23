@@ -43,6 +43,11 @@ namespace SmuckoDome.Game.Feel
         readonly Dictionary<int, double> _rtt = new Dictionary<int, double>();
         /// <summary>Labs: pid -> a fixed round trip (s) that overrides the measured one (paintball.gd _lab_rtt).</summary>
         public readonly Dictionary<int, double> LabRtt = new Dictionary<int, double>();
+        /// <summary>When each of the last pings left, on our own clock: what the echo says about time isn't asked.</summary>
+        const int Out = 32;
+        readonly (int N, double At)[] _out = new (int, double)[Out];
+        /// <summary>pid -&gt; the ping it answered in each place of <see cref="_out"/>: one answer to each.</summary>
+        readonly Dictionary<int, int[]> _answered = new Dictionary<int, int[]>();
         readonly List<IDisposable> _subs = new List<IDisposable>();
         INetFacade? _net;
         double _next;
@@ -92,6 +97,7 @@ namespace SmuckoDome.Game.Feel
                 return;
             _next = now + Period;
             _n++;
+            _out[_n % Out] = (_n, now);
             foreach (int pid in _net.Audience)
                 _net.ToPeer(pid, new ShotPingMsg { N = _n, T = now, Rtt = (float)Of(pid) }, Delivery.Unreliable);
         }
@@ -108,14 +114,26 @@ namespace SmuckoDome.Game.Feel
         {
             if (m.N < _minN)
                 return;   // (a ping sent on the clock before UseClock)
-            double rtt = Math.Max(0.0, Clock() - m.T);
+            var o = _out[(uint)m.N % Out];
+            if (o.N != m.N || m.N <= 0)
+                return;   // (never sent, or long ago)
+            if (!_answered.TryGetValue(pid, out var had))
+                _answered[pid] = had = new int[Out];
+            if (had[m.N % Out] == m.N)
+                return;
+            had[m.N % Out] = m.N;
+            double rtt = Math.Max(0.0, Clock() - o.At);
             if (rtt > 3.0)
                 return;
             _rtt[pid] = _rtt.TryGetValue(pid, out double old) ? old + (rtt - old) * Blend : rtt;
             Pongs++;
         }
 
-        public void Forget(int pid) => _rtt.Remove(pid);
+        public void Forget(int pid)
+        {
+            _rtt.Remove(pid);
+            _answered.Remove(pid);
+        }
 
         public void Dispose()
         {

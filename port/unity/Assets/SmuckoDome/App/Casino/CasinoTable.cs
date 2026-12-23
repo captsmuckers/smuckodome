@@ -24,6 +24,9 @@ namespace SmuckoDome.App.Lobby
         public Transform Root = null!;
 
         public virtual void Build() { }
+        /// <summary>A player's own colour (their chips on a felt); null: not here any more.</summary>
+        protected SmuckoDome.Core.Gd.Rgba? ColourOf(int pid) => Casino.Game.Roster.Players.TryGetValue(pid, out var e) && e != null ? e.Color : (SmuckoDome.Core.Gd.Rgba?)null;
+
         public virtual void ServerStart() { }
         public virtual void Tick(double dt) { }
         public virtual bool BettingOpen() => false;

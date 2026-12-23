@@ -9,6 +9,7 @@ using SmuckoDome.Game;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Bld = SmuckoDome.Game.World.Build;
+using L = SmuckoDome.Core.Casino.CasinoLayout;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -67,7 +68,11 @@ namespace SmuckoDome.App.Lobby
             foreach (var st in CasinoRoom.BuildSteps(Root))
                 o.Add(new BuildStep("layout." + st.Name, st.Run));
             o.Add(new BuildStep("board+buttons+fair", BuildBoard));   // (Btn and Fair are made with the Casino)
-            o.Add(new BuildStep("cards", WarmCards));
+            for (int k = -1; k < 52; k += 9)
+            {
+                int from = k;
+                o.Add(new BuildStep("cards" + (k + 1), () => WarmCards(from)));
+            }
             o.Add(new BuildStep("slots", () => AddTable(Slots = new SlotsTable())));
             o.Add(new BuildStep("roulette", () => AddTable(Roulette = new RouletteTable())));
             o.Add(new BuildStep("cage", () => AddTable(Cage = new CageTable())));
@@ -105,13 +110,13 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>casino.gd:222-228 _warm_cards: the card faces made once, in a part of their own (not inside whichever
-        /// table deals first).</summary>
-        static void WarmCards()
+        /// table deals first), nine at a time (each is composed in code: Card.FaceMaterial).</summary>
+        static void WarmCards(int from)
         {
             if (!Bld.Draws)
                 return;
-            for (int s = -1; s < 4; s++)
-                Card.Material(s);
+            for (int c = from; c < Math.Min(52, from + 9); c++)
+                Card.FaceMaterial(c);
         }
 
         // ------------------------------------------------------------------ the far tables (client)
@@ -209,6 +214,7 @@ namespace SmuckoDome.App.Lobby
         public static List<Casino.BuildStep> BuildSteps(Transform m) => new List<Casino.BuildStep>
         {
             new Casino.BuildStep("room", () => Room(m)),
+            new Casino.BuildStep("reflections", () => Mirrored(m)),
             new Casino.BuildStep("stairs", () => Stairs(m)),
             new Casino.BuildStep("lounge", () => BuildLounge(m)),   // (THE LOUNGE: LILITH'S own room, CasinoRoom.Lounge.cs)
             new Casino.BuildStep("bar", () => { BuildBar(m); PoolCorner(m); BarLights(m); }),
@@ -218,6 +224,13 @@ namespace SmuckoDome.App.Lobby
             new Casino.BuildStep("wing", () => BuildWing(m)),   // (THE REC ROOM)
             new Casino.BuildStep("back_room", () => BuildBackRoom(m)),   // (THE BACK ROOM: craps and the Snail Derby)
         };
+
+        /// <summary>What the brass and the lacquer mirror in the three rooms (CasinoKit.Reflections; THE LOUNGE has its own mood).</summary>
+        static void Mirrored(Transform m)
+        {
+            foreach (var (lo, hi) in new[] { (-L.Half, L.Half), (L.WingLo, L.WingHi), (L.BackLo, L.BackHi) })
+                CasinoKit.Reflections(m, C + new Vec3((lo.X + hi.X) * 0.5f, 5f, (lo.Y + hi.Y) * 0.5f), new Vec3(hi.X - lo.X + 0.3f, 12f, hi.Y - lo.Y + 0.3f));
+        }
     }
 
     public sealed partial class CasinoArea

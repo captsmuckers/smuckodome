@@ -28,6 +28,13 @@ namespace SmuckoDome.Game.UI
             public List<Bar> Bars = new List<Bar>();
         }
 
+        /// <summary>"ROUND 1  ·  3" is only "3": the round has just been announced in big letters, and the two lay on top of each other.</summary>
+        public static string Count(string center)
+        {
+            int i = center.LastIndexOf("  ·  ", StringComparison.Ordinal);
+            return i >= 0 && long.TryParse(center.Substring(i + 5), out _) ? center.Substring(i + 5) : center;
+        }
+
         static double Num(object? o) => o == null ? 0.0 : Convert.ToDouble(o);
 
         /// <summary>hud.gd set_hud: the texts and bars a HUD dictionary shows.</summary>
@@ -39,7 +46,7 @@ namespace SmuckoDome.Game.UI
             s.Title = h.Title;
             s.Clock = h.Timer < 0 ? "" : GdFormat.F("%d:%02d", (long)h.Timer / 60, (long)h.Timer % 60);
             s.Lines = string.Join("\n", h.Lines);
-            s.Center = h.Center;
+            s.Center = Count(h.Center);
             if (h.Extra.TryGetValue("chips", out var ch) && ch != null)
                 s.Chips = ch is System.Collections.IEnumerable e && !(ch is string) ? JoinAll(e) : ch.ToString()!;
             if (h.Extra.TryGetValue("bars", out var bv) && bv is System.Collections.IList bl)

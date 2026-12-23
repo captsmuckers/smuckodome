@@ -243,7 +243,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             v.Jet.Show(on || tail);
             float h = on ? 7.5f * Mathf.Min(1f, u * 6f) : tail ? 7.5f * (1f - (float)since / 0.7f) : 0f;
             if (on || tail)
-                v.Jet.At(U(v.P, h * 0.42f), new Vector3(0.75f, h * 0.55f, 0.75f));
+            {
+                float wide = 0.75f * SoftPuff.Near(Root.TransformPoint(U(v.P, 0.0)), 0.75f, true);
+                v.Jet.At(U(v.P, h * 0.42f), new Vector3(wide, h * 0.55f, wide));
+            }
             float time = (float)t;
             for (int i = 0; i < v.Puffs.Length; i++)
             {

@@ -54,6 +54,11 @@ namespace SmuckoDome.Core.Net
         public double VelMargin = 0.25;
         /// <summary>The visual offset decays as exp(-SmoothRate * t): 30/s leaves 5 % after 0.1 s.</summary>
         public double SmoothRate = 30.0;
+        /// <summary>Handed back to its owner (the start signal, on their feet again), the body is at once where the server's went while the word was on its way:
+        /// what's drawn follows by this rate, gentler than a correction's (60 cm at once was a leap).</summary>
+        public double CatchUpRate = 10.0;
+        /// <summary>Further than this it was put somewhere else meanwhile: nothing to follow.</summary>
+        public double CatchUpMost = 1.5;
         /// <summary>A correction this large is a teleport: no smoothing (SnapshotRules.Jump, game.gd:778).</summary>
         public double SnapDistance = SnapshotRules.Jump;
         /// <summary>Optional: hidden-state mismatch (e.g. on the ground on one side only) that also forces a replay.</summary>
@@ -65,6 +70,8 @@ namespace SmuckoDome.Core.Net
         bool _any;
         bool _suspended;
         bool _resync = true;
+        /// <summary>The next server state is the first one after a <see cref="Suspend"/>; and: the offset is what's left to catch up from it.</summary>
+        bool _back, _catching;
         Vec3 _offset;
 
         public PredictionClient(IPredictedMover<TState> mover)
@@ -141,7 +148,9 @@ namespace SmuckoDome.Core.Net
             if (_resync)
             {
                 _resync = false;
-                _offset = Vec3.Zero;
+                _offset = _back && before.DistanceTo(after) <= CatchUpMost ? before - after : Vec3.Zero;
+                _catching = _back;
+                _back = false;
             }
             else
             {
@@ -167,9 +176,12 @@ namespace SmuckoDome.Core.Net
         {
             if (_offset == Vec3.Zero)
                 return;
-            _offset *= (float)Math.Exp(-SmoothRate * dt);
+            _offset *= (float)Math.Exp(-(_catching ? CatchUpRate : SmoothRate) * dt);
             if (_offset.LengthSquared() < 1e-8f)
+            {
                 _offset = Vec3.Zero;
+                _catching = false;
+            }
         }
 
         /// <summary>Grab, carry, knock-down, vehicle (game_feel_guide.md:42): the server drives the body; on resume
@@ -181,6 +193,7 @@ namespace SmuckoDome.Core.Net
             _suspended = on;
             if (!on)
                 _resync = true;
+            _back = !on;
             _offset = Vec3.Zero;
         }
 
@@ -188,6 +201,7 @@ namespace SmuckoDome.Core.Net
         public void Resync()
         {
             _resync = true;
+            _back = false;
             _offset = Vec3.Zero;
         }
     }

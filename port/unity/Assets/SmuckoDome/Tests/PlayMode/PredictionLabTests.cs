@@ -215,6 +215,7 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Greater(cTicks, 0, "the client's own body reached 0.9 x walk");
             Assert.Greater(sTicks, 0, "the server body reached 0.9 x walk");
             Assert.LessOrEqual(cTicks, sTicks + 1, "the client gets to 0.9 x walk within 1 tick of the body's own time (no lag)");
+            Assert.AreEqual(0, srv.Session.StepsHeld, "no input of an honest walk had to wait (StepBudget)");
             Assert.LessOrEqual(corr, maxCorrections, "corrections");
             Assert.LessOrEqual(off, 0.03f, "final positions agree");
             Assert.Greater(walked, 40f, "walked ~48 m in 10 s");

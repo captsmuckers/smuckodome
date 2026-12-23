@@ -667,8 +667,10 @@ namespace SmuckoDome.Game.UI
             pc.Body = body;
             bool me = IsMe(row);
             // the pedestal with its place
-            body.Add(BoxAt(6, h - ped, w - 12, ped, Medal[place], 8, 3, 4));
-            body.Add(TxtAt(Ordinal(row.Rank), place == 0 ? 30 : 26, Color.white, 6, h - ped * 0.5f + 13f, w - 12, 6, TextAnchor.UpperCenter, "place"));
+            // (by the place they came in: two firsts are both gold. Nobody won: no places, and no medals)
+            bool none = Data?.Head == "NO WINNER";
+            body.Add(BoxAt(6, h - ped, w - 12, ped, none ? Hex(0xb8b3c7) : Medal[Mathf.Clamp((int)row.Rank - 1, 0, 2)], 8, 3, 4));
+            body.Add(TxtAt(none ? "" : Ordinal(row.Rank), place == 0 ? 30 : 26, Color.white, 6, h - ped * 0.5f + 13f, w - 12, 6, TextAnchor.UpperCenter, "place"));
             // the card
             float ch = h - ped - top - 4f;
             body.Add(BoxAt(0, top, w, ch, me ? MeBg : S.Cream, 16, me ? 4 : 3, 5, me ? S.Orange : S.Ink));

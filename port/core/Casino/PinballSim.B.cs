@@ -59,7 +59,7 @@ namespace SmuckoDome.Core.Casino
         {
             string sc = Fmt(Score);
             if (Phase == P_IDLE)
-                return "COSMIC\nCOOKOUT";
+                return "MOONSHINE\nRUN";
             if (Phase == P_OVER)
                 return GdFormat.F("GAME OVER\n%s", sc);
             if (Msg != M_NONE)
@@ -86,22 +86,22 @@ namespace SmuckoDome.Core.Casino
                 case M_SAVED: return "BALL SAVED\nDON'T MOVE";
                 case M_EXTRA: return "EXTRA BALL!\nSHOOT AGAIN";
                 case M_EXTRA_LIT: return "EXTRA BALL\nIS LIT";
-                case M_BBQ: return GdFormat.F("B-B-Q!\nBONUS X%d", (long)MsgArg);
+                case M_BBQ: return GdFormat.F("R-Y-E!\nBONUS X%d", (long)MsgArg);
                 case M_KICK_LIT: return "KICKBACK\nIS LIT";
                 case M_KICKBACK: return "KICKBACK!";
-                case M_LOCK_LIT: return "LOCK IS LIT\nSHOOT THE GRILL";
+                case M_LOCK_LIT: return "LOCK IS LIT\nSHOOT THE STILL";
                 case M_LOCKED: return GdFormat.F("BALL %d\nLOCKED", (long)MsgArg);
                 case M_MISSION: return GdFormat.F("MISSION\n%s", Missions[MsgArg].Name);
                 case M_MISSION_DONE: return GdFormat.F("MISSION DONE!\n%s", Ranks[MsgArg]);
                 case M_DANGER: return "DANGER\n" + new string('!', Math.Max(0, MsgArg));
                 case M_TILT: return "TILT";
                 case M_PRIZE: return MsgArg == 1 ? "REPLAY!" : GdFormat.F("PRIZE %d!", (long)MsgArg);
-                case M_RAMP: return GdFormat.F("SKY RAMP\n%d", (long)MsgArg);
+                case M_RAMP: return GdFormat.F("RIDGE RAMP\n%d", (long)MsgArg);
                 case M_ORBIT: return GdFormat.F("ORBIT\n%d", (long)MsgArg);
                 case M_SHOOT_AGAIN: return "SHOOT AGAIN";
                 case M_BONUS: return GdFormat.F("BONUS %s\nX%d", Fmt(BonusShown), (long)BonusX);
                 case M_GAME_OVER: return GdFormat.F("GAME OVER\n%s", Fmt(Score));
-                case M_BUNS: return GdFormat.F("BUNS FLIPPED\nX%d", (long)MsgArg);
+                case M_BUNS: return GdFormat.F("TRUCK LOADED\nX%d", (long)MsgArg);
             }
             return "";
         }

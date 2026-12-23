@@ -154,8 +154,12 @@ namespace SmuckoDome.Modes.BigRick
             Swell = MoveToward(Swell, P.Swell, dt * (P.Swell > Swell ? 1.0 : 4.0));
             Cheeks = MoveToward(Cheeks, P.Cheeks, dt * 3.0);
             Hop = MoveToward(Hop, 0.0, dt * 2.5);
-            _jigV += (-Jig * 90.0 - _jigV * 7.0) * dt;
-            Jig += _jigV * dt;
+            for (double left = dt; left > 1e-9; left -= 1.0 / 60.0)   // (a tick's length at a time: after a long frame the spring flew off)
+            {
+                double h = Math.Min(left, 1.0 / 60.0);
+                _jigV += (-Jig * 90.0 - _jigV * 7.0) * h;
+                Jig += _jigV * h;
+            }
             if (Restart != _restartSeen)
                 _restartSeen = Restart;   // (the clip replays: TODO-L2 clips)
             MouthOff = Lerp(MouthOff, P.Mouth, k);

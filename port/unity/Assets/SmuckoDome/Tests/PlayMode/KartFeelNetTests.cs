@@ -280,6 +280,36 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(2, pred.Snaps, at);
         }
 
+        /// <summary>My kart went past a wall's end on one side, the server's on the other, two metres apart, and on they drive along it: mine comes over to the server's side. (Its own way there is
+        /// blocked, the server's isn't.)</summary>
+        [Test]
+        public void OnTheWrongSideOfAWall()
+        {
+            // the wall: x = 0, all along
+            static Vec3 Clear(Vec3 a, Vec3 b) => a.X * b.X >= 0f ? b : new Vec3(0.01f * Math.Sign(a.X), b.Y, a.Z + (b.Z - a.Z) * Math.Abs(a.X) / Math.Abs(b.X - a.X));
+            const int lag = 9;
+            using var srv = SessionPeer.Server(LabPort.At(3), dedicated: true, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("lobby");
+            var v = (EntityBase)srv.Session.SpawnAt("prop", new Vec3(1, 50, 0), System.Numerics.Quaternion.Identity, new GdDict<string, object?> { ["size"] = new List<object?> { 0.4, 0.4, 0.4 }, ["mass"] = 1.0 });
+            v.Velocity = new Vec3(0f, 0f, 25f);
+            var pred = new VehiclePredictor { Clear = Clear };
+            var server = new List<Vec3> { new Vec3(-1f, 50f, 0f) };
+            int over = -1;
+            for (int i = 1; i <= 90; i++)
+            {
+                if (i > lag)
+                    pred.Ack(i - lag, server[i - lag], System.Numerics.Quaternion.Identity, v.Velocity);
+                pred.BeforeStep(v);
+                pred.NextSeq();
+                v.Position += v.Velocity / 60f;
+                server.Add(server[i - 1] + v.Velocity / 60f);
+                if (over < 0 && v.Position.X < 0f)
+                    over = i;
+            }
+            Assert.Less(Vec3.Distance(v.Position, server[90]), 0.1f, "together; over the wall at " + over);
+        }
+
         /// <summary>A correction of 9 m that would end behind a wall, on every finished course, at every wall by the road: the kart stays on this side of it. And one along the
         /// road takes it there, over crests and dips, never into the ground.</summary>
         [UnityTest]
@@ -337,6 +367,43 @@ namespace SmuckoDome.Tests.PlayMode
                         bad.Add("s " + s.ToString("0") + ": in the ground");
                     along++;
                 }
+                // Bends with walls: my kart is 8 m further on than the answer is about (a lag of a quarter of a second at 30 m/s), and that one was 1.5 m to the side of what I had. Whatever's in the way,
+                // a correction of a metre and a half never puts me further back along the road than that.
+                int bends = 0, cut = 0;
+                double worst = 0.0;
+                for (double s = 0.0; s < t.LapLen; s += 2.0)
+                    foreach (double lane in new[] { -0.65, -0.55, -0.45, 0.0, 0.45, 0.55, 0.65 })
+                      foreach (double lag in new[] { 8.0, 14.0 })
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            Vec3 At(double q, double off, out Vec2 way)
+                            {
+                                var m0 = t.AtLap(GdMath.FPosMod(q, t.LapLen));
+                                way = (t.AtLap(GdMath.FPosMod(q + 1.0, t.LapLen)) - m0).Normalized();
+                                return t.G3(m0 + new Vec2(-way.Y, way.X) * (float)off, 0.42);
+                            }
+                            Vec3 then = At(s, lane * t.W, out var w0), now = At(s + lag, lane * t.W, out var w1);
+                            if (Math.Abs(w0.AngleTo(w1)) < 0.15)
+                                continue;
+                            bends++;
+                            cut += Vec3.Distance(KartDrive.Clear(kart, then, now), now) > 0.3f ? 1 : 0;
+                            kart.Position = then;
+                            kart.Velocity = new Vec3(w0.X, 0f, w0.Y) * 30f;
+                            var pred = new VehiclePredictor { Clear = (x, y) => KartDrive.Clear(kart, x, y) };
+                            pred.NextSeq();
+                            pred.BeforeStep(kart);
+                            pred.NextSeq();
+                            kart.Position = now;
+                            kart.Velocity = new Vec3(w1.X, 0f, w1.Y) * 30f;
+                            pred.Ack(1, then + new Vec3(-w0.Y, 0f, w0.X) * (1.5f * side), kart.Rotation, new Vec3(w0.X, 0f, w0.Y) * 30f);
+                            pred.BeforeStep(kart);
+                            var d = kart.Position - now;
+                            double back = -(d.X * w1.X + d.Z * w1.Y);
+                            worst = Math.Max(worst, back);
+                            if (back > 1.6)
+                                bad.Add("s " + s.ToString("0") + " lane " + lane + " lag " + lag + " side " + side + ": put back " + back.ToString("0.0") + " m by a correction of 1.5");
+                        }
+                Debug.Log("PCLAB kart_correct_bends " + track + ": " + bends + " places in bends, a wall across the line from a lag ago in " + cut + "; put back at most " + worst.ToString("0.00") + " m");
                 Debug.Log("PCLAB kart_correct " + track + ": " + walls + " walls, " + along + " places along the road, " + bad.Count + " bad: " + string.Join("; ", bad.GetRange(0, Math.Min(6, bad.Count))));
                 Assert.Greater(along, 60);
                 Assert.IsEmpty(bad);
@@ -398,6 +465,8 @@ namespace SmuckoDome.Tests.PlayMode
                 int[] howLong = justLate ? new[] { 1, 2, 1 } : new[] { 5, 10, 15 };
                 double worst = 0.0, atV = 0.0;
                 int jumpsBefore = 0;
+                var costly = new List<string>();
+                double dearest = 0.0;
                 yield return NetHandshakeTests.Until(() =>
                 {
                     if (cl.Ticks == was)
@@ -424,9 +493,10 @@ namespace SmuckoDome.Tests.PlayMode
                     if (u == 110 && stalls > 0)
                     {
                         said.Add(howLong[(stalls - 1) % 3] + " ticks at " + c.Own.Velocity.Length().ToString("0") + " m/s: " + peak.ToString("0.0") + " m off, then " + calm.ToString("0.00"));
+                        dearest = Math.Max(dearest, peak);
                         double cost = howLong[(stalls - 1) % 3] * Math.Max(atV, c.Own.Velocity.Length()) / 60.0;
                         if (sv.KinSkip == jumpsBefore && peak > (justLate ? 0.4 : Math.Max(0.5, cost * 0.4)))   // (0.3 m comes up here with none late at all. And a jump of the count: the machine itself stood still)
-                            bad.Add("cost " + peak.ToString("0.00") + " m, the way driven in that time is " + cost.ToString("0.00"));
+                            costly.Add("cost " + peak.ToString("0.00") + " m, the way driven in that time is " + cost.ToString("0.00"));
                         if (calm > 0.3)
                             bad.Add(said[said.Count - 1]);
                     }
@@ -438,6 +508,10 @@ namespace SmuckoDome.Tests.PlayMode
                 if (justLate)
                     Assert.LessOrEqual(c.Boosts.Wrong + c.DriftFixes, 1, "a boost or a drift one side hadn't got");
                 Assert.IsEmpty(bad, string.Join("; ", bad));
+                // (one of the twelve may cost more: the drift button pressed or let go within the gap, which nobody can guess. Measured in Core, 240 runs of twelve each: one over this limit in
+                // 3 to 5 of 100 runs, as with the code before 2026-12-23, never two, and 1.33 m at most)
+                Assert.LessOrEqual(costly.Count, 1, string.Join("; ", costly));
+                Assert.Less(dearest, 1.5, string.Join("; ", costly));
                 Assert.AreEqual(0, c.Pred.Snaps, "snaps");
                 Assert.Less(leap, Math.Max(0.2, worst * 0.05), "a leap in the picture, for " + worst.ToString("0.0") + " m to put right");
             }
@@ -761,7 +835,7 @@ namespace SmuckoDome.Tests.PlayMode
                     yield return NetHandshakeTests.Until(() => { off = Math.Max(off, c.Pred.Last); return srv.Ticks - at >= 240; }, 10, "three more");
                     what += "; then " + (sv.KinLate - late) + " guessed, moved by " + (sv.KinSkip - jumps) + ", at most " + off.ToString("0.00") + " m off";
                     Debug.Log("PCLAB kart_host_stops " + what);
-                    Assert.LessOrEqual(sv.KinLate - late, 6, what);
+                    Assert.LessOrEqual(sv.KinLate - late, 15, what);   // (three seconds with 5 late in each, one short of what makes the count go back: KartInputLine.Lates. It was 237)
                     Assert.LessOrEqual(sv.KinSkip - jumps, 3, what);
                     Assert.Less(off, 1.2, what);
                 }

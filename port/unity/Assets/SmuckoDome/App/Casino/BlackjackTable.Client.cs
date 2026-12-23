@@ -64,10 +64,44 @@ namespace SmuckoDome.App.Lobby
                 var to = L.At(BjSeats.Bj) - o;
                 to.Y = 0;
                 dir = Vec3.Normalize(to);
+                if (OnModel)
+                    return OverRail(i, k, n, dir);
             }
             var x = Vec3.Normalize(Vec3.Cross(Vec3.UnitY, -dir));   // (Godot Basis.looking_at: z = -dir, x = up x z)
             var p = o + x * (float)((k - (n - 1) * 0.5) * w) + new Vec3(0, 0.002f + 0.003f * k, 0);
             return Flat(p, dir);
+        }
+
+        /// <summary>The table model is what's drawn here (Models.Load: null without the pack, on a server and in the tests): the cards lie as its rail
+        /// asks. Without it they lie flat on the plain table, where Godot had them.</summary>
+        static bool OnModel => SmuckoDome.Game.World.Models.Load(TableModel) != null;
+
+        /// <summary>CardPose, and where that's my own hand a little higher: long hands side by side touch, and then mine lies on top on my
+        /// screen.</summary>
+        public static Pose HandPose(int i, int k, int n, bool mine)
+        {
+            var at = CardPose(i, k, n);
+            if (mine && i < BjSeats.Seats && OnModel)
+                at.position += Vector3.up * 0.018f;
+            return at;
+        }
+
+        /// <summary>How far out from the table's middle the near edge of place i's cards lies: past the model's padded rail, short of what my desk
+        /// hides from my seat.</summary>
+        static readonly float[] NearEdge = { 1.375f, 1.285f, 1.235f, 1.235f, 1.285f, 1.375f };
+
+        /// <summary>Card k of n at place i on the table model (2026-12-23: the places' cards lay under its rail, which hid their middle). They lean on
+        /// the rail, their far edge up on it and their near edge down on the wood, tipped towards the player; a longer hand lies closer
+        /// together (every corner still shows its rank and suit), so that it hardly reaches the neighbours'.</summary>
+        static Pose OverRail(int i, int k, int n, Vec3 dir)
+        {
+            const float nearY = 0.918f, farY = 0.953f;   // (over the rail's 0.938 all the way: measured on the model for every place, up to 6 cards)
+            var x = Vec3.Normalize(Vec3.Cross(Vec3.UnitY, -dir));
+            float tip = MathF.Asin((farY - nearY) / Card.H), step = Math.Min((float)Step, Math.Max(0.064f, 0.21f / Math.Max(1, n - 1)));
+            var up = dir * MathF.Cos(tip) + new Vec3(0, MathF.Sin(tip), 0);   // (along the card, to its top)
+            var p = L.At(BjSeats.Bj) - dir * NearEdge[i] + new Vec3(0, nearY + 0.003f * k, 0) + up * (Card.H * 0.5f) + x * ((k - (n - 1) * 0.5f) * step);
+            var face = Vec3.UnitY * MathF.Cos(tip) - dir * MathF.Sin(tip);
+            return new Pose(p.ToUnity(), Quaternion.LookRotation(up.ToUnity(), face.ToUnity()));
         }
 
         /// <summary>blackjack.gd:100-101 shoe_xf.</summary>
@@ -81,7 +115,10 @@ namespace SmuckoDome.App.Lobby
         {
             Shown = s;
             if (!Casino.Game.Roster.Dedicated && Root != null)
+            {
                 SyncCards();
+                StakesLook();
+            }
         }
 
         /// <summary>blackjack.gd:531-544 _wanted: key -&gt; (hand, k, n, face).</summary>
@@ -125,7 +162,7 @@ namespace SmuckoDome.App.Lobby
                 var w = kv.Value;
                 if (Cards.TryGetValue(kv.Key, out var c) && c != null)
                 {
-                    c.SlideTo(CardPose(w.Hand, w.K, w.N));
+                    c.SlideTo(HandPose(w.Hand, w.K, w.N, Mine(w.Hand)));
                     if (w.Face >= 0 && w.Face != c.Face)
                         c.Flip(w.Face, c.Busy ? Card.Slide : 0f);
                 }
@@ -139,7 +176,7 @@ namespace SmuckoDome.App.Lobby
                 var w = want[f.Key];
                 var c = Card.Make(Root, "Card_" + f.Key);
                 Cards[f.Key] = c;
-                var at = CardPose(w.Hand, w.K, w.N);
+                var at = HandPose(w.Hand, w.K, w.N, Mine(w.Hand));
                 if (!_synced)
                     c.Place(at, w.Face);
                 else if (w.Hand == BjSeats.Seats && w.K == 1 && fresh.Count > 1)
@@ -177,6 +214,7 @@ namespace SmuckoDome.App.Lobby
         static BjSeatRow EmptyRow => new BjSeatRow("", new List<int>(), 0, 0, false);
         BjSeatRow Row(int i) => Shown != null && i < Shown.Seats.Count ? Shown.Seats[i] : EmptyRow;
         int MeId => Casino.Game.Net.MyId;
+        bool Mine(int hand) => hand < BjSeats.Seats && Row(hand).Pid == MeId;
 
         /// <summary>blackjack.gd:600-648 _label_hands: the totals on the felt ("14", "soft 17", BLACKJACK!, BUST; then WIN /
         /// PUSH / LOSE at the pay-out), busted hands dim, Grandma's "Grandma: 10 + ?".</summary>
@@ -229,9 +267,9 @@ namespace SmuckoDome.App.Lobby
             if (d.Count == 0)
                 Totals[BjSeats.Seats] = ("", new Rgba(1, 0.95f, 0.8f));
             else if (d.Contains(-1))
-                Totals[BjSeats.Seats] = ("Grandma: " + BlackjackRules.Describe(new List<int> { d[0] }) + " + ?", new Rgba(1, 0.95f, 0.8f));
+                Totals[BjSeats.Seats] = ("Countess: " + BlackjackRules.Describe(new List<int> { d[0] }) + " + ?", new Rgba(1, 0.95f, 0.8f));
             else
-                Totals[BjSeats.Seats] = ("Grandma: " + (BlackjackRules.IsBlackjack(d) ? "BLACKJACK!" : BlackjackRules.Describe(d)),
+                Totals[BjSeats.Seats] = ("Countess: " + (BlackjackRules.IsBlackjack(d) ? "BLACKJACK!" : BlackjackRules.Describe(d)),
                     BlackjackRules.IsBust(d) ? new Rgba(1, 0.35f, 0.3f) : new Rgba(1, 0.95f, 0.8f));
             for (int i = 0; i < TotalTexts.Length; i++)
                 if (TotalTexts[i] is SmuckoDome.Game.World.WorldText tt)

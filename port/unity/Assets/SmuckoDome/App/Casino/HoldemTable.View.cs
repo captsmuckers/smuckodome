@@ -33,7 +33,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>(labs) the ring shown (-1 none) and whether it's red (under 6 s).</summary>
         public int RingAt = -1;
         public bool RingRed;
-        static Mesh? _ringMesh, _railMesh;
+        static Mesh? _ringMesh;
 
         // ------------------------------------------------------------------ geometry (world, Unity poses)
 
@@ -202,13 +202,6 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return;
-            var c = L.At(PkAt);
-            _railMesh ??= Torus(1.0f, 1.16f, 48, 12);
-            MeshAt(Root, "Rail", _railMesh, Mats.Lit(new Color(0.2f, 0.08f, 0.07f)), c + new Vec3(0, Top + 0.01f, 0), new Vector3((A + 0.1f) / 1.08f, 0.5f, (B + 0.1f) / 1.08f));
-            var line = Bld.Cyl(Root, 1.0, 0.004, c + new Vec3(0, Top + 0.001f, 0), Brass, default, false);   // the betting line
-            line.transform.localScale = new Vector3(A - 0.42f, 0.004f, B - 0.42f);
-            var inner = Bld.Cyl(Root, 1.0, 0.004, c + new Vec3(0, Top + 0.002f, 0), FeltL.Darkened(0.1), default, false);
-            inner.transform.localScale = new Vector3(A - 0.44f, 0.004f, B - 0.44f);
             _ringMesh ??= Torus(0.2f, 0.235f, 32, 8);
             for (int i = 0; i < Pk.Seats; i++)
             {

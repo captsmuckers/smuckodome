@@ -20,7 +20,7 @@ namespace SmuckoDome.Game.Voice
         public void Read(NetReader r)
         {
             Mode = r.Byte();
-            int n = (int)Math.Min(r.VarInt(), 4096);
+            int n = r.Count(1, 4096);
             Data = new byte[n];
             for (int i = 0; i < n; i++) Data[i] = r.Byte();
         }

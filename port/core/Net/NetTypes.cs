@@ -309,16 +309,27 @@ namespace SmuckoDome.Core.Net
 
     /// <summary>Reader matching <see cref="NetWriter"/> (same layout, see there). Reads from the segment's Offset
     /// to Offset + Count only. Throws (any Exception) on a short buffer, a string length past the end or a negative
-    /// one, or an unknown Var tag (the receiver drops the message). Var gives long / double / string / bool / null /
+    /// one, a count that can't be (<see cref="Checked"/>), too deep a Var, or an unknown Var tag (the receiver drops the message). Var gives long / double / string / bool / null /
     /// List&lt;object?&gt; / GdDict&lt;string, object?&gt;. You may add private fields.</summary>
     public sealed class NetReader
     {
         readonly byte[] _buf;
         int _pos;
         readonly int _end;
+        int _depth;
 
-        public NetReader(ArraySegment<byte> data)
+        /// <summary>How deep lists and dictionaries may lie in each other in a <see cref="Var"/>: ours are at most a handful deep,
+        /// and each level is a call on the stack.</summary>
+        public const int MaxDepth = 64;
+
+        readonly bool _finite;
+
+        /// <summary>data: the message's bytes. finite: a number that isn't one (NaN, infinity) is refused like any other bad byte: the host reads
+        /// what clients send this way, none of their messages needs one, and one that got through would stay in a position or an
+        /// average for good.</summary>
+        public NetReader(ArraySegment<byte> data, bool finite = false)
         {
+            _finite = finite;
             _buf = data.Array ?? throw new ArgumentException("NetReader: null buffer", nameof(data));
             _pos = data.Offset;
             _end = data.Offset + data.Count;
@@ -326,9 +337,22 @@ namespace SmuckoDome.Core.Net
 
         void Need(int n)
         {
-            if (_pos + n > _end)
+            if (n > _end - _pos)
                 throw new InvalidOperationException("NetReader: buffer overrun (need " + n + " bytes)");
         }
+
+        /// <summary>A number of things that follow, as the message claims it: at most max of them, and never more than the bytes left can
+        /// hold (each takes at least minBytes). Every list or array a message fills is counted with this, before anything is set
+        /// aside for it: otherwise five bytes ask for gigabytes.</summary>
+        public int Checked(long n, int minBytes, int max)
+        {
+            if (n < 0 || n > max || n * minBytes > _end - _pos)
+                throw new InvalidOperationException("NetReader: bad count " + n);
+            return (int)n;
+        }
+
+        /// <summary><see cref="Checked"/> of a count written with VarInt.</summary>
+        public int Count(int minBytes, int max = int.MaxValue) => Checked(VarInt(), minBytes, max);
 
         public bool Bool()
         {
@@ -376,9 +400,21 @@ namespace SmuckoDome.Core.Net
             return v;
         }
 
-        public float Float() => BitConverter.Int32BitsToSingle(Int());
+        public float Float()
+        {
+            float v = BitConverter.Int32BitsToSingle(Int());
+            if (_finite && !float.IsFinite(v))
+                throw new InvalidOperationException("NetReader: not a number " + v);
+            return v;
+        }
 
-        public double Double() => BitConverter.Int64BitsToDouble(Long());
+        public double Double()
+        {
+            double v = BitConverter.Int64BitsToDouble(Long());
+            if (_finite && !double.IsFinite(v))
+                throw new InvalidOperationException("NetReader: not a number " + v);
+            return v;
+        }
 
         public string String()
         {
@@ -415,27 +451,33 @@ namespace SmuckoDome.Core.Net
                     return String();
                 case 5:
                 {
-                    long count = VarInt();
-                    if (count < 0)
-                        throw new InvalidOperationException("NetReader: bad list count " + count);
-                    var list = new List<object?>((int)count);
-                    for (long i = 0; i < count; i++)
+                    int count = Count(1);
+                    var list = new List<object?>(count);
+                    Down();
+                    for (int i = 0; i < count; i++)
                         list.Add(Var());
+                    _depth--;
                     return list;
                 }
                 case 6:
                 {
-                    long count = VarInt();
-                    if (count < 0)
-                        throw new InvalidOperationException("NetReader: bad dictionary count " + count);
+                    int count = Count(2);
                     var dict = new GdDict<string, object?>();
-                    for (long i = 0; i < count; i++)
+                    Down();
+                    for (int i = 0; i < count; i++)
                         dict[String()] = Var();
+                    _depth--;
                     return dict;
                 }
                 default:
                     throw new InvalidOperationException("NetReader: unknown Var tag " + tag);
             }
+        }
+
+        void Down()
+        {
+            if (++_depth > MaxDepth)
+                throw new InvalidOperationException("NetReader: lists too deep in each other");
         }
 
         /// <summary>True when every byte of the segment has been read.</summary>

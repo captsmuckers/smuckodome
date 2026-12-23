@@ -74,11 +74,11 @@ namespace SmuckoDome.App.Lobby
         public const float BdoorX0 = -6.6f, BdoorX1 = -3.0f, BdoorH = 3.0f;
         public const float TrackZ = 26.0f, TrackX0 = -4.4f, TrackX1 = -13.4f, TrackH = 0.95f;
 
-        public static readonly Rgba Carpet = new Rgba(0.42f, 0.08f, 0.16f), CarpetGold = new Rgba(0.78f, 0.6f, 0.25f),
-            Panel = new Rgba(0.32f, 0.2f, 0.12f), Wallpaper = new Rgba(0.2f, 0.32f, 0.27f), Felt = new Rgba(0.08f, 0.42f, 0.36f),
+        public static readonly Rgba Carpet = new Rgba(0.52f, 0.15f, 0.2f), CarpetGold = new Rgba(0.78f, 0.6f, 0.25f),
+            Panel = new Rgba(0.46f, 0.28f, 0.17f), Wallpaper = new Rgba(0.27f, 0.43f, 0.36f), Felt = new Rgba(0.08f, 0.42f, 0.36f),
             Brass = new Rgba(0.85f, 0.65f, 0.3f), Counter = new Rgba(0.55f, 0.38f, 0.22f);
-        static readonly Rgba Earth = new Rgba(0.3f, 0.22f, 0.16f), Plaster = new Rgba(0.16f, 0.11f, 0.12f), Ceiling = new Rgba(0.1f, 0.07f, 0.08f),
-            Tin = new Rgba(0.3f, 0.22f, 0.14f), Cable = new Rgba(0.1f, 0.1f, 0.1f);
+        static readonly Rgba Earth = new Rgba(0.3f, 0.22f, 0.16f), Plaster = new Rgba(0.36f, 0.25f, 0.23f), Ceiling = new Rgba(0.23f, 0.16f, 0.14f),
+            Tin = new Rgba(0.42f, 0.3f, 0.2f), Cable = new Rgba(0.1f, 0.1f, 0.1f);
 
         static Vec3 C => L.C;
 
@@ -97,18 +97,8 @@ namespace SmuckoDome.App.Lobby
         static void Room(Transform m)
         {
             float hx = L.Half.X, hz = L.Half.Y, t = 0.4f;
-            Bld.Box(m, new Vec3(hx * 2 + 0.8f, 1.0f, hz * 2 + 0.8f), C + new Vec3(0, -0.5f, 0), Carpet);
+            Solid(m, new Vec3(hx * 2 + 0.8f, 1.0f, hz * 2 + 0.8f), C + new Vec3(0, -0.5f, 0), Carpet);
             VBox(m, new Vec3(hx * 2 + 8.0f, 0.4f, hz * 2 + 8.0f), C + new Vec3(0, -1.25f, 0), Earth);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                VBox(m, new Vec3(hx * 2 - 1.0f, 0.012f, 0.18f), C + new Vec3(0, 0.006f, s * (hz - 0.8f)), CarpetGold);
-                VBox(m, new Vec3(0.18f, 0.012f, hz * 2 - 1.6f), C + new Vec3(s * (hx - 0.6f), 0.006f, 0), CarpetGold);
-            }
-            for (int i = 0; i < 9; i++)   // a gold diamond pattern down the walkways
-            {
-                VBox(m, new Vec3(0.35f, 0.01f, 0.35f), C + new Vec3(-7.5f, 0.006f, -9.0f + i * 2.2f), CarpetGold, new Vec3(0, 45, 0));
-                VBox(m, new Vec3(0.35f, 0.01f, 0.35f), C + new Vec3(7.5f, 0.006f, -9.0f + i * 2.2f), CarpetGold, new Vec3(0, 45, 0));
-            }
             // walls: wood panelling below, green wallpaper above, dark plaster up to the ceiling
             foreach (float s in new[] { -1f, 1f })
             {
@@ -116,65 +106,33 @@ namespace SmuckoDome.App.Lobby
                 XWall(m, new Vec3(hx * 2 + t * 2, WallH - 1.1f, t), C + new Vec3(0, 1.1f + (WallH - 1.1f) * 0.5f, s * (hz + t * 0.5f)), Wallpaper);
                 ZWall(m, s, new Vec3(t, 1.1f, hz * 2), C + new Vec3(s * (hx + t * 0.5f), 0.55f, 0), Panel);
                 ZWall(m, s, new Vec3(t, WallH - 1.1f, hz * 2), C + new Vec3(s * (hx + t * 0.5f), 1.1f + (WallH - 1.1f) * 0.5f, 0), Wallpaper);
-                XWall(m, new Vec3(hx * 2, 0.06f, 0.08f), C + new Vec3(0, 1.12f, s * (hz - 0.02f)), Brass, false);   // the brass rail on the panelling
-                ZWall(m, s, new Vec3(0.08f, 0.06f, hz * 2), C + new Vec3(s * (hx - 0.02f), 1.12f, 0), Brass, false);
             }
             float up = CeilH - WallH;
             foreach (float s in new[] { -1f, 1f })
             {
-                Bld.Box(m, new Vec3(hx * 2 + t * 2, up + 0.2f, t), C + new Vec3(0, WallH + up * 0.5f, s * (hz + t * 0.5f)), Plaster);
+                Solid(m, new Vec3(hx * 2 + t * 2, up + 0.2f, t), C + new Vec3(0, WallH + up * 0.5f, s * (hz + t * 0.5f)), Plaster);
                 ZWall(m, s, new Vec3(t, up + 0.2f, hz * 2 + t * 2), C + new Vec3(s * (hx + t * 0.5f), WallH + up * 0.5f, 0), Plaster);
-                VBox(m, new Vec3(hx * 2, 0.1f, 0.1f), C + new Vec3(0, WallH, s * (hz - 0.03f)), Brass);   // the crown rail
-                VBox(m, new Vec3(0.1f, 0.1f, hz * 2), C + new Vec3(s * (hx - 0.03f), WallH, 0), Brass);
             }
-            Bld.Box(m, new Vec3(hx * 2 + t * 4, t, hz * 2 + t * 4), C + new Vec3(0, CeilH + t * 0.5f, 0), Ceiling);
+            Solid(m, new Vec3(hx * 2 + t * 4, t, hz * 2 + t * 4), C + new Vec3(0, CeilH + t * 0.5f, 0), Ceiling);
             if (!Bld.Draws)
                 return;
-            for (int i = 1; i < 10; i++)   // the pressed-tin ceiling's grid
-                VBox(m, new Vec3(0.12f, 0.1f, hz * 2), C + new Vec3(-hx + i * hx * 0.2f, CeilH - 0.05f, 0), Tin);
-            for (int i = 1; i < 8; i++)
-                VBox(m, new Vec3(hx * 2, 0.1f, 0.12f), C + new Vec3(0, CeilH - 0.05f, -hz + i * hz * 0.25f), Tin);
-            foreach (var lp in new[] { new Vec3(-12.5f, 0, 0), new Vec3(-7.4f, 0, 7), new Vec3(0, 0, 1), new Vec3(6.5f, 0, -7.0f), new Vec3(9.4f, 0, 2.6f),
-                         new Vec3(-8.5f, 0, -10), new Vec3(-1, 0, -10), new Vec3(-12.5f, 0, -8.6f) })
-                Lamp(m, lp, new Rgba(0.1f, 0.3f, 0.2f));
-            // a ceiling fan over the wheel (casino.gd turns "Fan")
-            var fan = new GameObject("Fan").transform;
-            fan.SetParent(m, false);
-            fan.localPosition = (C + Wheel + new Vec3(0, 4.4f, 0)).ToUnity();
-            VBox(m, new Vec3(0.03f, CeilH - 4.4f, 0.03f), C + Wheel + new Vec3(0, (CeilH + 4.4f) * 0.5f, 0), Cable);
-            for (int k = 0; k < 4; k++)
-                VBox(fan, new Vec3(1.6f, 0.03f, 0.25f), new Vec3(MathF.Cos(k * MathF.PI / 2) * 0.8f, 0, MathF.Sin(k * MathF.PI / 2) * 0.8f), Panel, new Vec3(0, -k * 90, 0));
-            foreach (var pl in new[] { new Vec3(-11.2f, 0, 11.3f), new Vec3(-14.2f, 0, -11.2f), new Vec3(3.0f, 0, -11.2f) })
-                Bld.Model(m, "furniture/pottedPlant", C + pl, new Vec3(0, 1.3f, 0));
-            CasinoSigns.Pic(m, "smuckos", C + new Vec3(-1.0f, 3.2f, -hz + 0.02f), 1.25f, 0f);
-            // the room's warm light (casino.gd:266-280 _lights: pools over the tables, no shadows)
-            foreach (var (lp, col, e, r) in new[] {
-                         (new Vec3(-12.5f, 2.6f, 0), new Rgba(1, 0.8f, 0.6f), 4.0f, 9.0f), (new Vec3(0, 3.2f, -1.0f), new Rgba(1, 0.85f, 0.6f), 5.0f, 11.0f),
-                         (new Vec3(10.8f, 2.6f, 4.0f), new Rgba(1, 0.7f, 0.4f), 4.0f, 10.0f), (Pit + new Vec3(0, 2.6f, 0), new Rgba(1, 0.9f, 0.7f), 4.0f, 7.0f),
-                         (new Vec3(-7.4f, 2.6f, 7), new Rgba(1, 0.85f, 0.65f), 4.0f, 7.0f), (new Vec3(-1, 3.0f, -10), new Rgba(0.7f, 0.75f, 1.0f), 4.0f, 7.0f),
-                         (new Vec3(12, 4.0f, -9), new Rgba(1, 0.8f, 0.9f), 4.0f, 8.0f), (new Vec3(-12.2f, 3.2f, 8.9f), new Rgba(1, 0.85f, 0.7f), 4.0f, 7.0f),
-                         (new Vec3(-9, 2.6f, -9.5f), new Rgba(1, 0.9f, 0.6f), 3.0f, 6.0f) })
-                PointLight(m, C + lp, col, e, r);
-        }
-
-        /// <summary>A hanging lamp on a cable from the ceiling: a shade and a warm glow under it (layout.gd:339-345).</summary>
-        static void Lamp(Transform m, Vec3 lp, Rgba shade)
-        {
-            VBox(m, new Vec3(0.02f, CeilH - 4.4f, 0.02f), C + lp + new Vec3(0, (CeilH + 4.4f) * 0.5f, 0), Cable);
-            VCyl(m, 0.28f, 0.22f, C + lp + new Vec3(0, 4.3f, 0), shade);
-            Glow(m, new Vec3(0.32f, 0.05f, 0.32f), C + lp + new Vec3(0, 4.17f, 0), new Rgba(1, 0.85f, 0.55f), 2.5f);
+            CarpetFloor(m, MainLook, -hx, hx, -hz, hz);
+            Coffers(m, MainLook, -hx, hx, -hz, hz);
+            MainWalls(m);
+            CeilingFan(m);
+            foreach (var (pl, yaw) in new[] { (new Vec3(-11.0f, 0, 11.3f), 20f), (new Vec3(-14.3f, 0, -11.3f), 140f), (new Vec3(8.5f, 0, -11.3f), 250f), (new Vec3(14.2f, 0, 11.2f), 75f), (new Vec3(-14.3f, 0, 0.6f), 310f) })
+                Palm(m, pl, yaw);
+            CasinoSigns.Pic(m, "smuckos", C + new Vec3(-1.0f, 3.2f, -hz + 0.17f), 1.25f, 0f);
+            Pools(m, MainPools);   // (CasinoRoom.Light.cs)
         }
 
         /// <summary>A wall piece along z on the west (s -1) or east (s 1) side: on the east wall it leaves THE LOUNGE's doorway
         /// open (z LdoorZ0..LdoorZ1, LdoorH high; CasinoRoom.Lounge.cs).</summary>
-        static void ZWall(Transform m, float s, Vec3 size, Vec3 pos, Rgba col, bool collide = true)
+        static void ZWall(Transform m, float s, Vec3 size, Vec3 pos, Rgba col)
         {
             void Piece(Vec3 sz, Vec3 at)
             {
-                if (collide)
-                    Bld.Box(m, sz, at, col);
-                else
-                    VBox(m, sz, at, col);
+                Solid(m, sz, at, col);
             }
             var d = pos - C;
             float bot = pos.Y - size.Y * 0.5f, top = pos.Y + size.Y * 0.5f;
@@ -222,17 +180,14 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>layout.gd:367-389 _xwall: a wall piece along x; on the south wall it leaves the Back Room's doorway and the
         /// Rec Room's archway open.</summary>
-        static void XWall(Transform m, Vec3 size, Vec3 pos, Rgba col, bool collide = true)
+        static void XWall(Transform m, Vec3 size, Vec3 pos, Rgba col)
         {
             var d = pos - C;
             float bot = pos.Y - size.Y * 0.5f, top = pos.Y + size.Y * 0.5f;
             var gaps = new[] { (BdoorX0, BdoorX1, BdoorH), (ArchX0, ArchX1, ArchH) };
             void Piece(Vec3 sz, Vec3 at)
             {
-                if (collide)
-                    Bld.Box(m, sz, at, col);
-                else
-                    VBox(m, sz, at, col);
+                Solid(m, sz, at, col);
             }
             if (d.Z < L.Half.Y - 0.5f || bot >= MathF.Max(ArchH, BdoorH))
             {
@@ -259,70 +214,26 @@ namespace SmuckoDome.App.Lobby
             float ln = RampZ1 - RampZ0, rise = (float)L.LandingY;
             float ang = MathF.Atan2(rise, ln), slope = MathF.Sqrt(ln * ln + rise * rise), th = 0.2f, angD = -ang * 180f / MathF.PI;
             var mid = C + new Vec3(0, rise * 0.5f, (RampZ0 + RampZ1) * 0.5f) - new Vec3(0, MathF.Cos(ang), -MathF.Sin(ang)) * (th * 0.5f);
-            Bld.Box(m, new Vec3(RampX * 2, th, slope), mid, Panel, new Vec3(angD, 0, 0)).name = "Ramp";
-            for (int i = 0; i < 8; i++)   // painted steps
-            {
-                float u = (i + 0.5f) / 8;
-                VBox(m, new Vec3(RampX * 2 - 0.1f, 0.02f, 0.06f), C + new Vec3(0, rise * u + 0.04f, RampZ0 + ln * u), Brass, new Vec3(angD, 0, 0));
-            }
+            Bld.Box(m, new Vec3(RampX * 2, th, slope), mid, Panel, new Vec3(angD, 0, 0)).Named("Ramp").Unseen();
             Bld.Box(m, new Vec3(RampX * 2 + 1.0f, rise, L.Half.Y - RampZ1), C + new Vec3(0, rise * 0.5f, (RampZ1 + L.Half.Y) * 0.5f), Panel);
+            StairsLook(m);   // (CasinoRoom.Dressing.cs: treads, runner, rails)
             foreach (float sx in new[] { -1f, 1f })
             {
-                VBox(m, new Vec3(0.07f, 0.07f, slope), C + new Vec3(sx * (RampX + 0.05f), rise * 0.5f + 0.95f, (RampZ0 + RampZ1) * 0.5f), Brass, new Vec3(angD, 0, 0));
-                for (int k = 0; k < 4; k++)
-                {
-                    float u = (k + 0.5f) / 4f;
-                    VBox(m, new Vec3(0.05f, 0.95f, 0.05f), C + new Vec3(sx * (RampX + 0.05f), rise * u + 0.47f, RampZ0 + ln * u), Brass);
-                }
                 Bld.Collider(m, new Vec3(0.15f, 1.2f, ln), C + new Vec3(sx * (RampX + 0.1f), rise * 0.5f + 0.4f, (RampZ0 + RampZ1) * 0.5f));
             }
             VBox(m, new Vec3(1.6f, 2.4f, 0.12f), C + new Vec3(0, rise + 1.2f, L.Half.Y - 0.05f), new Rgba(0.35f, 0.16f, 0.1f));
             CasinoSigns.Exit(m, C + new Vec3(0, rise + 2.75f, L.Half.Y - 0.08f), 0.95f, 180f);
         }
 
-        /// <summary>layout.gd:423-430 _slots: the four machines' colliders (slots.gd draws them), the jackpot board and its
-        /// neon over the row.</summary>
-        static void Slots(Transform m)
-        {
-            for (int i = 0; i < SlotN; i++)
-                Bld.Collider(m, new Vec3(0.8f, 2.1f, 1.05f), L.SlotPos(i) + new Vec3(0, 1.05f, 0));
-            VBox(m, new Vec3(0.15f, 0.7f, (float)L.SlotGap * SlotN - 0.3f), C + new Vec3(-L.Half.X + 0.08f, 2.75f, SlotMid), new Rgba(0.08f, 0.05f, 0.1f));
-            CasinoSigns.Pic(m, "bandit", C + new Vec3(-L.Half.X + 0.06f, 3.95f, SlotMid), 1.25f, 90f);
-        }
-
-        /// <summary>layout.gd:447-452 _roulette: the wheel's raised platform (solid) and its brass edge (roulette.gd: the
-        /// wheel, the betting table and its consoles).</summary>
-        static void Roulette(Transform m)
-        {
-            Bld.Cyl(m, PlatformR, PlatformH, C + Wheel + new Vec3(0, PlatformH * 0.5f, 0), Panel);
-            VCyl(m, PlatformR + 0.05f, 0.06f, C + Wheel + new Vec3(0, PlatformH - 0.02f, 0), Brass);
-        }
-
         /// <summary>layout.gd:455-487 _corners: the karaoke stage (mic, disco ball), the prize cage, the High Rollers board.
         /// (The standing cast is gone, 2026-12-04, the owner; only Earl stays, behind his bar.)</summary>
         static void Corners(Transform m)
         {
-            Bld.Box(m, StageSize, C + Stage + new Vec3(0, StageSize.Y * 0.5f, 0), new Rgba(0.15f, 0.12f, 0.2f));
-            VBox(m, new Vec3(StageSize.X + 0.1f, 0.05f, 0.08f), C + Stage + new Vec3(0, StageSize.Y, StageSize.Z * 0.5f), Brass);
-            VCyl(m, 0.03f, 1.4f, C + Stage + new Vec3(0, StageSize.Y + 0.7f, 0.3f), new Rgba(0.2f, 0.2f, 0.22f));
-            VCyl(m, 0.06f, 0.12f, C + Stage + new Vec3(0, StageSize.Y + 1.45f, 0.3f), Cable);
-            var ball = Ball(m, 0.3f, C + Stage + new Vec3(0, 3.6f, 0.6f), new Rgba(0.85f, 0.85f, 0.95f));
-            if (ball != null)
-            {
-                ball.name = "DiscoBall";
-                Shade(ball, 0.1f, 0.9f, 0.8f);
-            }
+            Bld.Box(m, StageSize, C + Stage + new Vec3(0, StageSize.Y * 0.5f, 0), new Rgba(0.15f, 0.12f, 0.2f)).Unseen();
+            StageLook(m);   // (CasinoRoom.Dressing.cs)
             CasinoSigns.Pic(m, "karaoke", C + Stage + new Vec3(0, 1.7f, -StageSize.Z * 0.5f + 0.05f), 0.85f, 0f);
-            // the prize cage: a wire front (bars, solid as one sheet) and a pegboard behind
-            VBox(m, new Vec3(4.6f, 0.05f, 2.4f), C + Cage + new Vec3(0, 0.03f, 0), new Rgba(0.3f, 0.3f, 0.32f));
-            for (int i = 0; i < 12; i++)
-                VBox(m, new Vec3(0.03f, 2.6f, 0.03f), C + Cage + new Vec3(-2.3f + i * 0.42f, 1.3f, 1.2f), new Rgba(0.7f, 0.7f, 0.72f));
-            Bld.Collider(m, new Vec3(4.6f, 2.6f, 0.1f), C + Cage + new Vec3(0, 1.3f, 1.2f));
-            VBox(m, new Vec3(4.4f, 1.8f, 0.06f), C + Cage + new Vec3(0, 1.5f, -1.0f), new Rgba(0.78f, 0.62f, 0.42f));
-            CasinoSigns.Pic(m, "gift", C + Cage + new Vec3(0, 3.2f, 1.2f), 1.05f, 0f);
-            // the High Rollers board (casino.gd fills its text: CAS-24)
-            VBox(m, new Vec3(5.0f, 2.4f, 0.12f), C + HighRollers + new Vec3(0, 1.9f, 0), new Rgba(0.08f, 0.1f, 0.08f)).Named("HighRollers");
-            VBox(m, new Vec3(5.2f, 2.6f, 0.08f), C + HighRollers + new Vec3(0, 1.9f, -0.04f), Brass);
+            CageFront(m);   // (CasinoRoom.Cage.cs)
+            BoardLook(m);   // (casino.gd fills its text: CAS-24)
         }
 
         // ------------------------------------------------------------------ helpers (layout.gd glow / neon / npc; decor.gd mesh helpers)
@@ -423,6 +334,13 @@ namespace SmuckoDome.App.Lobby
             l.shadows = LightShadows.None;
             if (notHer)
                 l.cullingMask = ~(1 << SmuckoDome.Game.World.PlanarMirror.HiddenLayer);
+        }
+
+        /// <summary>A collider whose look is another's: its own box isn't drawn.</summary>
+        public static void Unseen(this GameObject? g)
+        {
+            if (g != null && Bld.Draws)
+                g.GetComponent<Renderer>().enabled = false;
         }
 
         static GameObject? Named(this GameObject? g, string name)

@@ -91,6 +91,7 @@ namespace SmuckoDome.App
         public override SmuckoDome.Core.Gd.Aabb CamRoom(Vec3 focus)
             => focus.X > YardGames.X0 - 1f && focus.X < YardGames.X1 + 1f && focus.Z > YardGames.Z0 - 1f && focus.Z < YardGames.Z1 + 1f
                 ? new SmuckoDome.Core.Gd.Aabb(new Vec3(YardGames.X0, -5f, YardGames.Z0), new Vec3(YardGames.X1 - YardGames.X0, 65f, YardGames.Z1 - YardGames.Z0)) : default;
+        public override float CamArm(Vec3 from, Vec3 dir, float len) => YardLayout.GarageArm(from, dir, len);
         /// <summary>The evening over the yard (this machine's; off while its viewer is down in SMUCKO'S).</summary>
         public YardLook Look = null!;
         YardPart[] _parts = Array.Empty<YardPart>();
@@ -203,6 +204,8 @@ namespace SmuckoDome.App
             Area?.ClientFrame(dt);   // (casino_area.gd _process: the client's casino, the fade, the marquee)
             if (!down && Casino?.EnvOn != true)
                 Look?.Set(true);
+            if (!down && Look?.On == true)
+                SmuckoDome.Game.World.PlanarMirror.Active = Game is GameSession g && g.PlayersByPeer.TryGetValue(g.Net.MyId, out var me) && me != null && me.Valid && YardBoards.AtMirror(me.Position);
         }
 
         // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)
@@ -229,7 +232,7 @@ namespace SmuckoDome.App
             }
         }
 
-        /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits the 6.5 x 6 m board.</summary>
+        /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits its slate.</summary>
         public override void ShowBoard(string text) => SetHallBoard(text);
 
         /// <summary>The Hall of Fame text this peer shows (labs; the label holds it where something draws).</summary>
@@ -242,7 +245,7 @@ namespace SmuckoDome.App
             if (SmuckoDome.Game.World.WorldText.Of(b != null ? b.gameObject : null) is SmuckoDome.Game.World.WorldText w)
             {
                 w.Text = text;
-                w.Size = SmuckoDome.Game.World.Build.FitFont(text, new System.Numerics.Vector2(5.9f, 5.4f), w.PixelSize, 18, 64);
+                w.Size = SmuckoDome.Game.World.Build.FitFont(text, SmuckoDome.App.Yard.YardBoards.HallText, w.PixelSize, 14, 56);
             }
         }
 

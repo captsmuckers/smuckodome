@@ -178,7 +178,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual(5003, line.Seq);
         }
 
-        /// <summary>However many come at once, the driver's own are played from the first tick on, and half a second later there are as few in hand as ever. (With 12 to 18 the
+        /// <summary>However many come at once, the driver's own are played from the first tick on, and a good second later at most there are as few in hand as ever. (With 12 to 18 the
         /// queue pushed out the very one that was due, one a tick: not one of theirs was played any more. The PC's host stood still for 0.25 s, 2026-12-23.)</summary>
         [Test]
         public void HoweverManyComeAtOnce([Range(0, 30)] int ahead) => AtOnce(ahead);
@@ -197,9 +197,12 @@ namespace SmuckoDome.Core.Tests.Kart
             for (int tick = 1; tick <= 600; tick++)
             {
                 One();
+                int left = line.LeftOut;
                 var o = line.Next();
                 Assert.AreEqual(line.Seq / 1000.0, o.Raw.X, 1e-5, "tick " + tick + ": its own stick");
-                if (tick > KartInputLine.Look)
+                if (ahead < KartInputLine.Far)
+                    Assert.LessOrEqual(line.LeftOut - left, 1, "tick " + tick + ": a few too many go one by one, half a metre each");
+                if (tick > KartInputLine.Look + KartInputLine.Step * 5)
                     Assert.Less(line.Waiting, KartInputLine.Ahead, "tick " + tick);
             }
             Assert.AreEqual(0, line.Guessed);

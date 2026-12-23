@@ -461,7 +461,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Turn(s.ArmR, Mathf.Lerp(-82f - 38f * sip, -158f + 9f * Mathf.Sin(now * 9f + ph), s.Near), 0, -8f);
                         Turn(s.ArmL, Mathf.Lerp(-14f, -34f, s.Near), 0, 12f + 5f * Mathf.Sin(now * 1.2f + ph));
                         Turn(s.Head, -14f * s.Near - 16f * sip + 3f * Mathf.Sin(now * 0.9f + ph), 14f * Mathf.Sin(now * 0.4f + ph), 6f * Mathf.Sin(now * 0.8f + ph));
-                        s.Body.localRotation = s.Face * Quaternion.Euler(0, 0, 3.5f * Mathf.Sin(now * (0.8f + 1.8f * s.Near) + ph));
+                        s.Body.localRotation = s.Face * Quaternion.Euler(0, 0, 3.5f * Mathf.Sin(Beat(s.Body, now, 0.8f + 1.8f * s.Near) + ph));
                         break;
                     }
                     case "crooner":
@@ -476,7 +476,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Turn(s.Head, 16f + 4f * Mathf.Sin(now * 2.48f + ph));
                         break;
                     case "fortune_teller":   // no. No. No.
-                        Turn(s.Head, 6f, (4f + 22f * s.Near) * Mathf.Sin(now * (1f + 6f * s.Near)));
+                        Turn(s.Head, 6f, (4f + 18f * s.Near) * Mathf.Sin(Beat(s.Body, now, 1f + 2.6f * s.Near)));
                         Turn(s.ArmL, -72f + 8f * Mathf.Sin(now * 1.3f), 0, 6f);
                         Turn(s.ArmR, -72f + 8f * Mathf.Sin(now * 1.3f + 2f), 0, -6f);
                         break;

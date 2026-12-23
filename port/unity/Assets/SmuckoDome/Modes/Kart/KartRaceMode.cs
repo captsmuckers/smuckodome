@@ -325,7 +325,10 @@ namespace SmuckoDome.Modes.Kart
             HangFlag();
             View.Build_();
             if (!Game.Roster.Dedicated)
+            {
                 _look.Apply(View.Look);
+                _look.Before = View.GoOnce;   // (its hazards change the light too: it puts that back before the next track sets its own)
+            }
             WallInCourse();
             Race = new KartRace(this, T, t) { BoxSeed = bs, Title = Title, TimeLeft = TimeLeft, TrackLabOn = TrackLab(), BotSkillArg = BotSkillArg };
             Race.SetTune(Tune);

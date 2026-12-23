@@ -89,6 +89,7 @@ namespace SmuckoDome.Game.Camera
         bool _hasPivot;
         readonly CameraFollow _follow = new CameraFollow();
         readonly List<int> _excl = new List<int>();
+        float _under = float.PositiveInfinity;
         Vec3 _camPos;
         Quat _camRot = Quat.Identity;
         Input.GameControls? _controls;
@@ -103,7 +104,7 @@ namespace SmuckoDome.Game.Camera
             camGo.transform.SetParent(go.transform, false);
             rig.Cam = camGo.AddComponent<UnityEngine.Camera>();
             rig.Cam.fieldOfView = 62f;
-            rig.Cam.nearClipPlane = 0.05f;
+            rig.Cam.nearClipPlane = NearLeast;
             return rig;
         }
 
@@ -119,6 +120,7 @@ namespace SmuckoDome.Game.Camera
             ExtraFov = 0.0;
             Pull = 0.0;
             _follow.Reset();
+            _under = float.PositiveInfinity;
             DistMaxNow = mode.CamDistMax;
             FocusOffset = Vec3.Zero;
             Distance = (float)mode.CamDist;
@@ -284,14 +286,14 @@ namespace SmuckoDome.Game.Camera
             var pc = Profiles.CamOf(mode.MoveProfile);
             var focus = mode.CamFocus;
             _excl.Clear();
-            bool ride = false;
+            bool ride = false, race = false;
             double up = CameraMath.Up(PitchDeg);
             if (Session.PlayersByPeer.TryGetValue(WatchPeer != 0 ? WatchPeer : Session.Net.MyId, out var me) && me.Valid)
             {
                 var bp = me.DrawnPosition;
                 focus = bp + Vec3.UnitY * (float)(0.9 + CameraMath.UpRaise * up);
                 _excl.Add(me.Eid);
-                var veh = me.Vehicle;
+                var veh = me is PlayerBody pb ? pb.RidingIn : me.Vehicle;   // (as this machine knows it: Vehicle is the server's)
                 _follow.Step(bp, pc, Profiles.MoveOf(mode.MoveProfile).Walk, veh == null, dt);
                 focus += _follow.Lead + Vec3.UnitY * (float)(-_follow.Drop);
                 if (veh != null)
@@ -300,7 +302,7 @@ namespace SmuckoDome.Game.Camera
                     // camera_rig.gd:166-175 (S-CAM-VEH): a mode's own chase camera (the kart race), else drift behind
                     _excl.Add(veh.Eid);
                     ChasePitch = null;
-                    bool chased = mode.ChaseCam(this, veh, dt);
+                    bool chased = race = mode.ChaseCam(this, veh, dt);
                     if (ChasePitch is double cp && LookIdle > 0.9)
                         PitchDeg += (float)((cp - PitchDeg) * (1.0 - Math.Exp(-4.0 * dt)));
                     if (!chased && veh is EntityBase vb)
@@ -365,6 +367,13 @@ namespace SmuckoDome.Game.Camera
             float len = (float)want;
             if (phys != null)
                 len = Math.Max(0f, phys.SphereCast(armOrigin, bz, 0.25f, (float)want + 0.15f, 1u, _excl, skipPuppets: true) - 0.15f);   // SpringArm3D margin 0.15
+            // (in at once, out again over a moment: driving out from under it the view would leap back)
+            float open = mode.CamArm(armOrigin, bz, len);
+            _under = open < len ? open : _under + (float)dt * 9f;
+            if (_under < len)
+                len = _under;
+            else
+                _under = float.PositiveInfinity;
             if (inRoom)
                 len = Math.Min(len, RoomExit(armOrigin, bz, camRoom, RoomMargin));
             ArmLength = Math.Min(len, (float)want);
@@ -375,6 +384,36 @@ namespace SmuckoDome.Game.Camera
             Cam.transform.SetPositionAndRotation(_camPos.ToUnity(), _camRot.ToUnity());
             if (ShakeOffset != UnityEngine.Vector2.zero)
                 Cam.transform.position += Cam.transform.right * ShakeOffset.x + Cam.transform.up * ShakeOffset.y;
+            if (race || _nearFar)
+                Cam.nearClipPlane = race ? NearNow() : NearLeast;
+            _nearFar = race;
+        }
+
+        const float NearLeast = 0.05f;
+        /// <summary>Behind a kart nothing nearer to the lens than this is drawn (m). The arm goes round whatever has a collider; what has none, or comes along (a hook's post, a
+        /// dragon's head, a rolling ball), the camera goes through, and it filled the picture. The camera itself never moves for it. 0: off.</summary>
+        public static float NearMost = 2f;
+        bool _nearFar;
+
+        /// <summary>As much of <see cref="NearMost"/> as cuts no hole into the world itself: no road, no wall in what's left out.</summary>
+        float NearNow()
+        {
+            if (!(Session.Physics is SessionPhysics phys))
+                return NearLeast;
+            var t = Cam.transform;
+            float high = Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad), wide = high * Cam.aspect;
+            for (float n = Mathf.Min(NearMost, ArmLength * 0.4f); n > 0.3f; n *= 0.7f)
+            {
+                bool free = true;
+                for (int i = 0; i < 4 && free; i++)   // (what the lens sees up to there, in four steps)
+                {
+                    float to = n * (i + 1) * 0.25f;
+                    free = !phys.WorldIn(t.position + t.forward * (to - n * 0.125f), new Vector3(wide * to, high * to, n * 0.125f), t.rotation, 1u);
+                }
+                if (free)
+                    return n;
+            }
+            return NearLeast;
         }
     }
 }

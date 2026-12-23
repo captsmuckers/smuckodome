@@ -119,19 +119,11 @@ namespace SmuckoDome.App.Lobby
             DrawLed();
             if (!Bld.Draws)
                 return;
-            float tilt = (float)TiltDeg;   // (the panel's +Y turned toward the room, +Z)
-            Bld.Box(Root, new Vec3(PanelW, 0.05f, PanelD), PanelC() - n * 0.025f, CasinoRoom.Panel, new Vec3(tilt, 0, 0), false);
-            Bld.Box(Root, new Vec3(PanelW - 0.04f, 0.88f, 0.36f), PanelC() + new Vec3(0, -0.6f, -0.02f), CasinoRoom.Panel, default, false);
-            Bld.Box(Root, new Vec3(1.9f, 1.05f, 1.0f), c + new Vec3(0, 0.525f, 0), CasinoRoom.Panel, default, false);
-            Bld.Box(Root, new Vec3(2.0f, 0.06f, 1.1f), c + new Vec3(0, 1.08f, 0.03f), CasinoRoom.Counter, default, false);
-            foreach (float sx in new[] { -1f, 1f })
-                Bld.Box(Root, new Vec3(0.2f, 1.6f, 1.0f), c + new Vec3(sx * 0.85f, 1.9f, 0), CasinoRoom.Panel, default, false);
-            Bld.Box(Root, new Vec3(1.9f, 0.5f, 1.0f), c + new Vec3(0, 2.45f, 0), new Rgba(0.12f, 0.08f, 0.1f), default, false);
-            Bld.Box(Root, new Vec3(1.5f, 1.1f, 0.04f), c + new Vec3(0, 1.65f, -0.45f), new Rgba(0.95f, 0.8f, 0.45f), default, false);   // (the lit window: the PC's glow)
+            CashierLook.Make(Root, c, PanelC(), n, d);
             CasinoSigns.Pic(Root, "cash", c + new Vec3(0, 3.65f, 0.05f), 0.95f, 0f);
             // cashier.gd:138-140: the rates over the window
             Bld.LabelText(Root, GdFormat.F("BUY  1 SMUCKBUCK = %d CHIPS  (%d a day)\nCASH OUT  %d CHIPS = 1  (above %s, %d a day)", CR.Rate, CR.DailyCap,
-                CR.CashoutRate, ChipsRules.Fmt(CR.CashoutFloor), CR.CashoutDailyCap), c + new Vec3(0, 2.92f, 0.05f), 20, new Rgba(1, 0.95f, 0.7f), false, 0.0045, 6);
+                CR.CashoutRate, ChipsRules.Fmt(CR.CashoutFloor), CR.CashoutDailyCap), c + new Vec3(0, 2.95f, 0.60f), 20, new Rgba(1, 0.95f, 0.7f), false, 0.0045, 6);
             // cashier.gd:175-185: BUY / CASH OUT printed on the panel beside their rows
             foreach (var (txt, u, col) in new[] { ("BUY", -0.075f, new Rgba(0.6f, 1, 0.6f)), ("CASH\nOUT", 0.075f, new Rgba(0.6f, 0.85f, 1)) })
             {
@@ -409,7 +401,7 @@ namespace SmuckoDome.App.Lobby
                 return null;
             var c = L.At(CasinoRoom.Cashier);
             var pos = c + new Vec3(0.15f, 1.95f, 2.05f);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 1.2f, 0.6f) - pos), Key = "counter" };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 1.2f, 0.6f) - pos), Look = true, Key = "counter" };
         }
     }
 }

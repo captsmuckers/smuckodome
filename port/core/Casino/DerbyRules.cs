@@ -39,7 +39,7 @@ namespace SmuckoDome.Core.Casino
         /// <summary>derby.gd:18</summary>
         public const int N = 6;
         /// <summary>derby.gd:19</summary>
-        public static readonly string[] Names = { "GARY", "SHELLY", "TURBO", "SIR SLIMES", "NUGGET", "DOT JR." };
+        public static readonly string[] Names = { "GARY", "SHELLY", "TURBO", "SIR SLIMES", "NUGGET", "HANGOVER" };
         /// <summary>derby.gd:22</summary>
         public const int MinBet = 10;
         /// <summary>derby.gd:23</summary>

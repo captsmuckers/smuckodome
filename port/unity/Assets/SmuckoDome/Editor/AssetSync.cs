@@ -31,6 +31,9 @@ namespace SmuckoDome.Editor
         /// <summary>The CREDITS.txt files (credits.gd FILES) as Resources/Credits/&lt;name&gt;.txt text assets.</summary>
         public const string CreditsDest = "Assets/External/Resources/Credits";
 
+        /// <summary>Single models the casino draws (CC0, models/CREDITS.txt).</summary>
+        static readonly string[] CasinoModels = { "food/hot-dog", "food/donut-sprinkles", "food/pie", "food/burger", "food/cake-birthday", "furniture/toilet" };
+
         static AssetSync()
         {
             try
@@ -98,6 +101,18 @@ namespace SmuckoDome.Editor
                     copied += Copy(f, to);
                     copied += MarkImport(to + ".meta");
                 }
+            // The casino's slot symbols and the prize cage's hat (App/Casino, 2026-12-23): only these.
+            foreach (var name in CasinoModels)
+            {
+                string f = Path.Combine(root, "models", name + ".glb");
+                if (!File.Exists(f))
+                    continue;
+                string to = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ModelsDest, name + ".glb"));
+                string skin = Path.Combine(Path.GetDirectoryName(f)!, "Textures", "colormap.png");
+                if (name.StartsWith("food/", StringComparison.Ordinal) && File.Exists(skin))   // (the food's one texture sits next to it: first, so it's there when the model is imported)
+                    copied += Copy(skin, Path.Combine(Path.GetDirectoryName(to)!, "Textures", "colormap.png"));
+                copied += Copy(f, to);
+            }
             // Lunch Wars' item / ability icons (ui/lunch/*.png, LW-34..37: the HUD's squares; Resources/UI/lunch/<key>).
             string icons = Path.Combine(root, "ui", "lunch");
             string idest = Path.GetFullPath(Path.Combine(Application.dataPath, "..", UiDest, "lunch"));

@@ -66,11 +66,11 @@ namespace SmuckoDome.Core.Casino
         /// <summary>:86-92 MISSIONS rows (name, what, count).</summary>
         public static readonly (string Name, string What, int Count)[] Missions =
         {
-            ("LIGHT THE COALS", "POP BUMPERS", 12), ("FLIP THE BUNS", "DROP TARGETS", 5), ("ORBIT THE YARD", "ORBITS", 2),
-            ("SKY RAMP RUN", "RAMPS", 2), ("HIT THE LANES", "TOP LANES", 4),
+            ("LIGHT THE STILL", "POP BUMPERS", 12), ("LOAD THE TRUCK", "DROP TARGETS", 5), ("LAP THE COUNTY", "ORBITS", 2),
+            ("OUTRUN THE LAW", "RAMPS", 2), ("TAKE BACK ROADS", "TOP LANES", 4),
         };
         /// <summary>:93 RANKS.</summary>
-        public static readonly string[] Ranks = { "BACKYARD ROOKIE", "LAWN RANGER", "PATIO PILOT", "GRILL SERGEANT", "PITMASTER", "SPACE CHEF", "COSMIC GRILLMASTER" };
+        public static readonly string[] Ranks = { "BARFLY", "REGULAR", "HUSTLER", "CARD SHARP", "HIGH ROLLER", "PIT BOSS", "HOUSE LEGEND" };
 
         // ---- static geometry (:105-111), built once by BuildGeometry
         /// <summary>:105 segs, stride 7: ax ay bx by e kind id (kind 0 wall, 1 rubber, 2 sling face, 3 one-way gate).</summary>

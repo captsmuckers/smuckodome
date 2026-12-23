@@ -168,7 +168,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7631) + now * 0.9f, 1f);
             var to = new Vector3((RockMesh.Hash(k, 2, 7631) - 0.5f) * 2f * (float)h.HalfW, 0.1f, (RockMesh.Hash(k, 3, 7631) - 0.5f) * 2f * (float)h.HalfL);
-            return Vector3.Lerp(new Vector3(5.6f, 2.2f, to.z * 0.4f), to, a) + Vector3.up * (4.5f * a * (1f - a));
+            return Vector3.Lerp(Mouth + new Vector3(0f, 0f, to.z * 0.15f), to, a) + Vector3.up * (4.5f * a * (1f - a));
         }
 
         /// <summary>How big a coin d m from the camera is drawn (1 = as it is): they fly where the karts drive, and one in front of the lens hid a third of the road.</summary>
@@ -177,20 +177,91 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The middle of the pile and the way it's turned.</summary>
         public static Pose PileAt(KartHazard h) => new Pose(U(h.A, 0.0), Turned(h.Dir));
 
+        /// <summary>Where the coins come from (as seen from the pile): the mouth of the machine on the pavement.</summary>
+        public static readonly Vector3 Mouth = new Vector3(5.7f, 0.95f, -1.7f);   // (just before the pawnbroker's awning)
+        Transform? _win;
+
+        /// <summary>Is p where the machine stands, or right before it? (Nobody stands there.)</summary>
+        bool AtTheMachine(Vec2 p)
+        {
+            var h = T.Hazards.Find(x => x.Id == "jackpot");
+            if (h == null)
+                return false;
+            var pile = PileAt(h);
+            var d = Quaternion.Inverse(pile.rotation) * (U(p) - pile.position) - Mouth;
+            return d.x > -2.5f && d.x < 2.2f && Mathf.Abs(d.z) < 1.7f;
+        }
+
+        /// <summary>A slot machine as big as a van's end, wheeled out on the pavement beside the road, its three reels all stars, its mouth to the road. The lamps on it
+        /// chase round while it pays.</summary>
+        void JackpotMachine(Act o)
+        {
+            var red = Lit("slot_red", new Color(0.7f, 0.05f, 0.1f), 0.6f);
+            var trim = Lit("slot_gold", new Color(0.95f, 0.68f, 0.18f), 0.7f, 0.6f);
+            var black = Lit("slot_black", new Color(0.04f, 0.035f, 0.05f), 0.4f);
+            var white = Glows("reel", 1.5f, 1.35f, 1.1f);
+            var m = Node("jackpot machine", o.Body);
+            m.localPosition = new Vector3(Mouth.x + 0.85f, 0f, Mouth.z);
+            m.localRotation = Quaternion.Euler(0f, -90f, 0f);   // (its face, +z, to the road)
+            var h = new Heap();
+            h.Box(red, new Vector3(0, 1.75f, -0.1f), new Vector3(2.1f, 3.1f, 1.2f));
+            h.Box(trim, new Vector3(0, 0.12f, 0f), new Vector3(2.3f, 0.24f, 1.5f));
+            foreach (float x in new[] { -1f, 1f })
+                h.Box(trim, new Vector3(x * 1.05f, 1.75f, 0.45f), new Vector3(0.14f, 3.1f, 0.16f));
+            h.Box(trim, new Vector3(0, 3.32f, 0f), new Vector3(2.3f, 0.16f, 1.4f));
+            // the reels
+            h.Box(black, new Vector3(0, 2.3f, 0.51f), new Vector3(1.85f, 1.15f, 0.05f));
+            for (int r = -1; r < 2; r++)
+                h.Box(white, new Vector3(r * 0.58f, 2.3f, 0.55f), new Vector3(0.5f, 0.95f, 0.04f));
+            // the mouth, open, and its lip
+            h.Box(black, new Vector3(0, 0.95f, 0.5f), new Vector3(1.5f, 0.75f, 0.08f));
+            h.Box(trim, new Vector3(0, 0.5f, 0.75f), new Vector3(1.75f, 0.12f, 0.6f));
+            h.Box(Tube(3), new Vector3(0, 1.37f, 0.56f), new Vector3(1.55f, 0.07f, 0.07f));
+            // the arm at its side
+            h.Box(trim, new Vector3(1.22f, 1.9f, 0.1f), new Vector3(0.1f, 1.1f, 0.1f));
+            h.Box(red, new Vector3(1.22f, 2.55f, 0.1f), new Vector3(0.3f, 0.3f, 0.3f), Quaternion.Euler(45f, 0, 45f));
+            h.Put(m, "jackpot machine");
+            var stars = KartWeaponArt.Shape(m, "reel stars", kit =>
+            {
+                for (int r = -1; r < 2; r++)
+                    KartWeaponArt.Star(kit, new Vector3(r * 0.58f, 2.3f, 0.585f), Quaternion.identity, 0.23f, new Color(1f, 0.7f, 0.1f));
+                KartWeaponArt.Star(kit, new Vector3(0f, 3.95f, 0f), Quaternion.identity, 0.6f, new Color(1f, 0.75f, 0.15f));
+                KartWeaponArt.Star(kit, new Vector3(0f, 3.95f, -0.02f), Quaternion.Euler(0f, 180f, 0f), 0.6f, new Color(1f, 0.75f, 0.15f));
+            }, false).GetComponent<Renderer>();
+            KartKit.Tint(stars, Color.white, new Color(1f, 0.6f, 0.1f) * 0.9f);
+            // lamps round the reels, every other one lit in turn while it pays
+            _win = Node("lamps", m);
+            for (int side = 0; side < 2; side++)
+            {
+                var lamps = new Heap();
+                for (int k = side; k < 18; k += 2)
+                {
+                    float x = k < 9 ? -1f + 0.25f * k : 1f - 0.25f * (k - 9), y = k < 9 ? 3.02f : 1.6f;
+                    lamps.Box(Tube(side == 0 ? 3 : 0), new Vector3(x, y, 0.55f), Vector3.one * 0.12f);
+                }
+                var n = Node("lamps " + side, _win);
+                lamps.Put(n, "lamps");
+            }
+        }
+
         void CoinsLook(Act o)
         {
-            var gold = Glows("coin", 0.9f, 0.55f, 0.08f);
             o.Body.localPosition = U(o.H.A, o.Y);
             o.Body.localRotation = Turned(o.H.Dir);
-            var h = new Heap();
-            for (int k = 0; k < 130; k++)
-            {
-                float x = (RockMesh.Hash(k, 1, 7601) * 2f - 1f) * ((float)o.H.HalfW - 0.2f), z = (RockMesh.Hash(k, 2, 7601) * 2f - 1f) * ((float)o.H.HalfL - 0.2f);
-                Ring(h.Of(gold), new Vector3(x, 0.1f + 0.1f * RockMesh.Hash(k, 3, 7601), z), 0f, 0.26f, Vector3.up, 8);
-            }
             var g = Node("pile", o.Body);
-            h.Put(g, "coins");
+            float X = (float)o.H.HalfW - 0.2f, Z = (float)o.H.HalfL - 0.2f;
+            var pile = KartWeaponArt.Shape(g, "coin pile", kit =>
+            {   // (thicker toward the middle, each lying a little its own way)
+                for (int k = 0; k < 120; k++)
+                {
+                    float a = k * 2.399f, far = Mathf.Sqrt((k + 0.5f) / 120f);
+                    var at = new Vector3(Mathf.Cos(a) * far * X, 0.06f + (1f - far) * 0.26f * RockMesh.Hash(k, 3, 7601), Mathf.Sin(a) * far * Z);
+                    KartWeaponArt.Coin(kit, at, Quaternion.Euler(90f + 24f * (RockMesh.Hash(k, 1, 7601) - 0.5f), 360f * RockMesh.Hash(k, 2, 7601), 0f), 9);
+                }
+            }, false).GetComponent<Renderer>();
+            KartKit.Tint(pile, Color.white, new Color(0.9f, 0.55f, 0.08f) * 0.3f);
             o.Bits.Add(g);
+            JackpotMachine(o);
             for (int k = 0; k < Coins; k++)
             {
                 var c = Node("coin", o.Body);
@@ -429,8 +500,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float f = (float)ManorMotion.Out(h, t, 0.8, 0.5);
                     Shown(o.Bits[0], f > 0.01f);
                     o.Bits[0].localScale = new Vector3(Mathf.Max(0.01f, f), 1f, Mathf.Max(0.01f, f));
+                    for (int s = 0; _win != null && s < 2; s++)
+                        Shown(_win.GetChild(s), !(warn || on) || flick / 2 % 2 == s);
                     for (int k = 1; k < o.Bits.Count; k++)
-                    {   // (out of the machines at the side, in arcs)
+                    {   // (out of the machine at the side, in arcs)
                         Shown(o.Bits[k], warn || on);
                         if (!warn && !on)
                             continue;

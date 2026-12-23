@@ -14,8 +14,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// </summary>
     public static class Pics
     {
+        interface IStop { bool Stop { get; } }
+        /// <summary>The picture this thread is painting.</summary>
+        [ThreadStatic] static IStop? _stop;
+
         /// <summary>A picture's pixels, to be painted: `paint` gets them all black and see-through.</summary>
-        public sealed class Sheet<T> where T : struct
+        public sealed class Sheet<T> : IStop where T : struct
         {
             readonly int _n;
             readonly Action<T[]>? _paint;
@@ -23,6 +27,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             readonly Action<T[], T[]>? _both;
             T[]? _px, _second;
             Task? _job;
+            volatile bool _dropped;
 
             public Sheet(int n, Action<T[]> paint)
             {
@@ -55,13 +60,39 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         _px = new T[_n];
                         if (_both != null)
                             _second = new T[_n];
-                        _job = Task.Run(() => { if (_both != null) _both(_px, _second!); else _paint!(_px); });
+                        var (px, second) = (_px, _second);
+                        _job = Crew.Run(() =>
+                        {
+                            if (_dropped)
+                                return;
+                            _stop = this;
+                            try
+                            {
+                                if (_both != null)
+                                    _both(px, second!);
+                                else
+                                    _paint!(px);
+                            }
+                            finally
+                            {
+                                _stop = null;
+                            }
+                        });
                     }
                     return _job;
                 }
             }
 
             internal void Start() => _ = Job;
+            bool IStop.Stop => _dropped;
+            /// <summary>Nobody wants it any more: not begun, it never is; begun, it stops at its next row.</summary>
+            internal void Forget()
+            {
+                if (_with != null)
+                    _with.Forget();
+                else
+                    _dropped = true;
+            }
             internal bool Done => Job.IsCompleted;
 
             internal T[] Take()
@@ -77,7 +108,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         static readonly Dictionary<string, Texture2D> _kept = new Dictionary<string, Texture2D>();
-        static readonly List<(Func<bool> Done, Action Fill)> _wet = new List<(Func<bool>, Action)>();
+        static readonly List<(Func<bool> Done, Action Fill, Action Forget)> _wet = new List<(Func<bool>, Action, Action)>();
         /// <summary>Who is building (null: nobody).</summary>
         static object? _by;
 
@@ -107,6 +138,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (_kept.TryGetValue(name, out var t) && t != null)
                 return t;
+            Crew.MainOnly("making the picture " + name);
             t = make();
             t.name = name;
             _kept[name] = t;
@@ -130,7 +162,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             }
             if (_by != null)
-                _wet.Add((() => sheet.Done, Fill));
+                _wet.Add((() => sheet.Done, Fill, () =>
+                {
+                    sheet.Forget();
+                    if (_kept.TryGetValue(name, out var had) && ReferenceEquals(had, t))
+                        _kept.Remove(name);
+                }));
             else
                 Fill();
             return t;
@@ -164,8 +201,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public static Texture2D Of<T>(string name, int w, int h, Sheet<T> sheet, TextureWrapMode wrap, int aniso) where T : struct
             => Of(name, sheet, () => new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = wrap, anisoLevel = aniso });
 
-        /// <summary>A painter's rows, on as many cores as there are.</summary>
-        public static void Rows(int n, Action<int> row) => Parallel.For(0, n, row);
+        /// <summary>A painter's rows, on as many cores as the tracks may have (<see cref="Crew"/>).</summary>
+        public static void Rows(int n, Action<int> row)
+        {
+            var mine = _stop;
+            Crew.Rows(n, row, mine == null ? null : () => mine.Stop);
+        }
 
         /// <summary>A track's build starts: its pictures may come later. (Another one's, given up half way, leaves its wet ones to this.)</summary>
         public static void Begin(object by) => _by = by;
@@ -192,13 +233,28 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _by = null;
             try
             {
-                foreach (var (_, fill) in _wet)
+                foreach (var (_, fill, _) in _wet)
                     fill();
             }
             finally
             {
                 _wet.Clear();
             }
+        }
+
+        /// <summary>by goes with its build half done. Nobody waits for the painters: what isn't there yet is forgotten, and painted again when
+        /// it's wanted. (If somebody else is building by now, the pictures are theirs too: nothing happens.)</summary>
+        public static void Leave(object by)
+        {
+            if (_by != by)
+                return;
+            _by = null;
+            if (_wet.Count == 0)
+                return;
+            foreach (var (_, _, forget) in _wet)
+                forget();
+            _wet.Clear();
+            Dropped?.Invoke();
         }
 
         /// <summary>Materials kept with a picture on them are to be forgotten too.</summary>

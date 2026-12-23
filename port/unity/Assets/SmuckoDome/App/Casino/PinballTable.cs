@@ -73,7 +73,8 @@ namespace SmuckoDome.App.Lobby
         public long BetSum, Paid;
         /// <summary>Labs / screenshots: a bot plays for the player on the server.</summary>
         public Bot? LabBot;
-        /// <summary>Labs (server): what the net lab's clients saw (name -&gt; report).</summary>
+        /// <summary>Labs (server): what the net lab's clients saw (name -&gt; report), heard only while LabListen is on.</summary>
+        public bool LabListen;
         public readonly GdDict<string, GdDict<string, object?>> LabReports = new GdDict<string, GdDict<string, object?>>();
         /// <summary>Keep the high scores in a file (off in the editor: the test runner never writes the player's file).</summary>
         public static bool HsPersist = !Application.isEditor;
@@ -86,7 +87,7 @@ namespace SmuckoDome.App.Lobby
             Limit = Prices[Prices.Length - 1];
         }
 
-        public override string PlayName() => Help.Tables.TryGetValue(Tid, out var h) ? h.Name : "COSMIC COOKOUT";
+        public override string PlayName() => Help.Tables.TryGetValue(Tid, out var h) ? h.Name : "MOONSHINE RUN";
 
         // ------------------------------------------------------------------ geometry (Godot space)
 
@@ -253,7 +254,7 @@ namespace SmuckoDome.App.Lobby
             if (HsAdd(nm, score))
                 SaveHs();
             if (pay >= Price * 3)
-                Casino.Callout(GdFormat.F("%s scored %s on COSMIC COOKOUT!", nm, PS.Fmt(score)));
+                Casino.Callout(GdFormat.F("%s scored %s on MOONSHINE RUN!", nm, PS.Fmt(score)));
             if (_closing)
                 return;   // (the lobby is closing: nobody to show it to)
             SendView(true);
@@ -389,7 +390,7 @@ namespace SmuckoDome.App.Lobby
             switch (m.Op)
             {
                 case "s_in":
-                    if (m.Args.Count >= 3 && m.Args[2] is System.Collections.IList l)
+                    if (pid == Player && m.Args.Count >= 3 && m.Args[0] is long && m.Args[1] is long && m.Args[2] is List<object?> l && l.Count <= 16 && l.TrueForAll(x => x is long))
                     {
                         var bits = new int[l.Count];
                         for (int i = 0; i < bits.Length; i++)
@@ -401,7 +402,7 @@ namespace SmuckoDome.App.Lobby
                     Quit(pid);
                     break;
                 case "s_lab":
-                    if (m.Args.Count >= 2 && m.Args[0] is string nm && m.Args[1] is GdDict<string, object?> d)
+                    if (LabListen && m.Args.Count >= 2 && m.Args[0] is string nm && m.Args[1] is GdDict<string, object?> d)
                         LabReports[nm] = new GdDict<string, object?>(d);
                     break;
             }
@@ -412,7 +413,7 @@ namespace SmuckoDome.App.Lobby
         {
             if (pid != Player || g != Gid || !Playing)
                 return;
-            if (head > Frames + Ahead + 120)
+            if (head > Frames + Ahead + 120 || head < 0)
                 return;   // (nonsense: way ahead of the clock)
             for (int k = 0; k < bits.Length; k++)
             {
@@ -526,9 +527,9 @@ namespace SmuckoDome.App.Lobby
                     return;
                 }
             }
-            Hs.Add(("DAD", 400000));
-            Hs.Add(("GRANDMA", 250000));
-            Hs.Add(("UNCLE RICK", 150000));
+            Hs.Add(("VIC", 400000));
+            Hs.Add(("THE COUNTESS", 250000));
+            Hs.Add(("ROSA", 150000));
             Hs.Add(("LILITH", 100000));
             Hs.Add(("DALE", 50000));
         }
@@ -674,7 +675,7 @@ namespace SmuckoDome.App.Lobby
         public void Read(NetReader r)
         {
             Op = r.String();
-            int n = (int)r.VarInt();
+            int n = r.Count(1, 8);
             Args = new List<object?>(n);
             for (int i = 0; i < n; i++)
                 Args.Add(r.Var());

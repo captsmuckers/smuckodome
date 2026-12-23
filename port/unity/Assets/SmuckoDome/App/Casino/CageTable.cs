@@ -97,12 +97,9 @@ namespace SmuckoDome.App.Lobby
             Led.LimText = "YOUR CHIPS";
             if (!Bld.Draws)
                 return;
-            Bld.Box(Root, new Vec3(w, 0.05f, 0.34f), mid - n * 0.025f, new Rgba(0.28f, 0.17f, 0.1f), new Vec3((float)TiltDeg, 0, 0), false);
-            Bld.Box(Root, new Vec3(w - 0.04f, 0.86f, 0.26f), new Vec3(mid.X, L.C.Y + 0.43f, mid.Z - 0.05f), new Rgba(0.55f, 0.42f, 0.28f), default, false);
-            for (int i = 0; i < Prizes.Count; i++)   // (a tinted block where each prize hangs on the pegboard: the PC puts the model there)
+            CageLook.Make(this, mid, n, d, w);   // (the counter, the prizes on their stands)
+            for (int i = 0; i < Prizes.Count; i++)
             {
-                var tint = Cosmetics.Items[Prizes[i]].Tint ?? new Rgba(0.8f, 0.8f, 0.8f);
-                Bld.Box(Root, new Vec3(0.3f, 0.2f, 0.2f), Spot(i) + new Vec3(0, 1.45f, -0.9f), tint, default, false);
                 // cage.gd:62-71: the prize's name and price printed on the ledge behind its button
                 var it = Cosmetics.Items[Prizes[i]];
                 var l = Bld.LabelText(Root, it.Name.ToUpperInvariant() + "\n" + ChipsRules.Fmt(it.Price) + " CHIPS", LedgeC(i) - d * 0.1f + n * 0.003f, 40,
@@ -217,7 +214,7 @@ namespace SmuckoDome.App.Lobby
             i = Math.Clamp(i, 0, Math.Max(0, Prizes.Count - 1));
             var c = LedgeC(i);
             var pos = c + new Vec3(0, 0.95f, 1.6f);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 0.55f, -0.9f) - pos), Key = i.ToString() };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 0.55f, -0.9f) - pos), Look = true, Key = i.ToString() };
         }
     }
 }

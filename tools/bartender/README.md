@@ -180,6 +180,13 @@ $B talks --llm=http://127.0.0.1:9990 --out=talks.tsv --seed=1 --time-scale=0.015
 ```
 `--time-scale` shrinks the measured times, so a slow CPU run retries as often as a GPU does.
 
+### Repeats
+
+`LineRepeat.cs` (`NightMemory`): an opening or a three-word phrase rests for 20 lines, a whole sentence for 80, a sentence that begins "You're"
+for 8, whoever she's talking to. It checks her finished line (at most the retries there are) and lightly biases the words her last lines
+opened with. Her persona and hints aren't touched: three rounds that changed them repeated less and sounded less like her.
+`measure_talks.py` counts it; `talks_batch.sh` runs today's build and this one on a graphics card.
+
 ## Measured on the VM (CPU only: Ryzen 9 3950X, 12 vCPU, no GPU)
 
 Other agents were busy on the VM (load average 4-9), so these are busy-machine numbers.

@@ -14,6 +14,7 @@ Shader "SmuckoDome/Mirror"
         _On ("Reflecting", Float) = 0
         _FlipY ("Flip v", Float) = 0
         _Edge ("Tarnished edge", Float) = 0.2
+        _Age ("Tarnish and spots (1 the lounge's old silver, 0 a clean mirror)", Range(0, 1)) = 1
         _Soft ("Softness (share of the screen's height)", Float) = 0.0035
         _GlowPos ("Glow: the lamp's place (world)", Vector) = (0, 0, 0, 0)
         _GlowCol ("Glow colour", Color) = (0.5, 0.2, 0.08, 1)
@@ -44,6 +45,7 @@ Shader "SmuckoDome/Mirror"
                 float _On;
                 float _FlipY;
                 float _Edge;
+                float _Age;
                 float _Soft;
             CBUFFER_END
 
@@ -89,9 +91,9 @@ Shader "SmuckoDome/Mirror"
                 // the silver's age: eaten away from the frame inwards, unevenly, with foxing spots
                 float2 e = min(i.uv, 1.0 - i.uv);
                 float rag = N(i.uv * 9.0) * 0.6 + N(i.uv * 27.0) * 0.4;
-                float edge = smoothstep(0.0, 1.0, saturate((min(e.x, e.y) + (rag - 0.5) * 0.09) / max(_Edge, 1e-3)));
-                float fox = smoothstep(0.66, 0.86, N(i.uv * 14.0 + 7.3) * 0.65 + N(i.uv * 41.0) * 0.35);
-                float cloud = 0.82 + 0.18 * N(i.uv * 3.1 + 2.0);
+                float edge = smoothstep(0.0, 1.0, saturate((min(e.x, e.y) + (rag - 0.5) * 0.09 * _Age) / max(_Edge, 1e-3)));
+                float fox = smoothstep(0.66, 0.86, N(i.uv * 14.0 + 7.3) * 0.65 + N(i.uv * 41.0) * 0.35) * _Age;
+                float cloud = lerp(1.0, 0.82 + 0.18 * N(i.uv * 3.1 + 2.0), _Age);
                 float silver = lerp(0.12, 1.0, edge) * (1.0 - 0.6 * fox) * cloud;
                 half3 c;
                 if (_On > 0.5)
@@ -100,7 +102,7 @@ Shader "SmuckoDome/Mirror"
                     s.x = 1.0 - s.x;
                     if (_FlipY > 0.5)
                         s.y = 1.0 - s.y;
-                    float r = _Soft * (1.0 + 2.5 * (1.0 - edge));
+                    float r = _Soft * lerp(0.25, 1.0, _Age) * (1.0 + 2.5 * (1.0 - edge));
                     float2 a = float2(r * _ScreenParams.y / _ScreenParams.x, r);
                     half3 sum = SAMPLE_TEXTURE2D(_ReflTex, sampler_ReflTex, s).rgb * 2.0;
                     [unroll] for (int k = 0; k < 10; k++)

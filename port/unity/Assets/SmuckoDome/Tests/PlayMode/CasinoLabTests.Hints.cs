@@ -36,7 +36,7 @@ namespace SmuckoDome.Tests.PlayMode
     public partial class CasinoLabTests
     {
         static readonly string[] HnHowto = { "aim at", "TYPE A BET, PICK", "TYPE A BET, THEN", "PRESS PLAY", "DEALER STANDS", "NO RAKE", "COME-OUT ROLL ONLY", "PRESS YOUR SNAIL", "{grab}", "(for the audience)" };
-        static readonly string[] HnNpcs = { "AUNT DOT", "COUSIN DALE", "GRANDMA", "UNCLE RICK" };
+        static readonly string[] HnNpcs = { "AUNT DOT", "COUSIN DALE", "GRANDMA", "THE COUNTESS", "UNCLE RICK" };
 
         static bool HnIsHowto(string s)
         {

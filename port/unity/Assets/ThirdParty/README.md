@@ -32,6 +32,21 @@ Copy the packs in by hand (or from a private store) on each machine that builds 
 without them fall back to boxes. Record what is installed and its licence in `Assets/ThirdParty/PACKS.txt` (also
 git-ignored).
 
+### A fresh worktree, or "BUILD ... refused"
+
+A client build is refused when this folder was made by older setup code than the branch has (`Editor/SetupCheck.cs`: it compares
+`setup_stamp.txt` with the `ThirdPartySetup*.cs` sources). After a merge that touches one of those files, once per worktree:
+
+    Unity -batchmode -nographics -quit -projectPath port/unity -executeMethod SmuckoDome.Editor.ThirdPartySetup.Run
+
+It copies in what's new from the downloads folder and the Asset Store cache, makes the prefabs again and writes the stamp (some five
+minutes when the packs are there already). Then build. The mode is `-nographics`: no display needed.
+
+A new worktree starts with this folder empty but for this README. Quicker than importing everything: copy the folder from a worktree on
+the same machine that has it (`cp -r --reflink=auto OTHER/port/unity/Assets/ThirdParty/. port/unity/Assets/ThirdParty/`, with no Unity
+open on either), and its `port/unity/Library/` too if that worktree is on a near commit, then run the line above. Afterwards
+`git status` must show nothing under `Packages/` or `ProjectSettings/`.
+
 ## The player avatar (BoZo Modular Characters)
 
 Import any BoZo Modular Characters pack (Everyday is the base) headless, then wire it up:
@@ -376,11 +391,32 @@ Each area has its own setup file: `ThirdPartySetup.YardLot / .YardGarage / .Yard
 | Poly Haven models (CC0; `tools/yard_models.sh` puts them, glTF with 1k textures, into the downloads folder's `assets3/`) | `PolyHaven/<id>/` | `yard/barrel_stove`, `fire_pit`, `plastic_chair`, `folding_chair`, `table`, `picnic_table`, `bench`, `sofa`, `metal_stool`, `boombox`, `beer_crate_a / _b`, `can`, `spray_can`, `trashbag`, `trash_can`, `trash_can_rust`, `cardboard_box`, `propane`, `generator`, `tool_chest`, `tool_cart`, `hand_truck`, `tyre`, `wheelchair`, `wine_barrel`, `barrel_old`, `chalkboard`, `mirror`, `wall_lamp`, `lamp_industrial`, `lamp_caged`, `security_light` |
 | Idyllic Fantasy Nature (already in) | `IdyllicNature/` | `yard/tree_a..d`, `bush_a / _b`, `weeds_a..c`: copies with dusty, dark leaves (the pack's leaves shine bright green in any light) |
 | Office Pack - Free (nappin) | `OfficePack/` | `yard/office_chair` |
+| Karting Microgame (already in) | `KartingMicrogame/` | `yard/kart`: `car/gokart` with a third of its triangles (`MeshLighter`), for the four in the garage |
 
 Scanned models are heavy (3,000 to 40,000 triangles): `FarMeshes` gives each mesh its own coarser versions (Unity's Mesh LOD), and
 they are sized for things you walk up to, not for rows of fifty. Looked at in the yard's evening light and left out: Poly Haven's
 chain-link fence (too heavy; `surface/chainlink` does it), fire escape, buoy, electricity poles, street lamp (Victorian); the Apartment
 Kit's bathtub (a corner shower). Sketchfab needs an account, so its models are not fetched.
 
+The other vehicles are code-made (`App/Yard/YardVehicles.cs`) until a model of their name is there: `yard/mower`, `yard/cart`, `yard/chair`,
+`yard/bathtub`, `yard/hottub`. Such a model stands on the ground facing +Z, is stretched into the vehicle's box, and has the children
+`wheel_fl / fr / rl / rr` and `seat` (see above).
+
 How the lot uses the packs: `App/Yard/YardLot.cs` (walls, containers, tin halls, roadhouse, trees, bulbs) and `YardLook.cs` (the evening).
 Without them the yard draws its plain shapes, in the same evening light.
+
+## The casino floor (2026-12-23)
+
+`ThirdPartySetup.Run` copies two owned packs in from the Asset Store cache (`ThirdPartySetup.Casino.cs` `CasinoPackages`: models,
+materials, textures and prefabs; no scripts, characters, scenes or project settings) and makes `Resources/Models/casino/*`:
+
+| Source | Folder | Made |
+|---|---|---|
+| Casino FREE (ithappy; URP as it comes) | `CasinoFree/` | `slot_a`, `slot_b`, `slot_aquarium`, `column`, `palm`, `rope_post`, `rope`, `rope_slope`, `couch`, `chair`, `safe`, `safe_door`, `gold_bar`, `cash_note / _bundle / _stack / _roll / _counter`, `atm`, `lamp` |
+| PBR Little Games Pack (Ferocious Industries; its two materials to URP Lit in place, textures at 2048) | `LittleGames/` | `chip_black / _blue / _green / _red`, `die_white`, `die_red`, `deck`, `card_table`, `card_0` to `card_51` (suit = c / 13: spades, hearts, diamonds, clubs; the ace first) |
+
+`AssetSync` also brings six CC0 models of the repository's own into `Assets/External` (`food/hot-dog`, `donut-sprinkles`, `pie`,
+`burger`, `cake-birthday`; `furniture/toilet`): `Bld.Model(parent, "food/pie", ...)`.
+
+The casino's wood, brass, steel, leather, felt and carpet are not here: they are CC0, in git (`Resources/Casino/Kit`, used by
+`App/Casino/CasinoKit.cs`), so the machines look right without any pack.
