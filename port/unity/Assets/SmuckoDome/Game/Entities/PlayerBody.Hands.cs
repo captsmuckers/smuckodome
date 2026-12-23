@@ -1147,7 +1147,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>No puff of smoke as you set it down or catch it: anything of the casino's (glasses, bottles, scratchers. 2026-12-22, the
         /// owner: "there was a smoke effect when a drink disappeared": an empty glass set down went into this puff, and Lilith took it
         /// a moment later. No smoke at LILITH'S, their rule since 12-20).</summary>
-        static bool NoPuff(EntityBase t) => t.Meta.TryGetValue("zone", out var z) && z as string == "casino";
+        static bool NoPuff(EntityBase t) => t.Meta.TryGetValue("zone", out var z) && z as string == "casino" || t.Meta.ContainsKey("no_puff");
 
         /// <summary>player.gd:1952-1966 set_down: exactly there, still; everyone holding it lets go.</summary>
         public void SetDown(EntityBase t, Vec3 pos, Quat rot)

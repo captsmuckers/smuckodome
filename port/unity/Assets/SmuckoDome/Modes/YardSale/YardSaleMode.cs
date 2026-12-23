@@ -237,6 +237,7 @@ namespace SmuckoDome.Modes.YardSale
                         d["value"] = (long)c.X;
                         d["name"] = c.Name;
                         var e = (EntityBase)gs.SpawnAs(c.A, "prop", c.V, Quat.CreateFromAxisAngle(Vec3.UnitY, (float)(it?.Yaw ?? 0.0)), d);
+                        e.Meta["no_puff"] = true;   // (things change hands all the time here: the smoke hid the shop)
                         if (it != null)
                         {
                             if (it.Vel != Vec3.Zero) e.Velocity = it.Vel;

@@ -19,7 +19,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <code>
     /// game ID                            load that game (its own light and set)
     /// secs S                             let it run
-    /// hide KIND x,z                      (prop_hunt) the player becomes that thing and stands there
+    /// hide KIND x,z [secs]               (prop_hunt) the player becomes that thing and stands there
     /// tune sun X | shade R,G,B | ev X    try another light on it
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// behind PATH.png dist,up,tx,ty,tz   from behind the player, over the shoulder, toward that point
@@ -113,7 +113,7 @@ namespace SmuckoDome.Tests.PlayMode
                         me.Position = new Vec3(a[0], 1f, a[1]);
                         ph.LabDisguise(1, int.Parse(p[1], CultureInfo.InvariantCulture));
                         me.Rotation = System.Numerics.Quaternion.Identity;
-                        yield return Secs(1.0);
+                        yield return Secs(p.Length > 3 ? F(p[3])[0] : 1.0);
                         // (the hidden one and a real one: the same mesh, paint, size, light and shadow, or the game is given away)
                         int kind = int.Parse(p[1], CultureInfo.InvariantCulture);
                         var mine = me.transform.Find("Disguise")?.GetComponentInChildren<MeshRenderer>();
