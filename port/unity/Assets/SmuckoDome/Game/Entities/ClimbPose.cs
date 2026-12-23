@@ -281,7 +281,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>climb_pose.gd:66-105 tick: what you're on (the climb volume under you, or a mantle's ledge).</summary>
         public void Tick()
         {
-            Want = Body != null && Body.Valid && Flags(Body) && Body.Knocked <= 0.0 && Body.Vehicle == null && !Body.Meta.ContainsKey("anim_override");
+            Want = Body != null && Body.Valid && Flags(Body) && Body.Knocked <= 0.0 && Body.RidingIn == null && !Body.Meta.ContainsKey("anim_override");
             bool rise = Want && !_was;
             _was = Want;
             if (!Want)
