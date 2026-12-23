@@ -104,6 +104,9 @@ namespace SmuckoDome.App.Lobby
             _shown.AddRange(hist);
         }
 
+        /// <summary>A card is on its way or not yet half round: nobody has seen its face.</summary>
+        public bool FaceDown => _t >= 0f && _t < Slide + Turn * 0.5f;
+
         /// <summary>One drawn frame.</summary>
         public void Tick(double dt)
         {

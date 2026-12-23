@@ -183,11 +183,14 @@ namespace SmuckoDome.App.Lobby
         int _shown = -2;
         HiloLook? _look;
         int _drawn;
+        /// <summary>The new card hasn't turned yet: the caps don't give its rank away with the odds.</summary>
+        bool _faceDown;
 
         protected override void GameClientTick(double dt)
         {
-            Caps("hi", "lo");
             _look?.Tick(dt);
+            _faceDown = _look != null && _look.FaceDown;
+            Caps("hi", "lo");
         }
 
         protected override void ReadView(GdDict<string, object?> s)
@@ -226,7 +229,7 @@ namespace SmuckoDome.App.Lobby
         {
             if (bid != "hi" && bid != "lo")
                 return "";
-            string o = Odds(bid == "hi");
+            string o = _faceDown ? "" : Odds(bid == "hi");
             return (bid == "hi" ? "HIGHER" : "LOWER") + (o != "" && o != "-" ? "\n" + o : "");
         }
 

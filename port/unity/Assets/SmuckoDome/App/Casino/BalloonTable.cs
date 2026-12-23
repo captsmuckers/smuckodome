@@ -527,7 +527,12 @@ namespace SmuckoDome.App.Lobby
         {
             if (_boardT != null)
             {
-                _boardT.Text = BoardText;
+                if (_boardT.Text != BoardText)
+                {
+                    _boardT.Text = BoardText;
+                    var m = WText.Measure(BoardText, _boardT.Size, _boardT.PixelSize);
+                    _boardT.transform.localScale = Vector3.one * Math.Min(1f, Math.Min(3.7f / Math.Max(0.01f, m.X), 0.94f / Math.Max(0.01f, m.Y)));   // (inside its frame)
+                }
                 var bc = BoardCol.ToUnity();
                 if (_boardT.Color != bc)
                     _boardT.Color = bc;
