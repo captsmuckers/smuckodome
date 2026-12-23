@@ -216,6 +216,7 @@ namespace SmuckoDome.App.Lobby
             HudChips = Me.Chips;
             SetEnv(inside);
             LoungeEnv(inside, dt);
+            Smooth(inside && !InLounge);
             // (through the doorway in half a second, not at a step)
             InLoungeEar = Mathf.MoveTowards(InLoungeEar, InLounge ? 1f : 0f, (float)dt / 0.5f);
             if (inside)
@@ -263,8 +264,20 @@ namespace SmuckoDome.App.Lobby
             SmuckoDome.Game.World.ArtLook.Place = LoungeMix > 0.5f ? "lounge" : "casino";
         }
 
+        bool _smooth;
+
+        /// <summary>A grain too fine to see on my camera while I'm on the casino floor: soft lamplight on dark walls falls off in steps of the
+        /// screen's 8 bits without it, wide bands of colour.</summary>
+        void Smooth(bool on)
+        {
+            if (on == _smooth || Session.RigImpl?.Cam is not UnityEngine.Camera cam)
+                return;
+            _smooth = on;
+            SmuckoDome.Game.World.CameraGrain.Set(cam, on);
+        }
+
         /// <summary>The casino floor's ambient (SetEnv's).</summary>
-        static Color CasinoAmbient => new Color(0.55f, 0.42f, 0.4f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
+        static Color CasinoAmbient => new Color(1.0f, 0.80f, 0.70f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
 
         /// <summary>vision.gd _process: roll and FOV breathing on my camera while I'm down here; off (0) when I'm not.</summary>
         void VisionTick(bool inside, double dt)
@@ -314,6 +327,7 @@ namespace SmuckoDome.App.Lobby
             }
             else
             {
+                Smooth(false);
                 RenderSettings.ambientMode = _ambientMode;
                 RenderSettings.ambientLight = _ambient;
                 LoungeMix = 0f;
