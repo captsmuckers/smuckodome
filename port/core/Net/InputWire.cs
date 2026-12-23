@@ -38,7 +38,7 @@ namespace SmuckoDome.Core.Net
 
         public void Read(NetReader r)
         {
-            Count = System.Math.Min((int)r.Byte(), Frames.Length);
+            Count = r.Checked(r.Byte(), 49, Frames.Length);   // (49: a frame without a camera)
             for (int i = 0; i < Count; i++)
             {
                 var f = new InputFrame();

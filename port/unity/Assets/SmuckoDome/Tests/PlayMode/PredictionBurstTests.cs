@@ -140,6 +140,7 @@ namespace SmuckoDome.Tests.PlayMode
             Debug.Log(GdFormat.F("PCLAB predict_burst: released %d packets, overflowed %d, catch_up_moved %d, catch_up_dropped %d, corrections %d, off_m %.4f",
                 (long)relay.Released, (long)(q.Overflowed - ov0), (long)(srv.Session.CatchUpMoved - cu0), (long)srv.Session.CatchUpDropped, (long)corr, (double)off));
             Assert.Greater(relay.Released, 6, "the relay delivered a burst bigger than the queue");
+            Assert.AreEqual(0, srv.Session.StepsHeld, "none had to wait");
             Assert.AreEqual(0, q.Overflowed - ov0, "no input dropped");
             Assert.AreEqual(0, corr, "corrections");
             Assert.LessOrEqual(off, 0.03f, "final positions agree");

@@ -42,7 +42,7 @@ namespace SmuckoDome.Modes.Artillery
 
         public static List<int> Ints(NetReader r)
         {
-            int n = (int)r.VarInt();
+            int n = r.Count(4);
             var o = new List<int>(n);
             for (int i = 0; i < n; i++) o.Add(r.Int());
             return o;

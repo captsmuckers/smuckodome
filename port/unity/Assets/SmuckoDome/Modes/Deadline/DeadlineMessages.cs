@@ -213,7 +213,7 @@ namespace SmuckoDome.Modes.Deadline
         public void Read(NetReader r)
         {
             Lab = r.String(); Text = r.String(); V = new Dictionary<string, double>();
-            int n = (int)r.VarInt();
+            int n = r.Count(9);
             for (int i = 0; i < n; i++) V[r.String()] = r.Double();
         }
     }
