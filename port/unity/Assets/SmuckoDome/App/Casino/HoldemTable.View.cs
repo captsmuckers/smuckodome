@@ -22,7 +22,7 @@ namespace SmuckoDome.App.Lobby
     /// </summary>
     public sealed partial class HoldemTable
     {
-        public const float HoleSc = 0.9f, BoardSc = 0.92f;   // poker.gd:59-60
+        public const float HoleSc = 0.9f, BoardSc = 0.80f;   // poker.gd:59-60
         /// <summary>(client) "b&lt;k&gt;" / "h&lt;place&gt;_&lt;k&gt;" -&gt; the card on the felt.</summary>
         public readonly Dictionary<string, Card> Cards = new Dictionary<string, Card>();
         /// <summary>(labs) the place the board faces now (-1: the open floor).</summary>
@@ -53,7 +53,7 @@ namespace SmuckoDome.App.Lobby
         public static Pose BoardPose(int k, int v)
         {
             var f = v >= 0 ? -OutOf(v) : new Vec3(-1, 0, 0);
-            return Flat(L.At(PkAt) + new Vec3(0, Top + 0.006f, 0) + f * -0.1f + LookX(f) * ((k - 2) * 0.235f), f);
+            return Flat(L.At(PkAt) + new Vec3(0, Top + 0.006f, 0) + f * -0.1f + LookX(f) * ((k - 2) * 0.188f), f);
         }
 
         /// <summary>poker.gd:1262: the middle, where folded / finished cards are swept.</summary>
