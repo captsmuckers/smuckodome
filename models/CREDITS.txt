@@ -121,3 +121,6 @@ each page's licence: CC0 1.0, checked 2026-12-08:
 
 The casino's wood, brass, steel, leather, felt and carpet in port/unity/Assets/SmuckoDome/Resources/Casino/Kit (Creative Commons Zero, CC0 1.0; ambientCG, https://ambientcg.com, downloaded 2026-12-23, resized and partly greyed so that the game can tint them):
 - walnut: Wood067, mahogany: Wood027, leather: Leather037, tufted: Leather034C, felt: Fabric030, carpet: Carpet012, brass: Metal048C, steel: Metal009
+
+The minigames' sets' ground and wall surfaces in port/unity/Assets/SmuckoDome/Resources/Sets (Creative Commons Zero, CC0 1.0; ambientCG, https://ambientcg.com, downloaded 2026-12-23, resized):
+  concrete: Concrete042A; asphalt: Asphalt031; dirt: Ground103; sand: Ground080; plate: DiamondPlate008C; rust: MetalPlates013; planks: Planks037A; brick: Bricks097; tiles: Tiles107

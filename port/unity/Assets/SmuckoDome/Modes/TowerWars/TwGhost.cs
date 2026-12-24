@@ -9,8 +9,7 @@ namespace SmuckoDome.Modes.TowerWars
     /// <summary>
     /// The build ghost (line_tower_wars.gd 2775-2785 _outline, 2933-2956 _ui_ghost, 2986-3002 _make_ghost, 3788-3818
     /// _hl_setup; team_line_tower_wars.gd 2791-2824): the cell's outline (four bars and a faint square, green / red at 0.6),
-    /// the gadget's model see-through (unshaded, green / red at 0.62; Unity's gadgets are the placeholder boxes, so the
-    /// ghost is the level-1 box of that kind), and its range ring (a white torus at 0.6, radius = the range). Client only.
+    /// the rig's level-1 model see-through (unshaded, green / red at 0.62), and its range ring (a white torus at 0.6, radius = the range). Client only.
     /// </summary>
     public sealed class TwGhost
     {
@@ -25,6 +24,9 @@ namespace SmuckoDome.Modes.TowerWars
         public bool OutlineOn, ModelOn, RingOn, IsOk;
         public float RingR;
         public Vec3 At;
+        /// <summary>Which rig (RatRigs.Get).</summary>
+        public (int Crew, int Slot, int Lv) Rig = (0, 0, 1);
+        (int, int, int) _made = (-1, 0, 0);
 
         public TwGhost(Transform parent, float cell)
         {
@@ -65,7 +67,6 @@ namespace SmuckoDome.Modes.TowerWars
             Box(_hl.transform, new Vector3(c * 0.9f, 0.01f, c * 0.9f), Vector3.zero, _hlMat);
             _model = new GameObject("GhostModel");
             _model.transform.SetParent(_parent, false);
-            Box(_model.transform, new Vector3(0.8f, 0.8f, 0.8f), new Vector3(0, 0.4f, 0), _gMat);   // (a level-1 gadget's placeholder box)
             _ring = new GameObject("GhostRing");
             _ring.transform.SetParent(_parent, false);
             _torus ??= Shapes.Torus(0.96f, 1.0f, 48, 6);
@@ -94,6 +95,17 @@ namespace SmuckoDome.Modes.TowerWars
             var c = ok ? Ok : No;
             _hlMat!.color = new Color(c.r, c.g, c.b, 0.6f);
             _model!.transform.localPosition = u + new Vector3(0, 0.02f, 0);
+            if (model && _made != Rig)
+            {
+                _made = Rig;
+                foreach (Transform c0 in _model.transform)
+                    Object.Destroy(c0.gameObject);
+                var look = RatRigs.Get(Rig.Crew, Rig.Slot, Rig.Lv);
+                _model.transform.localScale = Vector3.one * (_cell / 1.3f);
+                RatMesh.Put(_model.transform, look.Base, Vector3.zero, "base", false, _gMat);
+                if (look.Head != null)
+                    RatMesh.Put(_model.transform, look.Head, look.Pivot, "head", false, _gMat).transform.localRotation = Quaternion.Euler(0, Rig.Crew == 0 && Rig.Slot == 4 ? 0f : 180f, 0);
+            }
             _model.SetActive(model);
             _gMat!.color = ok ? GOk : GNo;
             _ring!.SetActive(RingOn);

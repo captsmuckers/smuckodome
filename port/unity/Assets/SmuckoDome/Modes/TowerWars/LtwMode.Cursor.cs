@@ -104,7 +104,7 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 var v = kv.Value;
                 int vis = LtwRules.VisOf(v.K);
-                var p = (v.Go != null ? v.Go.transform.position.ToGd() : v.To)
+                var p = (Seen(v))
                     + new Vec3(0, (float)((vis == LtwTables.CDrone ? 1.7 : (vis == LtwTables.CTruck ? 0.7 : 0.35)) * (LtwTables.Creeps[v.K].Sc ?? 1.0)), 0);
                 double r = CursorRig.RayDist(p, o, d);
                 if (r < bd)
@@ -133,7 +133,7 @@ namespace SmuckoDome.Modes.TowerWars
             var pests = new List<(int, float, float)>();
             foreach (var v in _cv.Values)
             {
-                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.To;
+                var p = Seen(v);
                 pests.Add((v.K, p.X, p.Z));
             }
             var kids = new List<(long, float, float)>();
@@ -170,7 +170,7 @@ namespace SmuckoDome.Modes.TowerWars
         {
             foreach (var v in _cv.Values)
             {
-                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.To;
+                var p = Seen(v);
                 yield return (v.K, p.X, p.Z);
             }
         }
@@ -187,7 +187,7 @@ namespace SmuckoDome.Modes.TowerWars
                 return (false, "");
             int c = MyCellAt(at.Value);
             if (c < 0)
-                return (false, "Build in your own yard");
+                return (false, "Build in your own alley");
             FillUiClient();
             int k = UiCl.CardKind(li, a - TwHud.A_BUILD);
             string why = LtwRules.GhostProblem(UiCl, li, c, k, DrawnPests(), NLanes);
@@ -203,6 +203,7 @@ namespace SmuckoDome.Modes.TowerWars
             Ghost ??= new TwGhost(transform, (float)G.Cell);
             var cc = G.CellCenter(c);
             float rng = (float)Convert.ToDouble(LtwRules.Stat(k, 1)["rng"]);
+            Ghost.Rig = RatRigs.OfLtw(k, 1);
             Ghost.Show(new Vec3((float)(LaneX(li, NLanes) + cc.X), 0, cc.Y), ok, true, rng);
         }
 

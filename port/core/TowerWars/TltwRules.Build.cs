@@ -10,12 +10,12 @@ namespace SmuckoDome.Core.TowerWars
         public static string Build(TltwMatch m, TltwSlot s, int L, int ci, int k)
         {
             if (L / TltwGrid.MaxLanes != s.L / TltwGrid.MaxLanes)
-                return "not your team's yard";
+                return "not your team's alley";
             string why = BuildProblem(m, L, ci);
             if (why != "")
                 return why;
             if (m.Picking || k < 0 || k >= TltwTables.Towers.Count || RaceOfKind(k) != s.Race)
-                return "not one of your race's towers";
+                return "not one of your crew's towers";
             long cost = ((long[])TltwTables.Towers[k]["cost"]!)[0];
             if (s.Gold < cost)
                 return GdFormat.F("need $%d", cost);

@@ -31,7 +31,7 @@ namespace SmuckoDome.Modes.TowerWars
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "tltw",
-            Name = "TEAM LINE TOWER WARS",
+            Name = "TEAM RAT RACE",
             Type = MatchFormat.Teams,
             Quick = false,
             Length = "LONG",
@@ -40,16 +40,16 @@ namespace SmuckoDome.Modes.TowerWars
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "RED vs BLUE. Pests walk in the back gate of every lot and try to reach the patio door. Each one that gets in knocks over your team's FLAMINGOS. Out of flamingos = you lose.",
+                Goal = "RED vs BLUE. Vermin come in at the top of every alley. Each one that gets through chews out some of your team's NEON. Out of lights = you lose.",
                 How = new[]
                 {
-                    "First pick a BUILDER RACE on the race card. Then RTS controls: pick a kit on the card (1-4), its ghost follows the cursor, click a lot of your team to build it.",
-                    "Pests walk round your towers: build a MAZE, never closed. Build and upgrade in ANY of your team's lots with your own gold.",
-                    "The card's bottom row SENDS pests into the enemy lot straight across from the lot you stand in: gold now, INCOME every 12 s.",
-                    "The HOA board (the card's last button): chip in for WATER PRESSURE, MORE FLAMINGOS, BLOCK PARTY (sends into every enemy lot) or HELP A NEIGHBOR.",
-                    "Neighborhood waves hit every lot every 45 s. 14:00 BLOCK PARTY: waves every 25 s, tougher pests. No clock: the last team with flamingos wins.",
+                    "First pick a CREW. Then RTS controls: pick a tower on the card (1-5), its ghost follows the cursor, click an alley of your team to build it.",
+                    "Pests walk round your towers: build a MAZE, never closed. Build and upgrade in ANY of your team's alleys with your own gold.",
+                    "The card's bottom row SENDS pests into the enemy alley straight across from the one you stand in: gold now, INCOME every 12 s.",
+                    "THE BACK ROOM (the card's last button): chip in for MORE MUSCLE, MORE NEON, BLOCK PARTY (sends into every enemy alley) or SPOT A FRIEND.",
+                    "Sewer waves hit every alley every 45 s. 14:00 BLOCK PARTY: waves every 25 s, tougher pests. No clock: the last team with a light on wins.",
                 },
-                Tip = "{slap} a pest in your team's lots for a bounty. The street's double yellow line is a wall for people: nobody crosses.",
+                Tip = "{slap} a pest in your team's alleys for a bounty. The street's double yellow line is a wall for people: nobody crosses.",
                 Team = "Teams",
             },
             Settings = new[]
@@ -58,7 +58,7 @@ namespace SmuckoDome.Modes.TowerWars
                 {
                     ["id"] = "gold", ["label"] = "STARTING GOLD", ["default"] = "normal", ["applies"] = "level",
                     ["choices"] = new List<object?> { new List<object?> { "normal", "NORMAL" }, new List<object?> { "rich", "RICH (x2)" } },
-                    ["help"] = "RICH: every lot starts with twice the gold.",
+                    ["help"] = "RICH: every alley starts with twice the gold.",
                 },
                 new GdDict<string, object?> { ["use"] = "bots" },
             },
@@ -83,8 +83,8 @@ namespace SmuckoDome.Modes.TowerWars
         public override void Configure()
         {
             base.Configure();
-            Title = "TEAM LINE TOWER WARS";
-            Blurb = "Maze your lot, send pests at theirs, keep your flamingos standing.";
+            Title = "TEAM RAT RACE";
+            Blurb = "Block your alley, send vermin down theirs, keep your neon lit.";
             KillY = -6.0;
             CamDist = 27.0;
             CamDistMax = 40.0;   // (line_tower_wars.gd:212 / team_line_tower_wars.gd:243 cam_dist_max)
@@ -144,14 +144,14 @@ namespace SmuckoDome.Modes.TowerWars
                     Build.Box(transform, V(G.Cols * G.Cell + 0.4, 0.015, 0.25), V(lx, 0.02, G.GridTop - 0.12), new Rgba(0.55f, 0.42f, 0.3f), default, false);
                     Build.Box(transform, V(G.Pitch - 0.4, 0.02, 4.4), V(lx, 0.014, (G.GridBot + WalkZ - 1.5) * 0.5), new Rgba(0.8f, 0.62f, 0.48f), default, false);
                     Build.Box(transform, V(G.Pitch - 0.4, 0.025, 0.3), V(lx, 0.02, G.GridBot + 0.35), col.Lerp(White, 0.3f), default, false);
-                    Build.Box(transform, V(10.0, 4.0, 6.0), V(lx, 2.0, WalkZ + 14.0), new Rgba(0.82f, 0.78f, 0.7f));   // (the house)
+                    Build.Box(transform, V(10.0, 4.0, 6.0), V(lx, 2.0, WalkZ + 14.0), new Rgba(0.2f, 0.19f, 0.2f));   // (the house)
                     foreach (double s in new[] { -1.0, 1.0 })
                         Build.Box(transform, V(0.3, 1.6, 0.3), V(lx + s * (G.Cols * G.Cell * 0.5 + 0.3), 0.8, G.GridTop - 0.3), Wood);
                     // the yard sign (owner name, filled in by the client state: :481-482). Godot's is a billboard; here it
                     // stands across its own lane (facing the yard, readable from both sides), so seen at an angle across
                     // the road it narrows with the lane instead of running into the next yard's sign (audit #11)
                     // the yard across the road sees its back: it turns to read the right way round (was mirrored)
-                    if (Build.LabelText(transform, "", V(lx, 2.6, G.GridTop - 0.6), 96, col.Lightened(0.35), false) is WorldText sg)
+                    if (Build.LabelText(transform, "", V(lx, 1.9, G.GridTop - 0.6), 40, col.Lightened(0.35), false) is WorldText sg)
                     {
                         sg.FaceViewer = true;
                         _signs[L] = sg;
@@ -159,12 +159,12 @@ namespace SmuckoDome.Modes.TowerWars
                 }
                 if (!Game.Roster.Dedicated)
                 {
-                    var fl = new Rgba(1.0f, 0.45f, 0.7f);
                     for (int k = 0; k < 60; k++)
                     {
                         var fp = V(f * (1.2 + (k % 6) * 0.9), 0, -17.5 + (k / 6) * 0.95);
-                        var go = Build.Box(transform, V(0.18, 0.16, 0.32), fp + V(0, 0.58, 0), fl, default, false);
-                        Build.Box(go.transform, V(0.05, 0.5, 0.05), fp + V(0, 0.25, 0), new Rgba(0.2f, 0.2f, 0.2f), default, false);
+                        var r = RatMesh.Put(transform, RatRigs.Neon(true), fp.ToUnity(), "neon", false);
+                        RatMesh.Set(r, Vector4.zero, t == 0 ? (k % 3 == 1 ? new Color(1f, 0.45f, 0.1f, 1f) : new Color(1f, 0.12f, 0.2f, 1f)) : (k % 3 == 1 ? new Color(0.15f, 0.8f, 1f, 1f) : new Color(0.15f, 0.35f, 1f, 1f)));
+                        var go = r.gameObject;
                         _flamingos[t].Add(go);
                     }
                 }
@@ -222,11 +222,17 @@ namespace SmuckoDome.Modes.TowerWars
         public TltwTextMsg CText = new TltwTextMsg();
         sealed class PestVis
         {
-            public GameObject? Go;
-            public int K, St, Hp;
+            public int K, St, Hp, Id;
             public Vec3 Pos, Vel;
         }
         readonly Dictionary<int, PestVis> _cv = new Dictionary<int, PestVis>();
+        /// <summary>The vermin as they are seen (null where nothing draws), what flies at them, and the towers' looks by their prop.</summary>
+        RatPests? _rats;
+        TwShots? _shots;
+        readonly Dictionary<int, (RatRig? R, int Key)> _rigs = new Dictionary<int, (RatRig?, int)>();
+        readonly Dictionary<int, RatRig> _rigAt = new Dictionary<int, RatRig>();
+        readonly List<int> _old = new List<int>();
+        Vec3 Seen(PestVis v) => _rats?.At(v.Id) is Vector3 p ? p.ToGd() : v.Pos;
         readonly Dictionary<int, double> _gone = new Dictionary<int, double>();
         double _cnow;
         public int PacketsSeen, ShotsSeen, DeadSeen, LeaksSeen, StatesSeen, TextsSeen, PestsDrawn;
@@ -268,10 +274,10 @@ namespace SmuckoDome.Modes.TowerWars
         {
             foreach (var kv in _signs)
             {
-                string txt = "SOLD\n(nobody home)";
+                string txt = "";
                 foreach (var (l, nm) in CText.Names)
                     if (l == kv.Key)
-                        txt = nm.ToUpperInvariant() + "'S YARD";
+                        txt = nm.ToUpperInvariant();
                 kv.Value.Text = txt;
             }
         }
@@ -282,10 +288,15 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 int up = CTeamLives(t);
                 if (_livesLbl[t] is WorldText ll)
-                    ll.Text = TeamRules.TeamNames[t] + " FLAMINGOS: " + up;   // (:2587-2588)
+                    ll.Text = TeamRules.TeamNames[t] + "  " + up;   // (:2587-2588)
                 for (int k = 0; k < _flamingos[t].Count; k++)
                     if (_flamingos[t][k] != null)
-                        _flamingos[t][k].SetActive(k < up);
+                    {
+                        var mf = _flamingos[t][k].GetComponent<MeshFilter>();
+                        var want = RatRigs.Neon(k < up);
+                        if (mf.sharedMesh != want)
+                            mf.sharedMesh = want;
+                    }
             }
         }
 
@@ -295,6 +306,8 @@ namespace SmuckoDome.Modes.TowerWars
             PacketsSeen++;
             _cnow = Now;
             bool draw = !Game.Roster.Dedicated;
+            if (draw)
+                (_rats ??= new RatPests(transform, SnapT, 2.0f, (float)(G.Cell / 1.3))).Packet();
             for (int j = 0; j < data.Length / 10; j++)
             {
                 int o = j * 10;
@@ -307,15 +320,7 @@ namespace SmuckoDome.Modes.TowerWars
                 {
                     if (_sndReady && draw && T.Creeps[Math.Min(kk & 15, T.Creeps.Length - 1)].Boss)
                         TwSfx.Boss(pos, InMyYard(pos), "whistle");   // the HOA board walks in (P4-TW-29)
-                    v = new PestVis { K = kk & 15, St = kk >> 4, Pos = pos };
-                    if (draw)
-                    {
-                        var cd = T.Creeps[Math.Min(kk & 15, T.Creeps.Length - 1)];
-                        float s = (float)(0.45 * (cd.Sc ?? 1.0));
-                        var col = TeamColors[Math.Clamp(kk >> 4, 0, 1)].Lerp(new Rgba(0.5f, 0.45f, 0.4f), 0.5f);
-                        v.Go = Build.Box(transform, V(s, s, s), pos + V(0, s * 0.5, 0), col, default, false);
-                        v.Go.name = "Pest" + id;
-                    }
+                    v = new PestVis { K = kk & 15, St = kk >> 4, Pos = pos, Id = id };
                     _cv[id] = v;
                     PestsDrawn++;
                 }
@@ -323,11 +328,10 @@ namespace SmuckoDome.Modes.TowerWars
                 {
                     var dv = pos - v.Pos;
                     v.Vel = dv.Length() < 2.0f ? dv / (float)SnapT : Vec3.Zero;
-                    if (dv.Length() >= 2.0f && v.Go != null)
-                        v.Go.transform.position = pos.ToUnity();
                     v.Pos = pos;
                 }
                 v.Hp = hp;
+                _rats?.Say(id, RatVermin.Tltw[Math.Min(v.K, RatVermin.Tltw.Length - 1)], G.LaneAt(pos.X), T.Creeps[Math.Min(v.K, T.Creeps.Length - 1)].Air ? new Vec3(pos.X, 0f, pos.Z) : pos, hp / 255f, (data[o + 9] & 1) != 0, T.Creeps[Math.Min(v.K, T.Creeps.Length - 1)].Boss);
             }
             ShotsSeen += shots.Length / 2;
             if (draw)
@@ -349,11 +353,10 @@ namespace SmuckoDome.Modes.TowerWars
                 {
                     if (!Game.Roster.Dedicated && x >> 16 == 0)
                     {
-                        var at = (v.Go != null ? v.Go.transform.position.ToGd() : v.Pos) + new Vec3(0, 0.3f, 0);
+                        var at = Seen(v);
                         TwSfx.PestDied(at, InMyYard(at));   // (a leak's alarm comes from the server, to the yard's owner)
                     }
-                    if (v.Go != null)
-                        Destroy(v.Go);
+                    _rats?.Gone(id, x >> 16 == 0);
                     _cv.Remove(id);
                 }
             }
@@ -366,14 +369,46 @@ namespace SmuckoDome.Modes.TowerWars
             HudTick(dt);   // (the HUD's view, TltwMode.Hud.cs)
             if (!Game.IsServer)
                 Now += dt;
-            foreach (var v in _cv.Values)
+            RigTick();
+            if (_rats != null)
             {
-                if (v.Go == null)
+                _rats.Frame((float)dt);
+                foreach (var kv in _rigAt)
+                    kv.Value.Frame((float)dt, _rats);
+            }
+            _shots?.Frame((float)dt);
+        }
+
+        /// <summary>The towers are frozen props: each new one gets its rig in place of its box, as soon as it's there.</summary>
+        void RigTick()
+        {
+            if (Game.Roster.Dedicated)
+                return;
+            foreach (var kv in Game.Entities)
+            {
+                if (_rigs.ContainsKey(kv.Key) || !(kv.Value is PropBody pb) || !pb.Valid || !pb.Data.TryGetValue("tw", out var d) || !(d is List<object?> l) || l.Count < 6)
                     continue;
-                var at = v.Go.transform.position;
-                var want = v.Pos.ToUnity();
-                var p = Vector3.MoveTowards(at, want, (float)(Math.Max(v.Vel.Length(), 1.0) * 1.5 * dt));
-                v.Go.transform.position = new Vector3(p.x, want.y + v.Go.transform.localScale.y * 0.5f, p.z);
+                int L = (int)GdVar.Int(l[0]), ci = (int)GdVar.Int(l[1]), k = (int)GdVar.Int(l[2]), lvl = (int)GdVar.Int(l[3]), busy = (int)GdVar.Int(l[5]);
+                foreach (var r0 in pb.GetComponentsInChildren<Renderer>())
+                    r0.enabled = false;
+                double h = pb.Data.TryGetValue("size", out var sz) && sz is List<object?> s3 && s3.Count >= 3 ? GdVar.Float(s3[1]) : 0.0;
+                var rig = RatRig.Put(pb.transform, new Vector3(0, (float)(-h * 0.5), 0), RatRigs.OfTltw(k, lvl), busy, (float)(G.Cell / 1.3), "rig");
+                rig.Lane = L;
+                if (busy != 1)
+                    rig.Read(TltwRules.Ts(k, lvl));
+                int key = L * G.N + ci;
+                _rigs[kv.Key] = (rig, key);
+                _rigAt[key] = rig;
+            }
+            _old.Clear();
+            foreach (var kv in _rigs)
+                if (kv.Value.R == null || kv.Value.R.Go == null)
+                    _old.Add(kv.Key);
+            foreach (int e in _old)
+            {
+                if (_rigAt.TryGetValue(_rigs[e].Key, out var at) && at.Go == null)
+                    _rigAt.Remove(_rigs[e].Key);
+                _rigs.Remove(e);
             }
         }
     }

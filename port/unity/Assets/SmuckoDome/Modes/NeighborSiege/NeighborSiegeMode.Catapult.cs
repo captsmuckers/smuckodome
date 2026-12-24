@@ -181,9 +181,9 @@ namespace SmuckoDome.Modes.NeighborSiege
             c.Cd = S.Owned[t].Has("reload") ? R.QuickReload : R.Reload;
             if (Arm[t] != null)
                 Arm[t]!.Collides = false;   // (don't bat the payload while it swings)
-            Game.Fx("poof", sh.From, 1.3);
+            Game.Fx("poof", sh.From, 0.6);   // (1.3 hid the yard and the shot from whoever fired it)
             if (flown == 0)
-                Game.Announce(TeamNames[t] + " fired an empty bucket! It reloads from the junk pile");
+                Game.Announce(TeamNames[t] + " fired an empty bucket! It reloads from the scrap heap");
         }
 
         /// <summary>neighbor_siege.gd:1077-1126 _cat_tick.</summary>

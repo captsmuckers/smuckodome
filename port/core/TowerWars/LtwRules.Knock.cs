@@ -54,7 +54,7 @@ namespace SmuckoDome.Core.TowerWars
             l.Rq.Clear();
             l.OutAt = m.Clock;
             List<int> left = AliveLanes(m);
-            m.Said.Add(GdFormat.F("%s's yard is OVERRUN! %d yard%s left", l.Name, left.Count, left.Count == 1 ? "" : "s"));
+            m.Said.Add(GdFormat.F("%s's alley is OVERRUN! %d alley%s left", l.Name, left.Count, left.Count == 1 ? "" : "s"));
         }
     }
 }

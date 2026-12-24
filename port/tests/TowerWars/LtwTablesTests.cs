@@ -33,10 +33,10 @@ namespace SmuckoDome.Core.Tests.TowerWars
             if (c.Sc != null) d["sc"] = c.Sc.Value;
             if (c.Col != null) d["col"] = new List<double> { c.Col.Value.R, c.Col.Value.G, c.Col.Value.B, c.Col.Value.A };
             return d;
-        }, Tol.Float32);
+        }, Tol.Float32, names: RatRaceNames.Ltw);
 
         [Test]
-        public void Stat() => Golden.Run("ltw_rules", "stat", item => LtwRules.Stat(item.In.Int("k"), item.In.Int("lv")), Tol.Exact);
+        public void Stat() => Golden.Run("ltw_rules", "stat", item => LtwRules.Stat(item.In.Int("k"), item.In.Int("lv")), Tol.Exact, names: RatRaceNames.Ltw);
 
         [Test]
         public void Misc() => Golden.Run("ltw_rules", "misc", item =>
@@ -54,6 +54,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 default:
                     return LtwRules.BoldAt(item.In.Double("t"));
             }
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

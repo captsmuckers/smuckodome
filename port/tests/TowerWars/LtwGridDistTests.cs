@@ -18,10 +18,10 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 return new List<double> { v.X, v.Y };
             }
             return LtwGrid.CellAt(item.In.Double("lx"), item.In.Double("lz"));
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
 
         [Test]
         public void Dist() => Golden.Run("tw_grid", "ltw_dist", item =>
-            TwGridData.Nums(LtwGrid.ComputeDist(TwGridData.Bytes(item.In, "kinds"))), Tol.Exact);
+            TwGridData.Nums(LtwGrid.ComputeDist(TwGridData.Bytes(item.In, "kinds"))), Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

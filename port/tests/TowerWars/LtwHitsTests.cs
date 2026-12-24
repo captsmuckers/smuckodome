@@ -19,7 +19,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 creeps[d.Id] = d;
             LtwRules.OnHit(d, LtwTestData.Stat(item.In.Get("S")), item.In.Double("mul"), item.In.Int("li"), creeps);
             return LtwTestData.PestOut(d);
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
 
         [Test]
         public void Bounce() => Golden.Run("ltw_rules", "bounce", item =>
@@ -33,6 +33,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 outs.Add(LtwTestData.PestOut(d));
             }
             return outs;
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

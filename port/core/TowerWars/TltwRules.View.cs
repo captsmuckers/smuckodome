@@ -36,7 +36,7 @@ namespace SmuckoDome.Core.TowerWars
             for (int t = 0; t < Math.Min(2, tm.Count); t++)
                 lives.Add(new GdDict<string, object?>
                 {
-                    ["text"] = TltwTables.TeamNames[t] + "  " + tm[t].Lives + " flamingos", ["v"] = (double)tm[t].Lives / Math.Max(1.0, tm[t].Max), ["c"] = TeamCol(t),
+                    ["text"] = TltwTables.TeamNames[t] + "  " + tm[t].Lives + " lights", ["v"] = (double)tm[t].Lives / Math.Max(1.0, tm[t].Max), ["c"] = TeamCol(t),
                 });
             o["lives"] = lives;
             long el = cs.El;
@@ -60,7 +60,7 @@ namespace SmuckoDome.Core.TowerWars
             {
                 rows.Add(new GdDict<string, object?>
                 {
-                    ["name"] = TltwTables.TeamNames[t] + "  " + tm[t].Lives + " flamingos", ["c"] = TeamCol(t),
+                    ["name"] = TltwTables.TeamNames[t] + "  " + tm[t].Lives + " lights", ["c"] = TeamCol(t),
                     ["v"] = new List<object?> { tm[t].N, "+" + tm[t].Inc }, ["head"] = true, ["out"] = tm[t].Lives <= 0,
                 });
                 for (int L = t * TltwGrid.MaxLanes; L < (t + 1) * TltwGrid.MaxLanes; L++)
@@ -73,12 +73,12 @@ namespace SmuckoDome.Core.TowerWars
                     });
                 }
             }
-            o["board"] = new GdDict<string, object?> { ["title"] = "YARDS", ["cols"] = new List<object?> { "Pests", "Income" }, ["rows"] = rows };
+            o["board"] = new GdDict<string, object?> { ["title"] = "ALLEYS", ["cols"] = new List<object?> { "Pests", "Income" }, ["rows"] = rows };
             var mine = cs.Me.Has(myPid) ? cs.Me[myPid] : null;
             if (!v.HasBody || mine == null)
             {
                 o["res"] = new List<object?>();
-                o["port"] = new GdDict<string, object?> { ["glyph"] = "face", ["c"] = new Rgba(0.8f, 0.8f, 0.85f), ["title"] = "Watching", ["sub"] = "No yard of your own this match" };
+                o["port"] = new GdDict<string, object?> { ["glyph"] = "face", ["c"] = new Rgba(0.8f, 0.8f, 0.85f), ["title"] = "Watching", ["sub"] = "No alley of your own this match" };
                 o["card"] = new GdDict<string, object?> { ["title"] = "", ["items"] = new List<object?>() };
                 return o;
             }
@@ -113,7 +113,7 @@ namespace SmuckoDome.Core.TowerWars
             if (v.Page == 1 && team >= 0 && team < tm.Count)
             {
                 bp = CardHoa(v, items, team, gold, tm[team]);
-                title = v.Sel < 0 ? "HOA BOARD" : title;
+                title = v.Sel < 0 ? "THE BACK ROOM" : title;
             }
             else
                 bp = CardSends(v, items, SendFromClient(v, laneAt, myL), gold, mine);
@@ -132,7 +132,7 @@ namespace SmuckoDome.Core.TowerWars
                 port = new GdDict<string, object?>
                 {
                     ["glyph"] = "face", ["c"] = TeamCol(tc).Lerp(new Rgba(1, 1, 1), 0.2f), ["title"] = v.PnameOf(myPid),
-                    ["sub"] = TltwTables.TeamNames[tc] + " team  ·  your yard: " + (hot ? inside + " pests in, " + gate + " at the gate" : "all quiet"),
+                    ["sub"] = TltwTables.TeamNames[tc] + " team  ·  your alley: " + (hot ? inside + " pests in, " + gate + " at the gate" : "all quiet"),
                     ["stats"] = new List<object?>
                     {
                         new List<object?> { "Gold", "$" + gold }, new List<object?> { "Income", "+" + mine.Inc }, new List<object?> { "Pests", (inside + gate).ToString() },

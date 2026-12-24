@@ -24,6 +24,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 default:
                     return TltwGrid.CiAt(item.In.Int("L"), item.In.Double("x"), item.In.Double("z"));
             }
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

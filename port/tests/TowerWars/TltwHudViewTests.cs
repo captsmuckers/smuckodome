@@ -27,6 +27,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             v.Many = a.IntList("many");
             v.Placing = a.Int("placing");
             return new Dictionary<string, object?> { ["view"] = LtwCardData.J(TltwRules.View(v, a.Int("lane_at"))) };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

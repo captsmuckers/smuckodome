@@ -13,7 +13,7 @@ namespace SmuckoDome.Core.TowerWars
             if (!l.Alive)
                 return "you're out";
             if (m.Picking || kind < 1 || kind >= LtwTables.Towers.Count || RaceOfKind(kind) != l.Race)
-                return "not one of your race's gadgets";
+                return "not one of your crew's rigs";
             long cost = ((long[])LtwTables.Towers[kind]["cost"]!)[0];
             if (l.Gold < cost)
                 return GdFormat.F("not enough gold ($%d)", cost);

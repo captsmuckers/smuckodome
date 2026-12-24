@@ -12,16 +12,14 @@ namespace SmuckoDome.Modes.TowerWars
 {
     /// <summary>
     /// P4-TW-29 (LTW): the client's sounds and shots (line_tower_wars.gd 2296-2309 _state_sounds, 2663-2724 _projectile and
-    /// its flight): your payout and finished research, a launch per shot in the pest packet and a ball flying to the pest
-    /// (a lob, 0.08-0.4 s) that sounds its special where it lands; over 80 in the air, the hit is at once.
+    /// its flight): your payout and finished research, a launch per shot in the pest packet and what the rig shoots flying to
+    /// the pest (0.08-0.4 s, TwShots.cs), which sounds its special where it lands; over 80 in the air, the hit is at once.
     /// </summary>
     public sealed partial class LtwMode
     {
         bool _sndReady;   // (the first pest packet after joining doesn't honk for trucks already walking)
         int _sndCit = -1;
         int[] _sndRes = Array.Empty<int>();
-        sealed class Proj { public GameObject? Go; public Vec3 From, To; public double T, Dur; public GdDict<string, object?> S = null!; }
-        readonly List<Proj> _proj = new List<Proj>();
         /// <summary>(labs) projectiles launched.</summary>
         public int ProjSeen;
 
@@ -49,8 +47,8 @@ namespace SmuckoDome.Modes.TowerWars
             _sndRes = res;
         }
 
-        /// <summary>line_tower_wars.gd 2663-2694 _projectile: the launch sound and a ball from the gadget to the pest.</summary>
-        void Projectile(int li, int c, int k, Vec3 to)
+        /// <summary>line_tower_wars.gd 2663-2694 _projectile: the rig turns and kicks, the launch sounds, the shot flies.</summary>
+        void Projectile(int li, int c, int k, int id, Vec3 to)
         {
             var cc = G.CellCenter(c);
             var from = new Vec3((float)(LaneX(li, NLanes) + cc.X), 0.9f, cc.Y);
@@ -58,55 +56,22 @@ namespace SmuckoDome.Modes.TowerWars
             ProjSeen++;
             if (S.Count > 0)
                 TwSfx.Fire(from, S);
-            if (_proj.Count > 80)
+            var shot = RatShot.None;
+            var mouth = from.ToUnity();
+            if (li < TNodes.Count && TNodes[li].TryGetValue(c, out var node) && node.R.L != null)
+            {
+                node.R.Fired(id, to.ToUnity());
+                shot = node.R.L.Shot;
+                mouth = node.R.Muzzle;
+            }
+            _shots ??= new TwShots(transform, _rats);
+            if (_shots.Count > TwShots.Max)
             {
                 if (S.Count > 0)
-                    TwSfx.Hit(to + new Vec3(0, 0.4f, 0), S);   // (no ball to fly: it lands now)
+                    TwSfx.Hit(to, S);   // (too many in the air: it lands now)
                 return;
             }
-            var col = new Color(0.4f, 0.75f, 1.0f);
-            float r = 0.09f;
-            if (k > Races.Slots && S.Get("dt", null) is string dt)
-            {
-                var dc = Races.DtColor(dt);
-                col = new Color(dc.R, dc.G, dc.B);
-                r = TwSfx.Num(S.Get("splash", 0.0)) > 0.0 ? 0.15f : 0.1f;
-            }
-            GameObject? go = null;
-            if (!Game.Roster.Dedicated)
-            {
-                go = Mats.Prim(PrimitiveType.Sphere);
-                var colr = go.GetComponent<Collider>();
-                if (colr != null)
-                    DestroyImmediate(colr);   // (never in the physics, not even for a step)
-                go.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(col);
-                go.transform.SetParent(transform, false);
-                go.transform.localScale = Vector3.one * r * 2f;
-                go.transform.position = from.ToUnity();
-            }
-            _proj.Add(new Proj { Go = go, From = from, To = to + new Vec3(0, 0.4f, 0), Dur = Math.Clamp(Vec3.Distance(from, to) / 14.0, 0.08, 0.4), S = S });
-        }
-
-        /// <summary>line_tower_wars.gd 2710-2723: the balls fly (a lob) and land with their special.</summary>
-        void ProjTick(double dt)
-        {
-            for (int j = _proj.Count - 1; j >= 0; j--)
-            {
-                var p = _proj[j];
-                p.T += dt;
-                double t = p.T / p.Dur;
-                if (t >= 1.0)
-                {
-                    if (p.S.Count > 0)
-                        TwSfx.Hit(p.To, p.S);   // lands: splash, chain, stun, chill, boing or a soft hit
-                    if (p.Go != null)
-                        Destroy(p.Go);
-                    _proj.RemoveAt(j);
-                    continue;
-                }
-                if (p.Go != null)
-                    p.Go.transform.position = (Vec3.Lerp(p.From, p.To, (float)t) + new Vec3(0, (float)(Math.Sin(t * Math.PI) * 0.6), 0)).ToUnity();
-            }
+            _shots.Fire(shot, mouth, id, to.ToUnity(), S, Math.Clamp(Vec3.Distance(from, to) / 14.0, 0.08, 0.4));
         }
     }
 }

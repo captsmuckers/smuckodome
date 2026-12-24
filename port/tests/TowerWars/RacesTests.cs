@@ -96,18 +96,18 @@ namespace SmuckoDome.Core.Tests.TowerWars
             mult = Races.Mult.Select(kv => new List<object?> { kv.Key, kv.Value.Select(a => new List<object?> { a.Key, a.Value }).ToList() }).ToList(),
             races = Races.RaceInfos.Select(r => new { id = r.Id, name = r.Name, col = Col(r.Col), tag = r.Tag, lines = r.Lines }).ToList(),
             research = Races.Research,
-        });
+        }, names: RatRaceNames.Ltw);
 
         [Test]
         public void Towers() => Golden.Run("tower_wars", "towers", item =>
-            TowerRow(Races.Towers[item.In.Int("r")][item.In.Int("s")]));
+            TowerRow(Races.Towers[item.In.Int("r")][item.In.Int("s")]), names: RatRaceNames.Ltw);
 
         [Test]
         public void TowerShape() => Assert.That(Races.Towers.Select(r => r.Length), Is.EqualTo(new[] { 5, 5, 5, 5 }));
 
         [Test]
         public void Branch() => Golden.Run("tower_wars", "branch", item =>
-            BranchRow(Races.Branch[item.In.Int("r")][item.In.Int("s")][item.In.Int("b")]));
+            BranchRow(Races.Branch[item.In.Int("r")][item.In.Int("s")][item.In.Int("b")]), names: RatRaceNames.Ltw);
 
         [Test]
         public void TeamTower() => Golden.Run("tower_wars", "team_tower", item =>
@@ -126,6 +126,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 Amp = item.In.Double("amp"), Aura = item.In.Double("aura"), Haste = item.In.Double("haste"), Gold = item.In.Long("gold"),
             };
             return new { special_lines = Races.SpecialLines(s), shoots = Races.Shoots(s) };
-        });
+        }, names: RatRaceNames.Ltw);
     }
 }

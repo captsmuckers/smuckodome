@@ -15,6 +15,10 @@ namespace SmuckoDome.Core.Tests.Yard
 {
     public class YardVoteTests
     {
+        /// <summary>(2026-12-23: LINE / TEAM LINE TOWER WARS are RAT RACE and TEAM RAT RACE now)</summary>
+        static readonly (string Old, string New)[] RatRace =
+            { ("TOWER WARS (FREE-FOR-ALL)", "RAT RACE"), ("TOWER WARS (TEAMS)", "TEAM RAT RACE"), ("TOWER WARS", "RAT RACE") };
+
         /// <summary>The exporter's shims: Net.players (roster), game.players_by_peer (bodies), host 1; Net's calls
         /// come before game's in each step (the exporter concatenates Net._x_log + game._x_log).</summary>
         sealed class Room : IYardRoom
@@ -91,7 +95,7 @@ namespace SmuckoDome.Core.Tests.Yard
                 name = v.NameOf(id), filter = YardVote.FilterOf(id), random_name = YardVote.RandomName(id), quick = v.IsQuick(id),
                 length = v.LengthOf(id), players = v.PlayersOf(id), fits, note, entry = YardVote.EntryOf(id), type = v.TypeOf(id),
             };
-        }, names: Renamed.Kart);
+        }, names: Renamed.Kart.Concat(RatRace).ToArray());
 
         [Test]
         public void Pools() => Golden.Run("yard_vote", "pools", item =>
@@ -102,7 +106,7 @@ namespace SmuckoDome.Core.Tests.Yard
             int n = item.In.Int("n");
             string pick = v.RandomPick(f, n);
             return new { pool = v.Pool(f, n), pool_random = v.Pool(f, n, true), pick, next_randi = rng.Randi() };
-        });
+        }, names: RatRace);
 
         [Test]
         public void Votes() => Golden.Run("yard_vote", "votes", item =>
@@ -150,7 +154,7 @@ namespace SmuckoDome.Core.Tests.Yard
                 });
             }
             return new { steps, next_randi = rng.Randi() };
-        }, names: Renamed.Kart);
+        }, names: Renamed.Kart.Concat(RatRace).ToArray());
 
         /// <summary>Port-only Installed filter: a build without TOWER WARS and LUNCH WARS never lists, pools or picks them.</summary>
         [Test]

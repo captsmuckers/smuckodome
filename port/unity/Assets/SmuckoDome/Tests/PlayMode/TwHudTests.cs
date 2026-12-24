@@ -78,7 +78,7 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return srv.UntilTicks(() => c.Cs.HasMe && c.Cs.MeL == s.L && c.TextsSeen > 0 && c.UiView != null, 10, "my state, the names, the view");
                 var v = c.UiView!;
                 Assert.AreEqual(2, L(v["lives"]).Count, "both teams' flamingo bars");
-                StringAssert.EndsWith(" flamingos", (string)D(L(v["lives"])[0])["text"]!);
+                StringAssert.EndsWith(" lights", (string)D(L(v["lives"])[0])["text"]!);
                 var rows = L(D(v["board"])["rows"]);
                 Assert.AreEqual(true, D(rows[0])["head"], "the board starts with a team's head row");
                 Assert.AreEqual("BUILD  ·  SEND", (string)D(v["card"])["title"]!);
@@ -88,7 +88,7 @@ namespace SmuckoDome.Tests.PlayMode
                 int hp = TSlotOf(c, TwHud.A_PAGE + 1);
                 Assert.GreaterOrEqual(hp, 0, "the HOA tab");
                 c.TwUi!.Press(hp);
-                yield return srv.UntilTicks(() => (string)D(c.UiView!["card"])["title"]! == "HOA BOARD", 2, "the HOA board");
+                yield return srv.UntilTicks(() => (string)D(c.UiView!["card"])["title"]! == "THE BACK ROOM", 2, "the HOA board");
                 s.Gold += 2000;
                 yield return srv.UntilTicks(() => c.Cs.MeGold >= 2000, 5, "the gold on the client");
                 int hoa = -1;
@@ -268,7 +268,7 @@ namespace SmuckoDome.Tests.PlayMode
                 if (c.NLanes > 1)
                 {
                     ui.ClickWorld(At((li + 1) % c.NLanes, 40), false, false);
-                    Assert.AreEqual("Build in your own yard", ui.LastGhost.Why);
+                    Assert.AreEqual("Build in your own alley", ui.LastGhost.Why);
                 }
                 int c1 = 8 * LtwGrid.Cols + 5, c2 = 8 * LtwGrid.Cols + 3;
                 ui.ClickWorld(At(li, c1), true, false);
@@ -509,7 +509,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(TwHud.A_BUILD, ui.Placing, "placing the first tower");
                 int enemy = (1 - s.L / TltwGrid.MaxLanes) * TltwGrid.MaxLanes;
                 ui.ClickWorld(At(enemy, 40), false, false);
-                Assert.AreEqual("Build in your team's yards", ui.LastGhost.Why);
+                Assert.AreEqual("Build in your team's alleys", ui.LastGhost.Why);
                 int ci = 8 * TltwGrid.Cols + 3, key = s.L * TltwGrid.N + ci;
                 ui.ClickWorld(At(s.L, ci), false, false);
                 Assert.IsTrue(ui.LastGhost.Ok, "a free cell (" + ui.LastGhost.Why + ")");
@@ -556,7 +556,7 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.AreNotEqual(mt!.Cost, ft!.Cost, "theirs names its yard, not your upgrade price");
                     yield return srv.UntilTicks(() => c.UiMap != null && c.UiMap.Towers.Count >= 2, 5, "the minimap");
                     Assert.AreEqual(c.UiOcc.Count, c.UiMap!.Towers.Count, "every tower this peer sees");
-                    StringAssert.Contains("flamingos", c.TwUi!.MapHover(At(s.L, ci).X, 0)!.Lines[0], "the yard's team line");
+                    StringAssert.Contains("lights", c.TwUi!.MapHover(At(s.L, ci).X, 0)!.Lines[0], "the yard's team line");
                 }
                 finally
                 {

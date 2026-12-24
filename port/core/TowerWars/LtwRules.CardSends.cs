@@ -64,7 +64,7 @@ namespace SmuckoDome.Core.TowerWars
                     GdFormat.F("Stock %d / %d, one more every %ds", st, cd.Stock, (long)cd.Rs),
                 };
                 if (cd.Heavy)
-                    tip.Insert(2, "Heavy: trampolines can't bounce it, slows work half as well");
+                    tip.Insert(2, "Heavy: mattresses can't throw it, slows work half as well");
                 items[6 + slot] = new GdDict<string, object?>
                 {
                     ["a"] = (long)(LtwHudIds.ASend + slot),
@@ -105,7 +105,7 @@ namespace SmuckoDome.Core.TowerWars
                 {
                     new List<string> { "HP", GdFormat.F("%d", (long)(pc.Hp * bold)) },
                     new List<string> { "Speed", GdFormat.F("%.1f", pc.Spd) },
-                    new List<string> { "Armor", pc.Arm },
+                    new List<string> { "Armor", ArmWord(pc.Arm) },
                     new List<string> { "Lives", GdFormat.F("%d", pc.Lives) },
                     new List<string> { "Bounty", GdFormat.F("$%d", pc.Bounty) },
                     new List<string> { "Income", GdFormat.F("+%d", pc.Inc) },

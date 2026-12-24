@@ -300,7 +300,7 @@ namespace SmuckoDome.Tests.PlayMode
             var m = Load(srv);
             yield return null;
             Assert.IsNotNull(m.Scoring);
-            StringAssert.StartsWith("NEIGHBOR SIEGE", m.ResultsText());
+            StringAssert.StartsWith("GANG SIEGE", m.ResultsText());
         }
 
         /// <summary>GameSession.FinishMatch: a mode whose results throw logs it once and the server goes back to the yard

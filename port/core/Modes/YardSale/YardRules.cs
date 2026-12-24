@@ -82,15 +82,15 @@ namespace SmuckoDome.Core.Modes.YardSale
         /// <summary>game.gd:90-100 kind -&gt; [name, value, mass, fragility, weight], in this order.</summary>
         public static readonly GdDict<string, YsKind> Kinds = new GdDict<string, YsKind>
         {
-            ["radio"] = new YsKind("Radio", 15, 3.0, 0.6, 3),
-            ["plant"] = new YsKind("Potted plant", 10, 3.0, 1.0, 2),
-            ["gnome"] = new YsKind("Gnome", 20, 8.0, 0.0, 3),
-            ["lamp"] = new YsKind("Lamp", 30, 6.0, 0.8, 3),
+            ["radio"] = new YsKind("Boombox", 15, 3.0, 0.6, 3),
+            ["plant"] = new YsKind("Case of gin", 10, 3.0, 1.0, 2),
+            ["gnome"] = new YsKind("Bronze head", 20, 8.0, 0.0, 3),
+            ["lamp"] = new YsKind("Water pipe", 30, 6.0, 0.8, 3),
             ["guitar"] = new YsKind("Guitar", 40, 5.0, 0.6, 2),
-            ["speaker"] = new YsKind("Speaker", 35, 10.0, 0.5, 2),
-            ["tv"] = new YsKind("TV", 90, 18.0, 0.5, 2),
-            ["balloon"] = new YsKind("Helium balloon", 5, 0.5, 0.0, 1),
-            ["flamingo"] = new YsKind("Golden Flamingo", 120, 14.0, 0.0, 0),
+            ["speaker"] = new YsKind("One-armed bandit", 35, 10.0, 0.5, 2),
+            ["tv"] = new YsKind("Strongbox", 90, 18.0, 0.5, 2),
+            ["balloon"] = new YsKind("Skull balloon", 5, 0.5, 0.0, 1),
+            ["flamingo"] = new YsKind("Golden cobra", 120, 14.0, 0.0, 0),
         };
         /// <summary>game.gd:370-384 _half_height(_item_data(kind)) (from each kind's collision parts, float math).</summary>
         public static readonly GdDict<string, double> HalfH = new GdDict<string, double>
@@ -696,19 +696,19 @@ namespace SmuckoDome.Core.Modes.YardSale
             {
                 s.EvDone["flamingo"] = true;
                 var f = SpawnItem(s, "flamingo", Pedestal + new Vector3(0f, (float)PedH, 0f), g.Randf() * Tau, spawnEid);
-                s.Log.Add(new YsCall("say", Text: GdFormat.F("GOLDEN FLAMINGO  $%d", f.Value), Big: true));
+                s.Log.Add(new YsCall("say", Text: GdFormat.F("GOLDEN COBRA  $%d", f.Value), Big: true));
             }
             if (s.Clock >= s.Ev.Rain - RainWarnT && !s.EvDone.Has("warn"))
             {
                 s.EvDone["warn"] = true;
                 s.RainWarn = RainWarnT;
-                s.Log.Add(new YsCall("say", Text: GdFormat.F("RAIN IN %d!", (long)RainWarnT), Big: true));
+                s.Log.Add(new YsCall("say", Text: GdFormat.F("SPRINKLERS IN %d!", (long)RainWarnT), Big: true));
             }
             if (s.Clock >= s.Ev.Rain && !s.EvDone.Has("rain"))
             {
                 s.EvDone["rain"] = true;
                 s.RainT = RainLen;
-                s.Log.Add(new YsCall("say", Text: "RAIN!", Big: true));
+                s.Log.Add(new YsCall("say", Text: "SPRINKLERS!", Big: true));
             }
             if (s.RainWarn > 0.0)
                 s.RainWarn -= dt;
@@ -771,7 +771,7 @@ namespace SmuckoDome.Core.Modes.YardSale
             s.Soaked += n;
             s.Rains += 1;
             if (n > 0)
-                s.Log.Add(new YsCall("say", Text: GdFormat.F("SOGGY x%d", n)));
+                s.Log.Add(new YsCall("say", Text: GdFormat.F("WET x%d", n)));
         }
 
         /// <summary>game.gd:818-826 _spawn_barb: Barb at her gate ("barb" call), shopping after 1 s.</summary>
@@ -781,7 +781,7 @@ namespace SmuckoDome.Core.Modes.YardSale
             s.Log.Add(new YsCall("barb", s.Barb.Eid, V: s.Barb.Pos));
             s.BarbState = "shop";
             s.BarbRest = 1.0;
-            s.Log.Add(new YsCall("say", Text: "BARGAIN BARB!", Big: true));
+            s.Log.Add(new YsCall("say", Text: "VINNIE THE FENCE!", Big: true));
         }
 
         /// <summary>game.gd:829-886 _barb_tick: Barb walks to the nearest thing for sale (a random one of the nearest

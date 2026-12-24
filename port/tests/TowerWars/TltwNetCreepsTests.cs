@@ -16,6 +16,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             var chunks = TltwRules.CreepChunks(m).Select(c => (object)c.Select(b => (int)b).ToList()).ToList();
             Golden.Check(item, chunks, "chunks", Tol.Exact);
             return item.Out.ToObject();
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

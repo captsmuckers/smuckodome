@@ -17,7 +17,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
         {
             var d = TltwGrid.Flow(TwGridData.Bytes(item.In, "g"), item.In.Int("extra"));
             return new { d, open = TltwGrid.EntryOpen(d) };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
 
         [Test]
         public void NextWp() => Golden.Run("tw_grid", "tltw_wp", item =>
@@ -35,6 +35,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 ret, exit = cr.Exit, wc = cr.Wc, wx = cr.Wx, wz = cr.Wz, prog = cr.Prog, dir = new List<int> { cr.Dir.X, cr.Dir.Y },
                 after = (long)rnd.Randi(),
             };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

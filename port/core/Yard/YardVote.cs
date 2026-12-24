@@ -52,7 +52,7 @@ namespace SmuckoDome.Core.Yard
             new[] { "tug", "TUG OF WAR", "Teams" }, new[] { "siege", "NEIGHBOR SIEGE", "Teams" },
             new[] { "kart", "SMUCKODOME GRAND PRIX", "Free-for-all" }, new[] { "paintball", "BACKYARD PAINTBALL", "Teams" },
             new[] { "lunch", "LUNCH WARS", "Teams" },
-            new[] { "towers", "TOWER WARS", "Free-for-all / Teams" },
+            new[] { "towers", "RAT RACE", "Free-for-all / Teams" },
         };
         /// <summary>lobby.gd:17 TOWER_TYPES: [vote id, mode id, label].</summary>
         public static readonly string[][] TowerTypes = { new[] { "towers:ltw", "ltw", "FREE-FOR-ALL" }, new[] { "towers:tltw", "tltw", "TEAMS" } };
@@ -174,7 +174,7 @@ namespace SmuckoDome.Core.Yard
         {
             foreach (var t in TowerTypes)
                 if (t[0] == id || t[1] == id)
-                    return "TOWER WARS (" + t[2] + ")";
+                    return t[1] == "tltw" ? "TEAM RAT RACE" : "RAT RACE";
             foreach (var g in AllGames())
                 if (g[0] == id)
                     return g[1];

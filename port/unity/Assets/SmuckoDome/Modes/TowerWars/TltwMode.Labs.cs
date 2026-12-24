@@ -74,6 +74,7 @@ namespace SmuckoDome.Modes.TowerWars
             var m = M!;
             switch (Lab)
             {
+                case "tltw_show": LabShow(); break;
                 case "tltw_path": LabPath(); break;
                 case "tltw_build": LabBuild(); break;
                 case "tltw_towers": LabTowers(); break;
