@@ -77,13 +77,14 @@ namespace SmuckoDome.Game.World
         };
 
         static readonly Dictionary<string, GameObject?> _loaded = new Dictionary<string, GameObject?>();
-        static readonly List<(GameObject Go, float Until, string Fx)> _live = new List<(GameObject, float, string)>();
+        static readonly List<(GameObject Go, float Until, string Fx, float Born)> _live = new List<(GameObject, float, string, float)>();
 
         /// <summary>At most this many effects at once (a busy Tower Wars lane fires dozens a second).</summary>
         public const int MaxLive = 24;
         const float NearSq = 2.5f * 2.5f;
-        /// <summary>Within any two seconds, everywhere together: two explosions, four of the rest, six handfuls of chips.</summary>
-        static readonly CalmBudget _big = new CalmBudget(2), _small = new CalmBudget(4), _chips = new CalmBudget(6);
+        /// <summary>Within any two seconds near me and in sight: two explosions, four of the rest, six handfuls of chips are drawn
+        /// in full (<see cref="FxLimit"/>: one more shows a dim ring, never nothing).</summary>
+        static readonly FxLimit _big = new FxLimit(2), _small = new FxLimit(4), _chips = new FxLimit(6);
 
         /// <summary>An explosion or a burst of fire: large and bright.</summary>
         public static bool IsBig(string fx) => fx.Contains("explosion") || fx.StartsWith("fire_");
@@ -127,10 +128,15 @@ namespace SmuckoDome.Game.World
                 if (!Build.Draws)
                     return false;
                 Sweep();
-                if (_live.Count < MaxLive && _chips.Take(Time.time))
+                switch (Limit(_chips, row.Fx, pos))
                 {
-                    _live.Add((FxGrit.Throw(pos, Mathf.Max(0.05f, size * row.Scale), tint), Time.time + FxGrit.Life, row.Fx));
-                    Played++;
+                    case FxShow.Full:
+                        _live.Add((FxGrit.Throw(pos, Mathf.Max(0.05f, size * row.Scale), tint), Time.time + FxGrit.Life, row.Fx, Time.time));
+                        Played++;
+                        break;
+                    case FxShow.Soft:
+                        CalmFx.Ring(pos, Mathf.Clamp(0.7f * Mathf.Sqrt(size * row.Scale), 0.2f, 1.2f), tint ?? new Color(0.55f, 0.48f, 0.4f));
+                        break;
                 }
                 return true;
             }
@@ -138,13 +144,15 @@ namespace SmuckoDome.Game.World
             if (prefab == null)
                 return false;
             Sweep();
-            if (_live.Count >= MaxLive)
-                return true;   // (too many at once: this one is skipped, the old look isn't drawn either)
-            foreach (var l in _live)   // (one is playing here: hits in a row are one soft cloud, not a flicker of them)
-                if (l.Go != null && l.Fx == row.Fx && (l.Go.transform.position - pos).sqrMagnitude < NearSq)
+            bool big = IsBig(row.Fx);
+            switch (Limit(big ? _big : _small, row.Fx, pos))
+            {
+                case FxShow.Nothing:
+                    return true;   // (out of sight, or it's playing here already; the old look isn't drawn either)
+                case FxShow.Soft:
+                    CalmFx.Ring(pos, Mathf.Clamp((big ? 2.4f : 0.8f) * Mathf.Sqrt(size), 0.3f, 5f), tint ?? (big ? new Color(0.75f, 0.42f, 0.18f) : new Color(0.5f, 0.5f, 0.52f)));
                     return true;
-            if (!(IsBig(row.Fx) ? _big : _small).Take(Time.time))
-                return true;   // (enough of them have started in the last two seconds)
+            }
             var rot = dir.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(dir.normalized) : Quaternion.identity;
             var go = Object.Instantiate(prefab, pos, rot);
             go.transform.localScale = prefab.transform.localScale * Mathf.Max(0.05f, size * row.Scale);
@@ -164,11 +172,22 @@ namespace SmuckoDome.Game.World
                 go.AddComponent<NearFade>();   // (they're driven through at 100 km/h)
             life = Mathf.Min(life, 8f);
             Object.Destroy(go, life);
-            _live.Add((go, Time.time + life, row.Fx));
+            _live.Add((go, Time.time + life, row.Fx, Time.time));
             Played++;
             if (SmuckoDome.Game.Audio.AudioSystem.LogStarts)
                 Debug.Log("fx: " + evt + " (" + row.Fx + ") at " + pos.ToString("0.0") + " by " + SmuckoDome.Game.Audio.AudioSystem.Callers());
             return true;
+        }
+
+        /// <summary>How the effect fx at pos is shown now.</summary>
+        static FxShow Limit(FxLimit limit, string fx, Vector3 pos)
+        {
+            bool here = false;
+            foreach (var l in _live)   // (hits in a row are one soft cloud, not a flicker of them)
+                here |= l.Go != null && l.Fx == fx && Time.time - l.Born < FxLimit.Fresh && (l.Go.transform.position - pos).sqrMagnitude < NearSq;
+            var cam = UnityEngine.Camera.main;
+            var view = cam == null ? FxView.Near : FxLimit.View(pos, cam.transform.position, cam.transform.forward);
+            return limit.Next(view, here, _live.Count < MaxLive, Time.time);
         }
 
         /// <summary>
