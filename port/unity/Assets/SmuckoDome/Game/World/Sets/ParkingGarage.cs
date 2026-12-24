@@ -44,8 +44,13 @@ namespace SmuckoDome.Game.World.Sets
                 return;
             }
             var names = new[] { "sentai/car_a", "sentai/car_b", "sentai/car_c", "kart/car/sedan", "kart/car/suv", "kart/car/van", "kart/car/hatchback-sports" };
-            if (s.Model(names[s.Rng.Next(names.Length)], at, yaw, new Vector3(2.1f, 0, 0)) != null)
+            if (s.Model(names[s.Rng.Next(names.Length)], at, yaw, new Vector3(2.1f, 0, 0)) is GameObject g)
+            {
+                // (as they come they're toys fresh from the box, louder than the game in front of them: dust, soot, no wax)
+                float k = 0.24f + 0.1f * (Mathf.Abs(at.x * 7.3f + at.z * 3.1f) % 1f);
+                Scrapyard.Dirty(g, new Color(k * 1.08f, k * 0.98f, k * 0.86f), 0.1f);
                 return;
+            }
             s.Solid.M = Matrix4x4.identity;
             s.Solid.Wreck(at, new Vector3(1.8f, 1.4f, 4.3f), yaw, Scrapyard.Paints[s.Rng.Next(Scrapyard.Paints.Length)], s.Rng, 0.01f, true);
         }

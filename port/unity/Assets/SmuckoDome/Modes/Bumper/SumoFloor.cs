@@ -287,7 +287,7 @@ namespace SmuckoDome.Modes.Bumper
 
         void MakeRim(Plate p, Side s)
         {
-            _lip ??= Mats.Glowing(new Color(1f, 0.62f, 0.12f), new Color(4.6f, 1.9f, 0.14f), "sumo lip");
+            _lip ??= Mats.Glowing(new Color(1f, 0.62f, 0.12f), new Color(2.5f, 1.05f, 0.09f), "sumo lip");
             float low = 0f;
             if (p.Top != null)
                 low = p.Top.GetComponent<MeshFilter>().sharedMesh.bounds.max.y;

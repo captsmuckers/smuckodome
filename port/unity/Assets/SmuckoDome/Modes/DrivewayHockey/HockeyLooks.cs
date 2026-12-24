@@ -14,7 +14,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
     /// GARAGE HOCKEY (Driveway Hockey till 2026-12-23): what the rink's things look like on a parking deck at night. Drawing only: colliders, masses
     /// and places are the game's, and the plain shapes stay where nothing draws. The puck is the one lime light in the place, with a halo under it,
     /// a shine over it and a trail behind; a goal is a roller door in a lit frame of its team's colour; the keeper is an oil drum with a cage
-    /// mask and a grin painted on; the oil shimmers; and the car that crosses says so with its engine and its headlights, which come up evenly long before it moves.
+    /// mask and a grin painted on; the oil is a wet puddle the lamps show in; and the car that crosses says so with its engine and its headlights, which come up evenly long before it moves.
     /// </summary>
     public sealed class HockeyLooks
     {
@@ -77,6 +77,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
             PuckFrame();
             GoalFrame(dt);
             CarFrame(dt);
+            WetFrame();
         }
 
         // ------------------------------------------------------------------ a kind's mesh, made once
@@ -133,8 +134,11 @@ namespace SmuckoDome.Modes.DrivewayHockey
                     om = _mats["oil"] = Mats.Lit(new Color(0.012f, 0.011f, 0.016f), "garage oil");
                     om.SetFloat("_Smoothness", 0.97f);
                 }
-                Show(p.transform, "look", m.Body, om, false);
-                Film(p.transform);
+                var pool = new GameObject("puddle").transform;
+                pool.SetParent(p.transform, false);
+                pool.localRotation = Quaternion.Euler(0, p.transform.position.x * 97f, 0);   // (no two lie the same way)
+                Show(pool, "look", m.Body, om, false);
+                Film(pool);
                 return;
             }
             Show(p.transform, "look", m.Body, Mats.VertexLit());
@@ -411,38 +415,120 @@ namespace SmuckoDome.Modes.DrivewayHockey
                     }
         }
 
-        static float Edge(float a) => (float)R.OilR * (0.965f + 0.02f * Mathf.Sin(a * 3f + 0.6f) + 0.015f * Mathf.Sin(a * 7f + 2f));
+        /// <summary>How far the puddle runs that way: uneven, but never much short of where the slipping starts, nor past it.</summary>
+        static float Edge(float a) => (float)R.OilR * Mathf.Min(1.02f, 0.93f + 0.055f * Mathf.Sin(a * 2f + 0.6f) + 0.045f * Mathf.Sin(a * 3f + 2.1f) + 0.03f * Mathf.Sin(a * 5f + 4f) + 0.018f * Mathf.Sin(a * 9f + 1f));
 
-        /// <summary>A pool that ends where the slipping does.</summary>
+        static readonly (float X, float Z, float R)[] Drips = { (1.62f, 0.35f, 0.1f), (1.78f, 0.2f, 0.045f), (-1.35f, 1.02f, 0.085f), (-1.5f, 1.2f, 0.04f), (0.3f, -1.62f, 0.07f), (-1.66f, -0.55f, 0.055f) };
+
+        /// <summary>A puddle, flat on the paint, and what dripped beside it.</summary>
         static void Oil(SetMesh m)
         {
-            const int n = 48;
-            for (int k = 0; k < n; k++)
+            const int n = 72;
+            void Blot(Vector3 c, System.Func<float, float> r, int k0)
             {
-                float a = k * Mathf.PI * 2f / n, b = (k + 1) * Mathf.PI * 2f / n;
-                Vector3 P(float an, float f, float y) => new Vector3(Mathf.Cos(an) * Edge(an) * f, y, Mathf.Sin(an) * Edge(an) * f);
-                m.Quad(P(a, 0f, 0.012f), P(a, 0.95f, 0.012f), P(b, 0.95f, 0.012f), P(b, 0f, 0.012f), Vector3.up, Color.white);
-                m.Quad(P(a, 0.95f, 0.012f), P(a, 1f, 0f), P(b, 1f, 0f), P(b, 0.95f, 0.012f), Vector3.up, Color.white);
+                for (int k = 0; k < k0; k++)
+                {
+                    float a = k * Mathf.PI * 2f / k0, b = (k + 1) * Mathf.PI * 2f / k0;
+                    Vector3 P(float an) => c + new Vector3(Mathf.Cos(an), 0, Mathf.Sin(an)) * r(an);
+                    m.Quad(c, P(a), P((a + b) * 0.5f), P(b), Vector3.up, Color.white);
+                }
             }
+            Blot(Vector3.up * 0.006f, Edge, n);
+            foreach (var (x, z, d) in Drips)
+                Blot(new Vector3(x, 0.006f, z), a => d * (1f + 0.18f * Mathf.Sin(a * 2f + x * 5f)), 14);
         }
 
-        /// <summary>The colours petrol draws where it's thin: a narrow band along its rim; the rest is black and wet.</summary>
-        static void Film(Transform t)
+        /// <summary>What shows in a puddle: the strip lights overhead, where this camera would see them in it (worked out at every point of it, every frame,
+        /// so they slide over it as you walk), and here and there, where it's thinnest, a breath of petrol's colours.</summary>
+        sealed class Wet
         {
-            var m = new SoftMesh();
-            var bands = new[] { (0.8f, new Color(0.2f, 0.1f, 0.5f, 0f)), (0.86f, new Color(0.1f, 0.35f, 0.55f, 0.2f)), (0.9f, new Color(0.15f, 0.5f, 0.25f, 0.24f)), (0.935f, new Color(0.65f, 0.45f, 0.1f, 0.26f)), (0.965f, new Color(0.6f, 0.15f, 0.35f, 0.22f)), (0.985f, new Color(0.35f, 0.4f, 0.55f, 0.2f)) };
-            const int n = 48;
-            for (int i = 0; i + 1 < bands.Length; i++)
-                for (int k = 0; k < n; k++)
+            public Transform At = null!;
+            public Mesh Mesh = null!;
+            public Vector3[] P = null!;
+            public Color[] Film = null!, C = null!;
+        }
+        readonly List<Wet> _wet = new List<Wet>();
+        const int WetRings = 16, WetRound = 56;
+
+        void Film(Transform t)
+        {
+            var w = new Wet { At = t };
+            var p = new List<Vector3>();
+            var f = new List<Color>();
+            var tri = new List<int>();
+            for (int i = 0; i <= WetRings; i++)
+                for (int k = 0; k <= WetRound; k++)
                 {
-                    float a = k * Mathf.PI * 2f / n, b = (k + 1) * Mathf.PI * 2f / n;
-                    float F(float an, float f) => f + (f > 0.98f ? 0f : 0.012f * Mathf.Sin(an * 3f + 1f));
-                    Vector3 P(float an, float f) => new Vector3(Mathf.Cos(an), 0, Mathf.Sin(an)) * Edge(an) * F(an, f) + Vector3.up * 0.016f;
-                    float A(float an) => 0.45f + 0.55f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(an * 2f + 0.8f), 2f);
-                    Color C(int j, float an) { var c = bands[j].Item2; c.a *= A(an); return c; }
-                    m.Quad(P(a, bands[i].Item1), P(b, bands[i].Item1), P(b, bands[i + 1].Item1), P(a, bands[i + 1].Item1), C(i, a), C(i, b), C(i + 1, b), C(i + 1, a));
+                    float a = k % WetRound * Mathf.PI * 2f / WetRound, q = i / (float)WetRings;
+                    p.Add(new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (Edge(a) * q * 0.99f) + Vector3.up * 0.009f);
+                    float thin = Mathf.Clamp01((q - 0.72f) / 0.2f) * Mathf.InverseLerp(0.55f, 0.95f, Mathf.Sin(a * 2f + 0.9f) * 0.5f + 0.5f) * (q > 0.99f ? 0.3f : 1f);
+                    f.Add(Color.HSVToRGB(Mathf.Repeat(q * 3.2f + 0.12f * Mathf.Sin(a * 4f), 1f), 0.75f, 1f) * (thin * 0.13f));
                 }
-            m.Done(t, "oil film", SoftMesh.Shine("oil film"));
+            for (int i = 0; i < WetRings; i++)
+                for (int k = 0; k < WetRound; k++)
+                {
+                    int a = i * (WetRound + 1) + k, b = a + WetRound + 1;
+                    tri.AddRange(new[] { a, a + 1, b + 1, a, b + 1, b });
+                }
+            w.P = p.ToArray();
+            w.Film = f.ToArray();
+            w.C = f.ToArray();
+            var up = new Vector3[w.P.Length];
+            for (int i = 0; i < up.Length; i++)
+                up[i] = Vector3.up;
+            w.Mesh = new Mesh { name = "oil shine" };
+            w.Mesh.MarkDynamic();
+            w.Mesh.vertices = w.P;
+            w.Mesh.normals = up;
+            w.Mesh.colors = w.C;
+            w.Mesh.triangles = tri.ToArray();
+            if (!_mats.TryGetValue("wet", out var mat) || mat == null)
+                mat = _mats["wet"] = SoftMesh.Shine("oil shine");
+            Show(t, "oil shine", w.Mesh, mat, false).AddComponent<OwnMesh>().Mesh = w.Mesh;
+            _wet.Add(w);
+        }
+
+        // (the strip lights: ParkingGarage.Hockey's rows)
+        static readonly float[] StripX = { -16.2f, -5.4f, 5.4f, 16.2f }, StripZ = { -15f, -5f, 5f, 15f };
+        const float StripY = 6.7f, StripHalf = 2.3f;
+
+        void WetFrame()
+        {
+            var cam = UnityEngine.Camera.main;
+            for (int i = _wet.Count - 1; i >= 0; i--)
+            {
+                var w = _wet[i];
+                if (w.At == null)
+                {
+                    _wet.RemoveAt(i);
+                    continue;
+                }
+                if (cam == null)
+                    continue;
+                var eye = cam.transform.position;
+                for (int k = 0; k < w.P.Length; k++)
+                {
+                    var p = w.At.TransformPoint(w.P[k]);
+                    var d = p - eye;
+                    float down = Mathf.Max(0.05f, -d.y), s = (StripY - p.y) / down, x = p.x + d.x * s, z = p.z + d.z * s, sum = 0f;
+                    float blur = 0.28f + 0.03f * s;   // (oil lies still, not quite as still as a mirror)
+                    foreach (float lx in StripX)
+                    {
+                        float ex = Mathf.Max(0f, Mathf.Abs(x - lx) - StripHalf);
+                        if (ex > 2f)
+                            continue;
+                        foreach (float lz in StripZ)
+                        {
+                            float ez = Mathf.Abs(z - lz);
+                            if (ez < 2f)
+                                sum += Mathf.Exp(-(ez * ez + ex * ex) / (blur * blur));
+                        }
+                    }
+                    float flat = 1f - down / d.magnitude, seen = 0.1f + 0.75f * flat * flat;   // (the flatter you look on it, the more it's a mirror)
+                    w.C[k] = w.Film[k] + new Color(0.8f, 0.95f, 0.9f) * (sum * seen) + new Color(0.02f, 0.024f, 0.032f) * (0.4f + flat);
+                }
+                w.Mesh.colors = w.C;
+            }
         }
 
         // ------------------------------------------------------------------ the car
