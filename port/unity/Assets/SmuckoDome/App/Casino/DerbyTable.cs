@@ -521,7 +521,8 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The consoles' labels (the same on every console: they're mine): odds over each snail button, my chips under it.</summary>
         public readonly string[] OddsText = new string[D.N];
         public readonly string[] MineText = new string[D.N];
-        /// <summary>Where the photo-finish camera clicks (its sound only: no flash, the owner's safety rule).</summary>
+        /// <summary>The photo-finish flash at the line (light energy, 8 -&gt; 0; Reduce flashing: the click alone, DerbyLook).</summary>
+        public double FlashE;
         public static Vec3 FlashPos() => L.At(new Vec3(CasinoRoom.TrackX1, CasinoRoom.TrackH + 1.4f, CasinoRoom.TrackZ - 1.0f));
         public int RacesSeen;
         string _call = "";
@@ -654,7 +655,7 @@ namespace SmuckoDome.App.Lobby
                 bool rest = ph == "race" && i < CCurves.Count && D.Resting(CCurves[i], CT);
                 SnailD[i] = d;
                 SnailRest[i] = rest && i % 3 == 0;
-                SnailWobble[i] = ph == "race" && !rest && d < 1.0 ? Math.Sin(_clock * 3.0 + i) * 4.0 : 0.0;
+                SnailWobble[i] = ph == "race" && !rest && d < 1.0 ? Math.Sin(_clock * (SmuckoDome.Game.Feel.Flashing.Reduced ? 3.0 : 12.0) + i) * 4.0 : 0.0;
             }
             if (ph == "bets")
                 CT = -1.0;
@@ -662,20 +663,22 @@ namespace SmuckoDome.App.Lobby
                 Commentary(dt);
             else
                 _callT -= dt;
-            PhotoClick(ph);
+            PhotoFlash(ph, dt);
             DrawTote(ph);
             DrawConsole(ph);
             _look?.Clock.Ticked();
         }
 
-        /// <summary>derby.gd:760-774 _photo_flash: the camera's click at the line as the first two cross (never a light).</summary>
-        void PhotoClick(string ph)
+        /// <summary>derby.gd:760-774 _photo_flash: a flash and a click at the line as the first two cross.</summary>
+        void PhotoFlash(string ph, double dt)
         {
+            FlashE = Math.Max(0.0, FlashE - dt * 30.0);
             if (ph == "race" && CsPhoto && CCurves.Count == D.N && CT >= 0.0)
             {
                 var o = OrderNow();
                 if (D.AtTime(CCurves[o[0]], CT) >= 1.0 && _restSaid.Add("flash"))
                 {
+                    FlashE = 8.0;
                     Say("PHOTO FINISH!");
                     if (!Casino.Game.Roster.Dedicated)
                         SmuckoDome.Game.Audio.AudioSystem.At("click", FlashPos(), 0.9, 0.6);

@@ -454,9 +454,9 @@ namespace SmuckoDome.Modes.Bumper
                     case "warn":
                     {
                         tl.T -= dt;
-                        // (it's tinted (net_flags) and sinks a hand's breadth, slowly: it doesn't rattle)
-                        float down = (float)(0.12 * GdMath.Clamp(1.0 - tl.T / Warn, 0.0, 1.0));
-                        nd.MoveTo(ToWorld(lx.Pos - new Vec3(0, down, 0)), arot * lx.Rot);
+                        // (it's tinted (net_flags) and rattles. Reduce flashing, the host's: it sinks a hand's breadth, slowly)
+                        float j = (long)(S.Clock * 20.0) % 2 == 0 ? 0.05f : -0.05f, down = (float)(0.12 * GdMath.Clamp(1.0 - tl.T / Warn, 0.0, 1.0));
+                        nd.MoveTo(ToWorld(lx.Pos + (SmuckoDome.Game.Feel.Flashing.Reduced ? new Vec3(0, -down, 0) : new Vec3(j, 0, -j))), arot * lx.Rot);
                         if (tl.T <= 0.0)
                         {
                             tl.State = "fall";

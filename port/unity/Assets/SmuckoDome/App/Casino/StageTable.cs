@@ -174,7 +174,7 @@ namespace SmuckoDome.App.Lobby
         }
     }
 
-    /// <summary>Brings a lamp to its level over 1.2 seconds, up or down.</summary>
+    /// <summary>Brings a lamp to its level: like a switch, or with Reduce flashing over 1.2 seconds.</summary>
     sealed class CalmSpot : UnityEngine.MonoBehaviour
     {
         UnityEngine.Light _l = null!;
@@ -185,7 +185,7 @@ namespace SmuckoDome.App.Lobby
             var c = l.TryGetComponent<CalmSpot>(out var had) ? had : l.gameObject.AddComponent<CalmSpot>();
             c._l = l;
             c._want = want;
-            c._rate = UnityEngine.Mathf.Max(0.01f, UnityEngine.Mathf.Abs(want - l.intensity)) / 1.2f;
+            c._rate = UnityEngine.Mathf.Max(0.01f, UnityEngine.Mathf.Abs(want - l.intensity)) / (SmuckoDome.Game.Feel.Flashing.Reduced ? 1.2f : 0.05f);
         }
 
         void Update() => _l.intensity = UnityEngine.Mathf.MoveTowards(_l.intensity, _want, _rate * UnityEngine.Time.deltaTime);

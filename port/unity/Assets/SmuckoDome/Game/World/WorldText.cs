@@ -399,7 +399,7 @@ namespace SmuckoDome.Game.World
     }
 
     /// <summary>
-    /// A number or word that pops up, drifts and fades (casino win_fx.gd _number): it comes up softly (no punch),
+    /// A number or word that pops up, drifts and fades (casino win_fx.gd _number): it punches in (0.3 -&gt; 1.15 -&gt; 1; Reduce flashing: it comes up softly),
     /// rises `rise` metres (negative: sinks) over dur with a sine ease-out, fades over the last 35%, then frees itself.
     /// Billboard, drawn over everything.
     /// </summary>
@@ -416,6 +416,7 @@ namespace SmuckoDome.Game.World
             var w = WorldText.Make(parent, text, Vector3.zero, size, col, true, px, outline, outlineCol, "ResultNumber");
             w.Overlay = true;
             w.transform.position = worldPos;
+            w.transform.localScale = Vector3.one * (Feel.Flashing.Reduced ? 1f : 0.3f);
             var r = w.gameObject.AddComponent<WorldTextRise>();
             r._w = w;
             r._from = worldPos;
@@ -428,10 +429,13 @@ namespace SmuckoDome.Game.World
         void Update()
         {
             _t += Time.deltaTime;
+            bool calm = Feel.Flashing.Reduced;
+            float s = calm ? 1f : _t < 0.16f ? Mathf.Lerp(0.3f, 1.15f, 1f - Mathf.Pow(1f - _t / 0.16f, 3f)) : _t < 0.26f ? Mathf.Lerp(1.15f, 1f, (_t - 0.16f) / 0.1f) : 1f;
+            transform.localScale = Vector3.one * s;
             float u = Mathf.Clamp01(_t / _dur);
             transform.position = _from + Vector3.up * _rise * Mathf.Sin(u * Mathf.PI * 0.5f);
             var c = _col;
-            c.a *= Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(_t / 0.5f)) * (1f - Mathf.Clamp01((_t - _dur * 0.65f) / (_dur * 0.35f)));
+            c.a *= (calm ? Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(_t / 0.5f)) : 1f) * (1f - Mathf.Clamp01((_t - _dur * 0.65f) / (_dur * 0.35f)));
             _w.Color = c;
             if (_t >= _dur)
                 Destroy(gameObject);

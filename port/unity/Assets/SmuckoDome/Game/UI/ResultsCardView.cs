@@ -604,7 +604,7 @@ namespace SmuckoDome.Game.UI
                 lbl.text = "+" + n;
                 lbl.style.color = n < row.Pay ? S.Ink : PayInk;
                 coin.style.translate = new Translate(0, -bounce);
-                setLand(land, 1.4, 5, 3.5f, 6f, 22f, 0.8);
+                setLand(land, Feel.Flashing.Reduced ? 1.4 : 0.6, 5, 3.5f, 6f, 22f, Feel.Flashing.Reduced ? 0.8 : 3.0);
             });
         }
 
@@ -1212,7 +1212,7 @@ namespace SmuckoDome.Game.UI
                         n.text = "+" + v;
                         n.style.color = land > 0.0 ? PayInk : S.Ink;
                         coinE.style.translate = new Translate(0, -bounce);
-                        setLand(land, 1.4, 6, 4f, 5f, 30f, 0.8);
+                        setLand(land, Feel.Flashing.Reduced ? 1.4 : 0.7, 6, 4f, 5f, 30f, Feel.Flashing.Reduced ? 0.8 : 2.0);
                     });
                     x = 250 + 16;
                 }

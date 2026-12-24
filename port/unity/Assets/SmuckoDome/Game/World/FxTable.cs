@@ -76,6 +76,31 @@ namespace SmuckoDome.Game.World
             ["paintball:splat"] = ("splat_burst", 0.35f),
         };
 
+        /// <summary>What the lively look plays instead of a row above (Reduce flashing off): the packs' hits, smoke puffs, electricity and magic circles.</summary>
+        public static readonly Dictionary<string, (string Fx, float Scale)> Lively = new Dictionary<string, (string, float)>
+        {
+            ["poof"] = ("smoke_puff", 0.8f),
+            ["lobby:poof"] = ("smoke_puff", SmallPuff),   // (the yard and the casino: a small puff; at 0.8 a bag at the prize cage filled the picture)
+            ["deadline:poof"] = ("smoke_puff", 0.7f),
+            ["impact_heavy"] = ("hit_heavy", 1.0f),
+            ["impact_light"] = ("hit_light", 0.8f),
+            ["tape"] = ("hit_light", 0.5f),
+            ["lunch:hit_zap"] = ("magic_electro", 0.5f),
+            ["tw:ltw_chain"] = ("magic_electro", 0.35f),
+            // (ground spells by kind, sized by their radius: Hovl's circles are ~4 m across at scale 1, its shields 2.8 m)
+            ["lunch:zone_heal"] = ("magic_heal_circle", 0.5f),
+            ["lunch:zone_volcano"] = ("magic_fire_circle", 0.5f),
+            ["lunch:zone_glue"] = ("magic_frost_circle", 0.5f),
+            ["lunch:zone_suds"] = ("magic_frost_circle", 0.5f),
+            ["lunch:zone_marbles"] = ("magic_circle", 0.5f),
+            ["lunch:zone_juice"] = ("magic_fire_circle", 0.5f),
+            ["lunch:zone_taunt"] = ("magic_red_circle", 0.5f),
+            ["lunch:zone_warn"] = ("magic_red_circle", 0.5f),
+            ["lunch:zone_bubble"] = ("magic_shield", 0.7f),
+            ["lunch:zone_timeout"] = ("magic_shield_gold", 0.7f),
+        };
+        const float SmallPuff = 0.16f;
+
         /// <summary>The same explosions from the packs, tamed, as they were on 2026-12-23: shown instead when <see cref="FxBlast.Strength"/> is 0.</summary>
         public static readonly Dictionary<string, (string Fx, float Scale)> Tamed = new Dictionary<string, (string, float)>
         {
@@ -91,10 +116,11 @@ namespace SmuckoDome.Game.World
         static readonly Dictionary<string, GameObject?> _loaded = new Dictionary<string, GameObject?>();
         static readonly List<(GameObject Go, float Until, string Fx, float Born)> _live = new List<(GameObject, float, string, float)>();
 
-        /// <summary>At most this many effects at once (a busy Tower Wars lane fires dozens a second).</summary>
-        public const int MaxLive = 24;
+        /// <summary>At most this many effects at once (a busy Tower Wars lane fires dozens a second); with Reduce flashing half as many.</summary>
+        public const int MaxLively = 48, MaxCalm = 24;
+        static int MaxLive => SmuckoDome.Game.Feel.Flashing.Reduced ? MaxCalm : MaxLively;
         const float NearSq = 2.5f * 2.5f;
-        /// <summary>Within any two seconds near me and in sight: two explosions, four of the rest, six handfuls of chips are drawn
+        /// <summary>Reduce flashing only: within any two seconds near me and in sight: two explosions, four of the rest, six handfuls of chips are drawn
         /// in full (<see cref="FxLimit"/>: one more shows a dim ring, never nothing).</summary>
         static readonly FxLimit _big = new FxLimit(2), _small = new FxLimit(4), _chips = new FxLimit(6);
 
@@ -107,7 +133,13 @@ namespace SmuckoDome.Game.World
         /// <summary>The row for event in mode ("mode:event", else "event"), or null.</summary>
         public static (string Fx, float Scale)? Row(string evt, string mode = "")
         {
-            string own = mode + ":" + evt, key = mode != "" && Rows.ContainsKey(own) ? own : evt;
+            return (mode != "" ? Find(mode + ":" + evt) : null) ?? Find(evt);
+        }
+
+        static (string Fx, float Scale)? Find(string key)
+        {
+            if (!SmuckoDome.Game.Feel.Flashing.Reduced && Lively.TryGetValue(key, out var l))
+                return l;
             if (!Rows.TryGetValue(key, out var r))
                 return null;
             return r.Fx == FxBlast.Name && FxBlast.Strength <= 0f && Tamed.TryGetValue(key, out var t) ? t : r;
@@ -199,7 +231,7 @@ namespace SmuckoDome.Game.World
                     var sc = main.startColor;
                     main.startColor = sc.mode == ParticleSystemGradientMode.Color ? new ParticleSystem.MinMaxGradient(c * new Color(1, 1, 1, sc.color.a)) : new ParticleSystem.MinMaxGradient(c);
                 }
-                life = Mathf.Max(life, Calm(ps));
+                life = Mathf.Max(life, SmuckoDome.Game.Feel.Flashing.Reduced ? Calm(ps) : Once(ps));
             }
             if (mode == "kart")
                 go.AddComponent<NearFade>();   // (they're driven through at 100 km/h)
@@ -228,7 +260,7 @@ namespace SmuckoDome.Game.World
             {
                 var main = ps.main;
                 main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-                life = Mathf.Max(life, Calm(ps, 1.3f));
+                life = Mathf.Max(life, SmuckoDome.Game.Feel.Flashing.Reduced ? Calm(ps, 1.3f) : Once(ps, false));
             }
             if (mode == "kart")
                 go.AddComponent<NearFade>();
@@ -238,6 +270,9 @@ namespace SmuckoDome.Game.World
         /// <summary>How the effect fx at pos is shown now.</summary>
         static FxShow Limit(FxLimit limit, string fx, Vector3 pos)
         {
+            // FOR A PUBLIC RELEASE: without Reduce flashing nothing limits how many go off at once; many explosions in a row can pass three flashes a second.
+            if (!SmuckoDome.Game.Feel.Flashing.Reduced)
+                return _live.Count < MaxLive || fx == FxBlast.Name ? FxShow.Full : FxShow.Nothing;
             bool here = false;
             foreach (var l in _live)   // (hits in a row are one soft cloud, not a flicker of them)
                 here |= l.Go != null && l.Fx == fx && Time.time - l.Born < (fx == FxBlast.Name ? FxBlast.WarnRise : FxLimit.Fresh) && (l.Go.transform.position - pos).sqrMagnitude < NearSq;
@@ -246,8 +281,45 @@ namespace SmuckoDome.Game.World
             return limit.Next(view, here, _live.Count < MaxLive, Time.time);
         }
 
+        /// <summary>A looping pack effect (a spell's circle on the ground) for its time, or null: the caller keeps its own shape (Reduce flashing: always;
+        /// their lights start over and over). The caller may destroy it sooner.</summary>
+        public static GameObject? Hold(string evt, Vec3 pos, double size, double seconds, string mode = "")
+        {
+            if (SmuckoDome.Game.Feel.Flashing.Reduced || Row(evt, mode) is not { } row)
+                return null;
+            var prefab = Prefab(row.Fx);
+            if (prefab == null)
+                return null;
+            var go = Object.Instantiate(prefab, pos.ToUnity(), Quaternion.identity);
+            go.transform.localScale = prefab.transform.localScale * Mathf.Max(0.05f, (float)size * row.Scale);
+            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            }
+            Object.Destroy(go, Mathf.Clamp((float)seconds, 0.1f, 120f));
+            Played++;
+            return go;
+        }
+
+        /// <summary>The lively look: a pack's part as it was made, flash and all, but played once (some of them are loops, and burst again every second).
+        /// flash false: without its flash part (an explosion has its own core, FxBlast). Returns how long it takes in seconds.</summary>
+        static float Once(ParticleSystem ps, bool flash = true)
+        {
+            var main = ps.main;
+            float life = main.startLifetime.constantMax;
+            if (!flash && IsFlash(life, main.startSize.constantMax))
+            {
+                var em = ps.emission;
+                em.enabled = false;
+                return 0f;
+            }
+            main.loop = false;
+            return main.duration + life + main.startDelay.constantMax;
+        }
+
         /// <summary>
-        /// The packs' effects without their flashes (the owner's medical safety rule, 2026-12-23): one run, never a loop that
+        /// Reduce flashing: the packs' effects without their flashes: one run, never a loop that
         /// starts over; parts that are only a flash (gone within a fifth of a second, or big and gone within a third) don't
         /// play; the rest runs slowly enough to last about two seconds, comes up and goes softly, dimmer, and without the
         /// white start. Returns how long the part takes in seconds (0: it doesn't play).

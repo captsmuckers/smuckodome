@@ -206,9 +206,11 @@ namespace SmuckoDome.App.Lobby
             float dt = Time.deltaTime;
             _flare = Mathf.Max(0f, _flare - dt / 1.4f);
             _up = Mathf.MoveTowards(_up, _flare > 0f ? 1f : 0f, dt / 0.8f);
-            float k = 1f + 0.05f * Mathf.Sin(Time.time * 1.7f) + _up;
-            _flame.localScale = new Vector3(0.018f * (1f + _up * 0.5f), 0.047f * k, 0.018f * (1f + _up * 0.5f));
-            _lamp.intensity = LampLow * (1f + 0.4f * _up);
+            bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;
+            float k = calm ? 1f + 0.05f * Mathf.Sin(Time.time * 1.7f) + _up : 1f + 0.12f * Mathf.Sin(Time.time * 11f) + 0.08f * Mathf.Sin(Time.time * 23f) + _flare * 1.6f;
+            float wide = 0.018f * (1f + (calm ? _up * 0.5f : _flare * 0.7f));
+            _flame.localScale = new Vector3(wide, 0.047f * k, wide);
+            _lamp.intensity = LampLow * (1f + (calm ? 0.4f * _up : 1.4f * _flare));
             if (_back > 0f && (_back -= dt) <= 0f)
                 foreach (var g in _front)
                     g.SetActive(true);

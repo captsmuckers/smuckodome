@@ -82,8 +82,10 @@ namespace SmuckoDome.App.Lobby
         public readonly double[] FlipA = { PS.FlRest, PS.FlRest };
         public double PullShown;
         public int DropsDown;
-        /// <summary>The flasher's energy (6 on a jackpot, multiball, skill shot ...; decays).</summary>
+        /// <summary>The flasher's energy (6 on a jackpot, multiball, skill shot ...; 1.5 on a bumper; decays).</summary>
         public double FlashLight;
+        /// <summary>The 26 chaser bulbs round the backglass: lit or not (Reduce flashing: PinballLook keeps them steady).</summary>
+        public readonly bool[] Bulbs = new bool[26];
         /// <summary>The GRILLMASTERS card on the backbox's side.</summary>
         public string HsText = "";
 
@@ -503,8 +505,13 @@ namespace SmuckoDome.App.Lobby
             FlipA[1] = PS.FlRest;
             PullShown = 0.0;
             DropsDown = 0;
+            long tick = (long)(_attractT * 60.0);
             for (int i = 0; i < LampLit.Length; i++)
-                LampLit[i] = true;   // (all lit and still: nothing on a machine blinks, the owner's safety rule)
+            {
+                long wave = (long)(PS.Lamps[i].Y * 20.0);
+                LampLit[i] = SmuckoDome.Game.Feel.Flashing.Reduced || (tick / 3 + 60 - wave) % 12 < 4;   // (calm: all lit and still)
+            }
+            BulbsTick(tick, true);
             var pages = new List<string> { "MOONSHINE RUN\nPLAY 10 - 25 - 50", GdFormat.F("PAYS UP TO X%d\n%s", Pay[Pay.Length - 1].Mult, PS.Fmt(Pay[Pay.Length - 1].Score)) };
             if (Cs.Get("hs", null) is IList hs && hs.Count > 0 && hs[0] is IList top && top.Count >= 2)
                 pages.Add("HOUSE LEGEND\n" + top[0] + " " + PS.Fmt(I(top[1])));
@@ -547,8 +554,16 @@ namespace SmuckoDome.App.Lobby
             DropsDown = src.DropsBits;
             for (int i = 0; i < LampLit.Length; i++)
                 LampLit[i] = view ? (_vlamps & (1L << i)) != 0 : src.LampOn(i);
+            BulbsTick(src.Tick, src.Phase == PS.P_OVER);
             Dmd = view ? _vtext : src.DisplayText();
             FlashLight = Math.Max(0.0, FlashLight - 0.08);
+        }
+
+        /// <summary>pinball.gd:1400-1404 _bulbs_tick: the chasers round the backglass.</summary>
+        void BulbsTick(long tick, bool attract)
+        {
+            for (int k = 0; k < Bulbs.Length; k++)
+                Bulbs[k] = attract ? (k + tick / 5) % 4 == 0 : (k + tick / 3) % 2 == 0;
         }
 
         /// <summary>pinball.gd:413-417: the SKY RAMP's wireform (field space u, v, h), from its mouth over the top and down to
@@ -625,7 +640,9 @@ namespace SmuckoDome.App.Lobby
                     case PS.E_WALL: AudioSystem.At("pb_wall", at, Math.Clamp(a / 100.0, 0.15, 0.6), 1.0); break;
                 }
                 if (k == PS.E_JACKPOT || k == PS.E_MULTIBALL || k == PS.E_SKILL || k == PS.E_MISSION_DONE || k == PS.E_PRIZE || k == PS.E_EXTRA)
-                    FlashLight = 6.0;   // (the bumpers and slings don't light it: they come several a second)
+                    FlashLight = 6.0;
+                else if (k == PS.E_BUMP || k == PS.E_SLING || k == PS.E_DROP_BANK || k == PS.E_KICKBACK)
+                    FlashLight = Math.Max(FlashLight, 1.5);
             }
         }
 

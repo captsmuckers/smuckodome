@@ -86,8 +86,8 @@ namespace SmuckoDome.App.Lobby
     }
 
     /// <summary>
-    /// win_fx.gd:35-98 (P4-CAS-25): what a result looks like. A WIN: three coloured lamps that come up once, softly, and
-    /// fade (2.2 s, a big win 3.6 s and brighter; nothing takes turns or blinks), a confetti burst (60 bits; big: 160, and 120 more 0.7 s
+    /// win_fx.gd:35-98 (P4-CAS-25): what a result looks like. A WIN: three coloured lamps taking turns fast (8 steps a
+    /// second, fading over 2.2 s, a big win 3.6 s and brighter; Reduce flashing: they come up once, softly, together), a confetti burst (60 bits; big: 160, and 120 more 0.7 s
     /// later), the slot-win sound (big: the fanfare and coins); the copy in front of my own camera has no lamps and no
     /// sound. A LOSS (only mine): one dim, slow red swell and a clunk (a sad trombone past 100). Every piece frees itself.
     /// </summary>
@@ -99,6 +99,8 @@ namespace SmuckoDome.App.Lobby
         ParticleSystem? _again;
         bool _big;
         float _dur, _t, _againAt = -1f;
+        int _step = -1;
+        readonly bool _calm = SmuckoDome.Game.Feel.Flashing.Reduced;   // (for as long as this one lasts)
         /// <summary>(labs) players alive now.</summary>
         public static int Live;
 
@@ -145,7 +147,7 @@ namespace SmuckoDome.App.Lobby
             go.transform.SetParent(parent, false);
             go.transform.position = pos.ToUnity();
             var p = go.AddComponent<WinFxPlayer>();
-            p._dur = 2.4f;
+            p._dur = p._calm ? 2.4f : 1.05f;
             var l = go.AddComponent<Light>();
             l.type = LightType.Point;
             l.range = 3f;
@@ -172,13 +174,31 @@ namespace SmuckoDome.App.Lobby
         public void Step(float dt)
         {
             _t += dt;
-            if (_pulse != null)
+            // FOR A PUBLIC RELEASE: the lively lamps light everything round the machine 8 times a second, over the usual limit of three. "Reduce flashing" is the way out.
+            if (_calm)
             {
-                // one soft red swell
-                _pulse.intensity = 0.7f * Swell(_t, _dur);
+                if (_pulse != null)
+                    _pulse.intensity = 0.7f * Swell(_t, _dur);   // (one soft red swell)
+                foreach (var l in _lamps)   // (all three together, each its own colour: up once, steady, and away)
+                    l.intensity = (_big ? 0.9f : 0.55f) * Swell(_t, _dur);
             }
-            foreach (var l in _lamps)   // (all three together, each its own colour: up once, steady, and away)
-                l.intensity = (_big ? 0.9f : 0.55f) * Swell(_t, _dur);
+            else
+            {
+                if (_pulse != null)   // up to 1.6 in 0.15 s, down to 0 in 0.9 s
+                    _pulse.intensity = _t < 0.15f ? 1.6f * _t / 0.15f : Mathf.Max(0f, 1.6f * (1f - (_t - 0.15f) / 0.9f));
+                int steps = (int)(_dur * 8f), k = Mathf.Min((int)(_t / 0.125f), steps);
+                if (k != _step && k < steps)
+                {
+                    _step = k;
+                    float fade = 1f - (float)k / steps;
+                    for (int i = 0; i < _lamps.Count; i++)
+                    {
+                        bool on = (k + i) % 3 == 0;
+                        _lamps[i].color = WinCols[(k + i) % WinCols.Length];
+                        _lamps[i].intensity = on ? (_big ? 2.6f : 1.6f) * fade : 0f;
+                    }
+                }
+            }
             if (_again != null && _againAt >= 0f && _t >= _againAt)
             {
                 _againAt = -1f;
@@ -216,17 +236,30 @@ namespace SmuckoDome.App.Lobby
             sh.angle = 55f;
             sh.radius = 0.25f;
             go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);   // (the cone points up)
+            bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;
+            float spin = calm ? 70f : 540f;
             var rot = ps.rotationOverLifetime;
             rot.enabled = true;
-            rot.z = new ParticleSystem.MinMaxCurve(-70f * Mathf.Deg2Rad, 70f * Mathf.Deg2Rad);
+            rot.z = new ParticleSystem.MinMaxCurve(-spin * Mathf.Deg2Rad, spin * Mathf.Deg2Rad);
             var limit = ps.limitVelocityOverLifetime;
             limit.enabled = true;
             limit.drag = 1.5f;
-            // (each card keeps its own colour: the cloud doesn't run through them)
-            var g = new Gradient { mode = GradientMode.Fixed };
-            g.SetKeys(new[] { new GradientColorKey(WinCols[0], 0.25f), new GradientColorKey(WinCols[1], 0.5f), new GradientColorKey(WinCols[2], 0.75f),
-                new GradientColorKey(WinCols[3], 1f) }, new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-            main.startColor = new ParticleSystem.MinMaxGradient(g) { mode = ParticleSystemGradientMode.RandomColor };
+            var g = new Gradient();
+            var whole = new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) };
+            if (calm)   // (each card keeps its own colour: the cloud doesn't run through them)
+            {
+                g.mode = GradientMode.Fixed;
+                g.SetKeys(new[] { new GradientColorKey(WinCols[0], 0.25f), new GradientColorKey(WinCols[1], 0.5f), new GradientColorKey(WinCols[2], 0.75f), new GradientColorKey(WinCols[3], 1f) }, whole);
+                main.startColor = new ParticleSystem.MinMaxGradient(g) { mode = ParticleSystemGradientMode.RandomColor };
+            }
+            else
+            {
+                g.SetKeys(new[] { new GradientColorKey(WinCols[0], 0f), new GradientColorKey(WinCols[1], 0.25f), new GradientColorKey(WinCols[2], 0.5f),
+                    new GradientColorKey(WinCols[3], 0.75f), new GradientColorKey(Color.white, 1f) }, whole);
+                var col = ps.colorOverLifetime;
+                col.enabled = true;
+                col.color = g;
+            }
             // (a ParticleSystem's default material is the Built-in pipeline's: magenta squares under URP)
             go.GetComponent<ParticleSystemRenderer>().sharedMaterial = _confettiMat != null ? _confettiMat
                 : (_confettiMat = SmuckoDome.Game.World.Mats.VertexUnlit(Color.white, "confetti"));

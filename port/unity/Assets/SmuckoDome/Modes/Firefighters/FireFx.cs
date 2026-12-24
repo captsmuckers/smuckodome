@@ -16,7 +16,7 @@ namespace SmuckoDome.Modes.Firefighters
         ParticleSystem? _smoke, _embers, _halo;
         Light? _light;
         Renderer? _glow, _soot;
-        float _i, _lit, _burnt = -1f;
+        float _i, _t, _lit, _burnt = -1f;
         static Material? _alpha, _add, _flameMat;
         static Texture2D? _soft, _flame;
 
@@ -170,9 +170,14 @@ namespace SmuckoDome.Modes.Firefighters
             _flames = Emitter("flames", big ? 34 : 24, 0.9f, 1.0f, 2.2f, 12f, 2.0f, 0.4f, 0.7f, FlameCols,
                 big ? new Vector3(0.7f, 0.35f, 0.1f) : new Vector3(0.9f, 0.05f, 0.9f), false, big ? new Vector3(0, -0.1f, -0.1f) : Vector3.zero,
                 new AnimationCurve(new Keyframe(0f, 0.7f), new Keyframe(0.5f, 1.0f), new Keyframe(1f, 0.15f)), 0.5f, true, new Vector2(0.7f, 1.2f));
-            _halo = Emitter("halo", 9, 3.0f, 0.05f, 0.12f, 20f, 0f, 2.2f, 2.8f,   // (long and overlapping: a steady haze)
-                new[] { (0f, new Color(1, 0.5f, 0.1f, 0)), (0.4f, new Color(1, 0.5f, 0.15f, 0.09f)), (0.6f, new Color(1, 0.5f, 0.15f, 0.09f)), (1f, new Color(1, 0.4f, 0.1f, 0)) },
-                Vector3.zero, true, new Vector3(0, 0.4f, -0.2f));
+            if (SmuckoDome.Game.Feel.Flashing.Reduced)   // (as it was when this fire began)
+                _halo = Emitter("halo", 9, 3.0f, 0.05f, 0.12f, 20f, 0f, 2.2f, 2.8f,   // (long and overlapping: a steady haze)
+                    new[] { (0f, new Color(1, 0.5f, 0.1f, 0)), (0.4f, new Color(1, 0.5f, 0.15f, 0.09f)), (0.6f, new Color(1, 0.5f, 0.15f, 0.09f)), (1f, new Color(1, 0.4f, 0.1f, 0)) },
+                    Vector3.zero, true, new Vector3(0, 0.4f, -0.2f));
+            else
+                _halo = Emitter("halo", 4, 0.7f, 0.2f, 0.5f, 20f, 0f, 2.2f, 2.8f,
+                    new[] { (0f, new Color(1, 0.5f, 0.1f, 0)), (0.3f, new Color(1, 0.5f, 0.15f, 0.22f)), (1f, new Color(1, 0.4f, 0.1f, 0)) },
+                    Vector3.zero, true, new Vector3(0, 0.4f, -0.2f));
             _smoke = Emitter("smoke", big ? 26 : 12, 4.0f, 1.4f, 2.2f, 14f, 0.4f, 1.0f, 1.5f,
                 new[] { (0f, new Color(0.08f, 0.07f, 0.07f, 0)), (0.08f, new Color(0.1f, 0.09f, 0.09f, 0.85f)), (0.5f, new Color(0.2f, 0.19f, 0.19f, 0.6f)), (1f, new Color(0.38f, 0.38f, 0.38f, 0)) },
                 new Vector3(0.6f, 0.2f, 0.2f), false, new Vector3(0, big ? 1.1f : 0.6f, -0.1f), AnimationCurve.Linear(0f, 0.6f, 1f, 3.8f), 0.3f, true);
@@ -260,7 +265,15 @@ namespace SmuckoDome.Modes.Firefighters
         {
             if (_light == null)
                 return;
-            // (a steady glow that follows the fire slowly: no flicker, the owner's safety rule)
+            _t += Time.deltaTime;
+            if (!SmuckoDome.Game.Feel.Flashing.Reduced)
+            {
+                _lit = _i;
+                _light.enabled = _i > 0.02f;
+                _light.intensity = _i * (1.2f + Mathf.Sin(_t * 17f) * 0.2f + Mathf.Sin(_t * 7.3f) * 0.3f) * 2f;
+                return;
+            }
+            // (a steady glow that follows the fire slowly: no flicker)
             _lit = Mathf.MoveTowards(_lit, _i > 0.02f ? _i : 0f, Time.deltaTime / 0.8f);
             _light.enabled = _lit > 0f;
             _light.intensity = _lit * 2.2f;

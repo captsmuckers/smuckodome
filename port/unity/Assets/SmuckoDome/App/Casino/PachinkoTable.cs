@@ -642,7 +642,10 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The view's cabinet offset along z while it shakes (pachinko.gd:811).</summary>
-        public double ShakeZ(int i) => Math.Sin(Shake[i] / 0.35 * Math.PI) * 0.012;
+        public double ShakeZ(int i) => ShakeAt(Shake[i]);
+
+        /// <summary>The cabinet's way off its place with s seconds of a nudge left: a rattle (Reduce flashing: one push and back).</summary>
+        public static double ShakeAt(double s) => SmuckoDome.Game.Feel.Flashing.Reduced ? Math.Sin(s / 0.35 * Math.PI) * 0.012 : Math.Sin(s * 60.0) * 0.02 * s / 0.35;
 
         /// <summary>pachinko.gd:792-837 _draw_cabs / _draw_leds: the sign, the tulips, the knob LED (POWER 68%, FEVER / TILT /
         /// TRAY) and IN USE on someone else's ball keypad.</summary>

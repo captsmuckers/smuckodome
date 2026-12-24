@@ -290,7 +290,7 @@ namespace SmuckoDome.Modes.Deadline
                     at = Size * 0.5f + dir * (float)(MinimapPlan.Size * 0.5 - 5.4);
                 }
                 if (e.Down)
-                    Cross(o, at, View == MinimapPlan.Big ? 8f : 6.5f);   // (steady, bigger and a shape of its own: it doesn't blink)
+                    Cross(o, at, View == MinimapPlan.Big ? 8f : 6.5f, !SmuckoDome.Game.Feel.Flashing.Reduced && Time.realtimeSinceStartup % 0.5f < 0.25f);   // (bigger, a shape of its own; it blinks red and white, or with Reduce flashing stands)
                 else
                     Dot(o, at, View == MinimapPlan.Big ? 4.5f : 3.4f, col);
             }
@@ -301,10 +301,11 @@ namespace SmuckoDome.Modes.Deadline
         }
 
         /// <summary>A coworker who's down: a red cross on white.</summary>
-        static void Cross(Vector2 o, Vec2 at, float r)
+        static void Cross(Vector2 o, Vec2 at, float r, bool turned)
         {
-            Dot(o, at, r, Color.white);
-            GUI.color = new Color(0.9f, 0.08f, 0.05f);
+            var red = new Color(0.9f, 0.08f, 0.05f);
+            Dot(o, at, r, turned ? red : Color.white);
+            GUI.color = turned ? Color.white : red;
             float a = r * 0.8f, b = r * 0.28f;
             GUI.DrawTexture(new Rect(o.x + at.X - a, o.y + at.Y - b, 2 * a, 2 * b), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(o.x + at.X - b, o.y + at.Y - a, 2 * b, 2 * a), Texture2D.whiteTexture);

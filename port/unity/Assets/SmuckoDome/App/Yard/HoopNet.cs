@@ -88,13 +88,14 @@ namespace SmuckoDome.App.Yard
         {
             if (_flash > 1f)
                 return;
-            _flash += dt / 2.4f;
-            float k = _flash >= 1f ? 0f : Mathf.Sin(Mathf.PI * _flash);
+            bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;
+            _flash += dt / (calm ? 2.4f : 0.9f);
+            float k = _flash >= 1f ? 0f : Mathf.Sin(Mathf.PI * (calm ? _flash : Mathf.Sqrt(_flash)));
             if (_light != null)
-                _light.intensity = _bright * (1f + 0.25f * k);
+                _light.intensity = _bright * (1f + (calm ? 0.25f : 0.7f) * k);
             if (_lamps != null)
             {
-                _mpb!.SetColor("_BaseColor", new Color(3f, 1.9f, 0.85f) * (1f + 0.6f * k));
+                _mpb!.SetColor("_BaseColor", new Color(3f, 1.9f, 0.85f) * (1f + (calm ? 0.6f : 2.5f) * k));
                 _lamps.SetPropertyBlock(k > 0f ? _mpb : null);
             }
         }
@@ -145,7 +146,7 @@ namespace SmuckoDome.App.Yard
                 if (p.y > 0.6f || p.y < -1.2f || p.x * p.x + p.z * p.z > 1.2f || (p - w).sqrMagnitude > 1f)   // (or it was put somewhere)
                     continue;
                 if (w.y >= 0f && p.y < 0f && p.x * p.x + p.z * p.z < 0.16f)
-                    _flash = _flash > 1f ? 0f : Mathf.Min(_flash, 1f - _flash);   // (another one while it glows: from where it is)
+                    _flash = _flash > 1f || !SmuckoDome.Game.Feel.Flashing.Reduced ? 0f : Mathf.Min(_flash, 1f - _flash);   // (calm: another one while it glows goes on from where it is)
                 if (w.y >= -Deep - 0.1f && p.y < -Deep - 0.1f && p.x * p.x + p.z * p.z < 0.09f)   // (it's out at the bottom: the net snaps back up)
                     for (int k = Cols; k < _vel.Length; k++)
                         _vel[k] += Vector3.up * (2.6f * (k / Cols) / (Rows - 1f));

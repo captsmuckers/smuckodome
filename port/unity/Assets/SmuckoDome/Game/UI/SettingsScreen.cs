@@ -275,6 +275,11 @@ namespace SmuckoDome.Game.UI
             Option(v, "Graphics quality", UserSettings.Quality, UserSettings.Video("quality"), x => UserSettings.SetVideo("quality", x), "opt_quality");
             Check(v, "Shadows", UserSettings.Video("shadows") == "1", on => UserSettings.SetVideo("shadows", on ? "1" : "0"), "chk_shadows");
             Option(v, "Screen effects", UserSettings.ScreenFxs, UserSettings.Video("screen_fx"), x => UserSettings.SetVideo("screen_fx", x), "opt_screen_fx");
+            Check(v, "Reduce flashing", UserSettings.Video("reduce_flashing") == "1", on => UserSettings.SetVideo("reduce_flashing", on ? "1" : "0"), "chk_reduce_flashing").style.marginBottom = 0;
+            var what = S.Text("Steady lights and signs, softer explosions and hits, no camera shake.", 13, S.Muted, false, "reduce_flashing_what");
+            what.style.whiteSpace = WhiteSpace.Normal;
+            what.style.marginBottom = 10;
+            v.Add(what);
             return v;
         }
 

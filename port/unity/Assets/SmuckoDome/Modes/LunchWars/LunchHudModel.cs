@@ -545,6 +545,12 @@ namespace SmuckoDome.Modes.LunchWars
             foreach (var (at, k, age) in w.Pings)
             {
                 var c = LunchWorldFx.PING_COL[Math.Clamp(k, 0, 3)];
+                if (!SmuckoDome.Game.Feel.Flashing.Reduced)
+                {
+                    double f = age % 1.0;
+                    Add("ping", Mp(at.X, at.Z), (float)(4.0 + 6.0 * f), new Rgba(c.R, c.G, c.B, (float)(1.0 - f)), c);
+                    continue;
+                }
                 // (one ring that comes up, stays and fades with the ping: it doesn't pulse)
                 double a = Math.Clamp(0.4 + age, 0.0, 1.0) * Math.Clamp((LunchWorldFx.PING_LIFE - age) / 0.8, 0.0, 1.0);
                 Add("ping", Mp(at.X, at.Z), 7.0f, new Rgba(c.R, c.G, c.B, (float)(0.55 * a)), c);
