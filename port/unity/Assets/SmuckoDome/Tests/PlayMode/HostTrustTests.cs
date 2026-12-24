@@ -185,6 +185,27 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsTrue(disk.Owned.Contains("ballcap") && disk.Owned.Contains("hardhat"), string.Join(" ", disk.Owned));
         }
 
+        /// <summary>Back after a crash, with the same wallet: the body from before goes at once, not after a minute; two that are both there stay.</summary>
+        [UnityTest]
+        public IEnumerator WhoeverIsBackAfterACrashIsThereOnce()
+        {
+            ushort port = LabPort.At(9);
+            using var srv = SessionPeer.Server(port);
+            var W = srv.Session.Wallets.Wallets;
+            using var one = Join("Crash", port);
+            yield return Until(() => In(srv, one) && W.ContainsKey(one.Net.MyId), "in");
+            using var two = Join("Crash", port);   // (one computer: the same wallet)
+            yield return Until(() => In(srv, two) && W.ContainsKey(two.Net.MyId), "in twice");
+            yield return srv.WaitTicks(2.0);
+            Assert.AreEqual(2, srv.Roster.Players.Count, "both are there");
+            int a = one.Net.MyId, b = two.Net.MyId;
+            srv.Roster.SilentFor = pid => pid == a ? 10 : 0;   // (now the first one's game is dead)
+            using var three = Join("Crash", port);
+            yield return Until(() => In(srv, three) && !srv.Roster.Players.ContainsKey(a), "the dead one goes");
+            Assert.IsTrue(srv.Roster.Players.ContainsKey(b));
+            Assert.AreEqual(0, srv.Session.Kick.Bans.Count);
+        }
+
         [UnityTest]
         public IEnumerator ANameIsOneLineAndNoMarkup()
         {
