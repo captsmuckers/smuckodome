@@ -22,7 +22,7 @@ namespace SmuckoDome.App.Lobby
     /// </summary>
     public sealed partial class HoldemTable
     {
-        public const float HoleSc = 0.9f, BoardSc = 0.92f;   // poker.gd:59-60
+        public const float HoleSc = 0.9f, BoardSc = 0.80f;   // poker.gd:59-60
         /// <summary>(client) "b&lt;k&gt;" / "h&lt;place&gt;_&lt;k&gt;" -&gt; the card on the felt.</summary>
         public readonly Dictionary<string, Card> Cards = new Dictionary<string, Card>();
         /// <summary>(labs) the place the board faces now (-1: the open floor).</summary>
@@ -33,7 +33,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>(labs) the ring shown (-1 none) and whether it's red (under 6 s).</summary>
         public int RingAt = -1;
         public bool RingRed;
-        static Mesh? _ringMesh, _railMesh;
+        static Mesh? _ringMesh;
 
         // ------------------------------------------------------------------ geometry (world, Unity poses)
 
@@ -53,7 +53,7 @@ namespace SmuckoDome.App.Lobby
         public static Pose BoardPose(int k, int v)
         {
             var f = v >= 0 ? -OutOf(v) : new Vec3(-1, 0, 0);
-            return Flat(L.At(PkAt) + new Vec3(0, Top + 0.006f, 0) + f * -0.1f + LookX(f) * ((k - 2) * 0.235f), f);
+            return Flat(L.At(PkAt) + new Vec3(0, Top + 0.006f, 0) + f * -0.1f + LookX(f) * ((k - 2) * 0.188f), f);
         }
 
         /// <summary>poker.gd:1262: the middle, where folded / finished cards are swept.</summary>
@@ -202,13 +202,6 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return;
-            var c = L.At(PkAt);
-            _railMesh ??= Torus(1.0f, 1.16f, 48, 12);
-            MeshAt(Root, "Rail", _railMesh, Mats.Lit(new Color(0.2f, 0.08f, 0.07f)), c + new Vec3(0, Top + 0.01f, 0), new Vector3((A + 0.1f) / 1.08f, 0.5f, (B + 0.1f) / 1.08f));
-            var line = Bld.Cyl(Root, 1.0, 0.004, c + new Vec3(0, Top + 0.001f, 0), Brass, default, false);   // the betting line
-            line.transform.localScale = new Vector3((A - 0.42f) * 2f, 0.002f, (B - 0.42f) * 2f);
-            var inner = Bld.Cyl(Root, 1.0, 0.004, c + new Vec3(0, Top + 0.002f, 0), FeltL.Darkened(0.1), default, false);
-            inner.transform.localScale = new Vector3((A - 0.44f) * 2f, 0.002f, (B - 0.44f) * 2f);
             _ringMesh ??= Torus(0.2f, 0.235f, 32, 8);
             for (int i = 0; i < Pk.Seats; i++)
             {
@@ -218,13 +211,21 @@ namespace SmuckoDome.App.Lobby
                 r.SetActive(false);
                 _rings[i] = r;
             }
-            CasinoRoom.PointLight(Root, L.At(PkAt + new Vec3(0, 2.4f, 0)), new Rgba(1, 0.88f, 0.7f), 1.6f, 3.6f);
+            CasinoRoom.PointLight(Root, L.At(PkAt + new Vec3(0, 2.4f, 0)), new Rgba(1, 0.88f, 0.7f), 1.0f, 3.6f);
         }
 
-        /// <summary>poker.gd:1323 + 1405-1408 (client, every frame): the actor's ring while betting, pulsing gold, fast and red
-        /// under 6 s.</summary>
+        /// <summary>poker.gd:1323 + 1405-1408 (client, every frame): the actor's ring while betting, gold, and red
+        /// under 6 s (it pulses, faster then; Reduce flashing: steady).</summary>
+        int _ringOf = -1;
+        float _ringRedK;
+
         void RingTick()
         {
+            if (Actor != _ringOf)
+            {
+                _ringOf = Actor;
+                _ringRedK = 0f;
+            }
             int a = Actor;
             bool on = a >= 0 && a < Pk.Seats && Ph == "bet";
             RingAt = on ? a : -1;
@@ -240,13 +241,14 @@ namespace SmuckoDome.App.Lobby
                     r.SetActive(show);
                 if (!show)
                     continue;
+                bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;   // (steady; under 6 s it turns red once, slowly)
                 double pulse = 0.5 + 0.5 * Math.Sin(_cl * 1000.0 / (left < 6.0 ? 90.0 : 220.0));
-                var col = RingRed ? RedRing : Gold;
-                var cc = new Color(col.R, col.G, col.B);
+                _ringRedK = calm ? Mathf.MoveTowards(_ringRedK, RingRed ? 1f : 0f, Time.deltaTime / 0.7f) : RingRed ? 1f : 0f;
+                var cc = Color.Lerp(new Color(Gold.R, Gold.G, Gold.B), new Color(RedRing.R, RedRing.G, RedRing.B), _ringRedK);
                 if (_ringMats[i] != null)
                 {
                     _ringMats[i]!.color = cc;
-                    Mats.Glow(_ringMats[i]!, cc * (float)(1.5 + 2.5 * pulse));
+                    Mats.Glow(_ringMats[i]!, cc * (calm ? 1.25f : (float)(1.5 + 2.5 * pulse)));
                 }
             }
         }

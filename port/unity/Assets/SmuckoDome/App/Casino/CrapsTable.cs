@@ -27,7 +27,7 @@ namespace SmuckoDome.App.Lobby
     /// player and prop, CasinoFair). A point waiting 25 s with no ROLL: Dale rolls. Results go on the consoles' LEDs.
     /// The puck and the LED drawing are the client view (PC); the state is here.
     /// </summary>
-    public sealed class CrapsTable : CasinoTable
+    public sealed partial class CrapsTable : CasinoTable
     {
         public const string Tid = "craps";
         public override string Id => Tid;
@@ -122,30 +122,27 @@ namespace SmuckoDome.App.Lobby
             var hi = PitHi();
             var c = CasinoRoom.Pit;
             var ps = CasinoRoom.PitSize;
-            var rail = new Rgba(0.45f, 0.15f, 0.12f);
+            void Wall(Vec3 size, Vec3 at) => Bld.Collider(Root, size, L.At(at));
+            foreach (var s in new[] { -1f, 1f })
+                Wall(new Vec3(ps.X + 0.4f, 0.5f, 0.2f), new Vec3(c.X, 0.25f, c.Z + s * (ps.Y * 0.5f + 0.1f)));
+            Wall(new Vec3(0.2f, 0.5f, ps.Y), new Vec3(lo.X - 0.1f, 0.25f, c.Z));
+            foreach (var s in new[] { -1f, 1f })   // clear guards above the long rails: dice bounce back in
+                Wall(new Vec3(ps.X + 0.4f, 1.5f, 0.2f), new Vec3(c.X, 1.25f, c.Z + s * (ps.Y * 0.5f + 0.1f)));
+            Wall(new Vec3(0.3f, 1.2f, ps.Y + 0.4f), new Vec3(hi.X + 0.15f, 1.7f, c.Z));
+            Wall(new Vec3(0.3f, 1.1f, ps.Y + 0.4f), new Vec3(hi.X + 0.15f, 0.55f, c.Z));
+            Wall(new Vec3(0.5f, 0.95f, 0.9f), new Vec3(lo.X - 0.45f, 0.475f, hi.Z - 0.5f));
+            TubLook();   // (CrapsTable.Look.cs)
             if (Bld.Draws)
             {
-                Bld.Box(Root, new Vec3(ps.X, 0.03f, ps.Y), L.At(c + new Vec3(0, 0.015f, 0)), CasinoRoom.Felt, default, false);
-                Bld.Paint(Root, "BACKYARD CRAPS", L.At(c + new Vec3(-0.6f, 0.035f, 0.3f)), 70, new Rgba(1, 0.95f, 0.75f), 180.0);   // (craps.gd:198)
+                var name = SmuckoDome.Game.World.WorldText.Of(Bld.Paint(Root, "BACK ROOM CRAPS", L.At(c + new Vec3(0f, 0.033f, 0.12f)), 70, new Rgba(0.95f, 0.88f, 0.70f), 180.0));   // (craps.gd:198)
+                if (name != null)
+                    name.PixelSize = Math.Min(name.PixelSize, (ps.X - 1.9f) / Math.Max(1f, Bld.TextSize("BACK ROOM CRAPS", 70, 1.0).X));   // (inside the lines, whatever it says)
             }
-            foreach (var s in new[] { -1f, 1f })
-                Bld.Box(Root, new Vec3(ps.X + 0.4f, 0.5f, 0.2f), L.At(new Vec3(c.X, 0.25f, c.Z + s * (ps.Y * 0.5f + 0.1f))), rail);
-            Bld.Box(Root, new Vec3(0.2f, 0.5f, ps.Y), L.At(new Vec3(lo.X - 0.1f, 0.25f, c.Z)), rail);
-            foreach (var s in new[] { -1f, 1f })   // clear guards above the long rails: dice bounce back in
-                Bld.Collider(Root, new Vec3(ps.X + 0.4f, 1.5f, 0.2f), L.At(new Vec3(c.X, 1.25f, c.Z + s * (ps.Y * 0.5f + 0.1f))));
-            Bld.Collider(Root, new Vec3(0.3f, 1.2f, ps.Y + 0.4f), L.At(new Vec3(hi.X + 0.15f, 1.7f, c.Z)));
-            Bld.Box(Root, new Vec3(0.3f, 1.1f, ps.Y + 0.4f), L.At(new Vec3(hi.X + 0.15f, 0.55f, c.Z)), new Rgba(0.15f, 0.15f, 0.18f));
-            if (Bld.Draws)
-                for (int i = 0; i < 7; i++)
-                    for (int j = 0; j < 3; j++)
-                        Bld.Box(Root, new Vec3(0.1f, 0.14f, 0.14f), L.At(new Vec3(hi.X - 0.03f, 0.25f + j * 0.3f, lo.Z + 0.3f + i * 0.4f)), new Rgba(0.25f, 0.25f, 0.3f), new Vec3(45, 0, 0), false);
-            Bld.Box(Root, new Vec3(0.5f, 0.95f, 0.9f), L.At(new Vec3(lo.X - 0.45f, 0.475f, hi.Z - 0.5f)), new Rgba(0.32f, 0.2f, 0.12f));
             for (int i = 0; i < Cons; i++)
                 Console(i);
             if (Bld.Draws)
             {
                 // craps.gd:216-221: the POINT puck on the felt (OFF on the come-out), its number lying on it
-                Bld.Cyl(Root, 0.22, 0.05, L.At(new Vec3(c.X + 1.6f, 0.055f, lo.Z + 0.6f)), new Rgba(0.12f, 0.12f, 0.12f), default, false);
                 _puckT = Bld.LabelText(Root, "OFF", L.At(new Vec3(c.X + 1.6f, 0.085f, lo.Z + 0.6f)), 48, new Rgba(1, 1, 1), false, 0.004, 0);
                 if (_puckT != null)
                     _puckT.transform.localRotation = WText.Facing(UnityEngine.Vector3.up, UnityEngine.Vector3.forward);
@@ -187,8 +184,7 @@ namespace SmuckoDome.App.Lobby
             });
             if (!Bld.Draws)
                 return;
-            Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z + 0.04f), new Rgba(0.35f, 0.12f, 0.1f), default, false);
-            new KitBuilder(Root).Desk(cc, n, d, ConW, ConD).Done();
+            ConsoleLook(cc);
             // craps.gd:175-185: the payouts printed under PASS / DON'T PASS
             var face = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
             foreach (var (txt, a) in new[] { ("PAYS 1:1 · WITH THE SHOOTER", 0.08f), ("PAYS 1:1 · 12 PUSHES", 0.32f) })
@@ -217,23 +213,31 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Labs: a seeded throw.</summary>
         public void LabSeed(long seed) => _rng = new GodotRng(seed);
 
+        static readonly Dictionary<int, (float, float)[]> Pips = new Dictionary<int, (float, float)[]>
+        {
+            [1] = new[] { (0f, 0f) }, [2] = new[] { (-1f, -1f), (1f, 1f) }, [3] = new[] { (-1f, -1f), (0f, 0f), (1f, 1f) },
+            [4] = new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) }, [5] = new[] { (-1f, -1f), (1f, -1f), (0f, 0f), (-1f, 1f), (1f, 1f) },
+            [6] = new[] { (-1f, -1f), (1f, -1f), (-1f, 0f), (1f, 0f), (-1f, 1f), (1f, 1f) },
+        };
+
+        /// <summary>A die's six faces: outward, its number, and the two ways its pips are laid.</summary>
+        static IEnumerable<(Vec3 N, int F, Vec3 U, Vec3 V)> Faces()
+        {
+            foreach (var (n, f) in new (Vec3, int)[] { (Vec3.UnitY, 1), (-Vec3.UnitY, 6), (Vec3.UnitX, 2), (-Vec3.UnitX, 5), (Vec3.UnitZ, 3), (-Vec3.UnitZ, 4) })
+            {
+                var u = Math.Abs(n.X) < 0.5f ? Vec3.UnitX : Vec3.UnitZ;
+                yield return (n, f, u, Vec3.Cross(n, u));
+            }
+        }
+
         /// <summary>craps.gd:235-252 _die_data: a white cube with pips on all six faces (1 up, 6 down, 2 +X, 5 -X, 3 +Z, 4 -Z).</summary>
         static GdDict<string, object?> DieData()
         {
             var parts = new List<object?> { new GdDict<string, object?> { ["size"] = V(Die, Die, Die), ["color"] = Col(new Rgba(0.97f, 0.95f, 0.9f)) } };
             float h = Die * 0.5f + 0.003f, o = Die * 0.25f;
-            var faces = new (Vec3 N, int F)[] { (Vec3.UnitY, 1), (-Vec3.UnitY, 6), (Vec3.UnitX, 2), (-Vec3.UnitX, 5), (Vec3.UnitZ, 3), (-Vec3.UnitZ, 4) };
-            var pips = new Dictionary<int, (float, float)[]>
+            foreach (var (nv, f, u, v) in Faces())
             {
-                [1] = new[] { (0f, 0f) }, [2] = new[] { (-1f, -1f), (1f, 1f) }, [3] = new[] { (-1f, -1f), (0f, 0f), (1f, 1f) },
-                [4] = new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) }, [5] = new[] { (-1f, -1f), (1f, -1f), (0f, 0f), (-1f, 1f), (1f, 1f) },
-                [6] = new[] { (-1f, -1f), (1f, -1f), (-1f, 0f), (1f, 0f), (-1f, 1f), (1f, 1f) },
-            };
-            foreach (var (nv, f) in faces)
-            {
-                var u = Math.Abs(nv.X) < 0.5f ? Vec3.UnitX : Vec3.UnitZ;
-                var v = Vec3.Cross(nv, u);
-                foreach (var (px, py) in pips[f])
+                foreach (var (px, py) in Pips[f])
                 {
                     var at = nv * h + u * px * o + v * py * o;
                     var sz = new Vec3(0.05f, 0.05f, 0.05f) - Vec3.Abs(nv) * 0.04f;
@@ -585,7 +589,6 @@ namespace SmuckoDome.App.Lobby
                 DropAll(e);
                 e.Freeze = false;
                 e.Meta["nograb"] = true;
-                Casino.Game.Fx("poof", e.Position, 0.3);
                 e.Teleport(TrayPos(k));
                 e.Rotation = Quat.Identity;
                 e.Velocity = Vec3.Zero;
@@ -695,6 +698,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>craps.gd:674-695 _process: the table LED on each console (the point, the last roll, who's shooting; my bets).</summary>
         public override void ClientTick(double dt)
         {
+            LookTick(dt);
             if (_puckT != null)   // (craps.gd:664-666)
             {
                 _puckT.Text = Puck;

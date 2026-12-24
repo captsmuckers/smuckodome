@@ -74,6 +74,10 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:162 vehicle: the vehicle this player rides (null = on foot).</summary>
         public IVehicle? Vehicle => SeatedIn;
         public VehicleBody? SeatedIn { get; private set; }
+        /// <summary>What I'm sitting in, driver or passenger, as this machine knows it: for everything a screen shows. <see cref="SeatedIn"/> and Vehicle are the server's; on a
+        /// joined player's machine they're always empty, and there it's what I'm drawn in. (Until 2026-12-23 the camera asked Vehicle: a joined driver's view stayed where it was
+        /// while the kart turned under it.) Rules ask Vehicle.</summary>
+        public VehicleBody? RidingIn => SeatedIn != null ? SeatedIn : DrawnOn is VehicleBody v && v.Valid ? v : null;
         /// <summary>What they hold, on every peer (null: nothing, or it isn't here).</summary>
         public EntityBase? HeldNow => (NetFlags & 1) != 0 && Game.Entities.TryGetValue(NetFlags >> 8, out var e) ? e as EntityBase : null;
         /// <summary>Holding on to something that's drawn at the ticks: drawn with it (<see cref="WalkDraw"/>). Somebody in a vehicle is put on its seat every tick

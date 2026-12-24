@@ -25,7 +25,7 @@ namespace SmuckoDome.App.Lobby
     /// stacks pay. Your result goes on your console's LED. The stacks are public (everyone sees every bet; only you bet your
     /// chips). The wheel, the ball and the stacks on the felt are the client view (PC); the state is here.
     /// </summary>
-    public sealed class RouletteTable : CasinoTable
+    public sealed partial class RouletteTable : CasinoTable
     {
         public const string Tid = "roulette";
         public override string Id => Tid;
@@ -168,7 +168,7 @@ namespace SmuckoDome.App.Lobby
                     body.GetComponent<UnityEngine.Renderer>().enabled = false;
                 else
                     Bld.Box(Root, new Vec3(rs.X + 0.12f, 0.04f, rs.Y + 0.12f), tc + new Vec3(0, Top - 0.02f, 0), CasinoRoom.Brass, default, false);
-                Bld.Box(Root, new Vec3(rs.X - 0.1f, 0.02f, rs.Y - 0.1f), tc + new Vec3(0, Top + 0.005f, 0), CasinoRoom.Felt, default, false);
+                TableLook(tc, rs);
                 var sqs = new List<string>();
                 for (int k = 0; k < R.N; k++)
                     sqs.Add("n" + k);
@@ -186,7 +186,7 @@ namespace SmuckoDome.App.Lobby
                         col = new Rgba(0.7f, 0.12f, 0.12f);
                     else if (sq == "black")
                         col = new Rgba(0.12f, 0.12f, 0.14f);
-                    Bld.Box(Root, new Vec3(r.W - 0.04f, 0.012f, r.H - 0.04f), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.016f, r.Z + r.H * 0.5f)), col, default, false);
+                    SquareLook(sq, col, new Vec3(r.W - 0.04f, 0.012f, r.H - 0.04f), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.016f, r.Z + r.H * 0.5f)));
                     // roulette.gd:288-290: the square's name painted on it
                     var pl = SmuckoDome.Game.World.WorldText.Of(Bld.Paint(Root, LabelOf(sq), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.024f, r.Z + r.H * 0.5f + r.H * 0.28f)), 28,
                         new Rgba(1, 0.95f, 0.8f)));
@@ -215,33 +215,15 @@ namespace SmuckoDome.App.Lobby
             var w = new UnityEngine.GameObject("RouletteWheel").transform;
             w.SetParent(Root, false);
             w.localPosition = GdSpace.ToUnity(WheelAt);
-            float wr = CasinoRoom.WheelR;
-            Bld.Cyl(w, wr, 0.18, new Vec3(0, 0.09f, 0), new Rgba(0.35f, 0.2f, 0.1f), default, false);
-            Bld.Cyl(w, wr * 0.55, 0.22, new Vec3(0, 0.11f, 0), CasinoRoom.Brass, default, false);
-            Bld.Cyl(w, 0.12, 0.6, new Vec3(0, 0.3f, 0), CasinoRoom.Brass, default, false);
-            int nn = R.Order.Length;
-            for (int k = 0; k < nn; k++)
-            {
-                int n = R.Order[k];
-                double a = Math.PI * 2 * k / nn;
-                var dir = new Vec3((float)Math.Cos(a), 0, (float)Math.Sin(a));
-                var col = n == 0 ? new Rgba(0.1f, 0.55f, 0.25f) : (R.IsRed(n) ? new Rgba(0.75f, 0.1f, 0.1f) : new Rgba(0.1f, 0.1f, 0.12f));
-                float deg = (float)(a * 180.0 / Math.PI);
-                Bld.Box(w, new Vec3(0.55f, 0.06f, (float)(Math.PI * 2 * wr * 0.8 / nn - 0.03)), dir * wr * 0.78f + new Vec3(0, 0.2f, 0), col, new Vec3(0, -deg, 0), false);
-                double ad = a + Math.PI / nn;
-                Bld.Box(w, new Vec3(0.5f, 0.1f, 0.03f), new Vec3((float)Math.Cos(ad), 0, (float)Math.Sin(ad)) * wr * 0.78f + new Vec3(0, 0.24f, 0), CasinoRoom.Brass,
-                    new Vec3(0, (float)(-ad * 180.0 / Math.PI), 0), false);
-                var l = Bld.LabelText(w, n.ToString(System.Globalization.CultureInfo.InvariantCulture), dir * wr * 0.95f + new Vec3(0, 0.25f, 0), 40, new Rgba(1, 1, 0.9f), false, 0.006);
-                if (l != null)
-                    l.transform.localRotation = Bld.EulerDeg(new Vec3(-90f, -deg + 90f, 0));   // (lying flat, reading from the rim)
-            }
+            RotorLook(w);   // (RouletteTable.Look.cs)
+            BowlLook(Root, WheelAt);
             _wheel = w;
             var b = SmuckoDome.Game.World.Mats.Prim(UnityEngine.PrimitiveType.Sphere);
             UnityEngine.Object.DestroyImmediate(b.GetComponent<UnityEngine.Collider>());
             b.name = "RouletteBall";
             b.transform.SetParent(Root, false);
-            b.transform.localScale = UnityEngine.Vector3.one * 0.26f;
-            SmuckoDome.Game.World.Mats.SetColor(b.GetComponent<UnityEngine.Renderer>(), new UnityEngine.Color(0.97f, 0.97f, 0.95f));
+            b.transform.localScale = UnityEngine.Vector3.one * (BallR * 2f);
+            b.GetComponent<UnityEngine.Renderer>().sharedMaterial = CasinoKit.Lacquer(CasinoKit.Ivory);
             _ball = b.transform;
             WheelFrame(0.0);
         }
@@ -304,7 +286,7 @@ namespace SmuckoDome.App.Lobby
             var lk = new CasinoKeypad(Btn, this, pre + "t.", 0, 0, 0);
             Leds.Add(lk);
             lk.BuildLed(Root, OnDesk(i, 0.075f, -0.215f) + n * 0.001f, -d, n, 0.17f, 0.13f);
-            lk.LimText = "AUNT DOT'S CLOCK";
+            lk.LimText = "LAST CALL";
             Btn.Add(this, pre + "n0", Root, WorldButtonPose.Face(OnDesk(i, (NumU[0] + NumU[1]) * 0.5f, NumX0), n, -d), new ButtonOptions
             {
                 Glyph = "0", Label = "BET ON 0", Color = new Rgba(0.15f, 0.6f, 0.3f), Size = new Vec3(0.068f, 0.028f, 0.15f), GlyphH = 0.045,
@@ -333,8 +315,7 @@ namespace SmuckoDome.App.Lobby
             });
             if (!Bld.Draws)
                 return;
-            Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.26f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z), CasinoRoom.Panel, default, false);
-            new KitBuilder(Root).Desk(cc, n, d, ConW, ConD).Done();
+            ConsoleLook(cc);
             // roulette.gd:254-264: what the bets pay, printed along the console
             var pays = Bld.LabelText(Root, "NUMBER PAYS 17:1     RED BLACK ODD EVEN 1-9 10-18 PAY 1:1 (0 TAKES THEM)", OnDesk(i, 0.066f, 0.36f) + n * 0.003f, 40,
                 new Rgba(1, 0.85f, 0.5f), false, 0.017 / 40.0, 6, new Rgba(0.1f, 0.05f, 0.03f), 0.0, false);
@@ -596,6 +577,8 @@ namespace SmuckoDome.App.Lobby
                     if (a[0] is System.Collections.IList pb)
                         for (int k = 0; k + 2 < pb.Count; k += 3)
                             BetRows.Add((R.SquareOf((int)I(pb[k])), I(pb[k + 1]), (int)I(pb[k + 2])));
+                    if (Bld.Draws && !Casino.Game.Roster.Dedicated)
+                        StacksLook();
                     break;
                 case "_c_spin":
                     SpinT = 0.0;

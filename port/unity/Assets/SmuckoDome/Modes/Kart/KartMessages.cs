@@ -12,7 +12,7 @@ namespace SmuckoDome.Modes.Kart
     /// 344 _c_sparks, 345 _c_me, 346 _c_standings, 347 _s_kin (client -&gt; server, unreliable ordered), 348 _c_ack
     /// (unreliable ordered), 349 _s_lab_net (net_lab.gd: the client's report), 350 the hazard clock (port),
     /// 351-358 the items (port): the hooks, a snatch, a kart's weapons, a thing made / gone, an item used, where a steered thing is,
-    /// a theft, 359 the handling set (KartRaceMode.Feel.cs).
+    /// a theft, 359 the handling set (KartRaceMode.Feel.cs), 340 Lilith at the track.
     /// </summary>
     public sealed class KartTrackMsg : INetMessage
     {

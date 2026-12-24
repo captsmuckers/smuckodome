@@ -201,19 +201,19 @@ namespace SmuckoDome.Modes.Sentai.Look
             var core = k.Find("Body/Core");
             if (core == null)
                 return;
-            float s = (float)(1.0 + 1.6 * charge + 0.12 * Math.Sin(t * 5.0));
+            float s = (float)(1.0 + 1.6 * charge);
             core.localScale = new Vector3(s, s, 0.5f * s);
             var l = k.Find("Body/Glow");
             if (l != null && l.TryGetComponent<Light>(out var light))
-                light.intensity = (float)(1.6 + 5.0 * charge + 0.4 * Math.Sin(t * 3.0));
+                light.intensity = Mathf.MoveTowards(light.intensity, (float)(1.6 + 1.6 * charge), Time.deltaTime * 2f);   // (steady; a charge swells it once, slowly)
         }
 
         /// <summary>look.gd:201-214 breath_beam: a hot core inside a wide glow, along -Z, length r.</summary>
         public static Transform BreathBeam(Transform parent, double r)
         {
             var n = Pivot(parent, Vec3.Zero, "BreathBeam");
-            Box(n, new Vec3(1.0f, 1.0f, (float)r), new Vec3(0, 0, (float)(-r * 0.5)), new Rgba(1.0f, 0.95f, 1.0f, 0.95f), name: "BeamCore");
-            Box(n, new Vec3(2.6f, 2.6f, (float)r), new Vec3(0, 0, (float)(-r * 0.5)), new Rgba(1.0f, 0.25f, 0.65f, 0.45f), name: "BeamGlow");
+            Box(n, new Vec3(1.0f, 1.0f, (float)r), new Vec3(0, 0, (float)(-r * 0.5)), new Rgba(1.0f, 0.6f, 0.82f, 0.7f), name: "BeamCore");
+            Box(n, new Vec3(2.6f, 2.6f, (float)r), new Vec3(0, 0, (float)(-r * 0.5)), new Rgba(1.0f, 0.25f, 0.65f, 0.3f), name: "BeamGlow");
             return n;
         }
 

@@ -113,7 +113,7 @@ namespace SmuckoDome.Tests.PlayMode
                 var sparks = SentaiFx.Sparks(root, new Vec3(2, 1, 0), new Vec3(1, 0, 0), new Rgba(0.2f, 0.4f, 1));
                 var word = SentaiFx.PopWord(root, new Vec3(0, 2, 0), "COMBO!", new Rgba(1, 1, 0));
                 Assert.AreEqual(3, boom.Count);
-                Assert.AreEqual(11, sparks.Count, "ten streaks and the star");
+                Assert.AreEqual(10, sparks.Count, "ten streaks (no white star: nothing flashes)");
                 Assert.Greater(Vector3.Dot(beam.forward, new Vec3(0, 0, -1).ToUnityDir()), 0.99f, "the beam points from a to b");
                 foreach (var tw in root.GetComponentsInChildren<FxTween>())
                     tw.Step(0.45f);
@@ -127,12 +127,12 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 float wordY = World(word).Y;
                 foreach (var tw in root.GetComponentsInChildren<FxTween>())
-                    tw.Step(1.0f);
+                    tw.Step(1.6f);   // (they take longer now: nothing flashes)
                 yield return null;
                 int left = 0;
                 foreach (var t in boom) if (t != null) left++;
                 foreach (var t in sparks) if (t != null) left++;
-                Debug.Log(GdFormat.F("PCLAB sentai_fx: boom 3, sparks 11, word y 2.00 -> %.2f at 0.45 s; left after 1.45 s: %d", (double)wordY, (long)left));
+                Debug.Log(GdFormat.F("PCLAB sentai_fx: boom 3, sparks 10, word y 2.00 -> %.2f at 0.45 s; left after 2.05 s: %d", (double)wordY, (long)left));
                 Assert.Greater(wordY, 3.0f, "the word floats up");
                 Assert.AreEqual(0, left, "the fx free themselves");
                 Assert.IsTrue(beam == null, "the beam faded out");

@@ -110,6 +110,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             mesh.SetUVs(0, uv);
             mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
+            SmuckoDome.Game.World.MeshCheck.Heal(mesh);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 400f);
             _skyDome = RockMesh.Put(Root, "sky", mesh, m, false)!.transform;
 

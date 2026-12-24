@@ -154,7 +154,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["board_pose_err"] = Math.Round(berr, 4);
                 Assert.Less(berr, 0.002, "each viewer's board turned to their own place");
                 Assert.Greater(Quaternion.Angle(gp.Cards["b0"].transform.rotation, yp.Cards["b0"].transform.rotation), 30f, "so the two felts differ");
-                Assert.AreEqual(0.92f, gp.Cards["b0"].transform.localScale.x, 1e-4f, "BOARD_SC");
+                Assert.AreEqual(0.80f, gp.Cards["b0"].transform.localScale.x, 1e-4f, "BOARD_SC (0.92 in Godot; smaller since 2026-12-23: the shared cards nearly touched the hands)");
                 yield return srv.WaitTicks(0.3);
                 Assert.AreEqual("BET BUTTON", gp.ButtonLabel("s" + T.Actor + ".raise"), "nobody bet this street: RAISE reads BET");
                 Assert.AreEqual("", gp.ButtonLabel("s" + T.Actor + ".call"));

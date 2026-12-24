@@ -425,6 +425,7 @@ namespace SmuckoDome.Modes.BigRick
 
         public override void SetupRound(int n)
         {
+            Core.Modes.BigRick.RickRules.Still = true;
             SyncIn();
             R.SetupRound(W, n);
             RoundTime = S.RoundTime;

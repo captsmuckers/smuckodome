@@ -224,8 +224,7 @@ namespace SmuckoDome.Modes.Sentai.Look
             glow.gameObject.SetActive(g >= 1.0 || bust >= 0.0);
             if (glow.gameObject.activeSelf)
             {
-                double pulse = 1.0 + 0.15 * Math.Sin(t * 9.0);
-                float k = (float)(bust >= 0.0 ? pulse * (1.0 + 1.6 * Smooth(0.0, 0.9, bust)) : pulse);
+                float k = (float)(bust >= 0.0 ? 1.0 + 1.6 * Smooth(0.0, 0.9, bust) : 1.0);
                 glow.localScale = new Vector3(k, k, 0.4f * k);
             }
             float e = (float)(1.0 + 0.4 * g);
@@ -257,7 +256,7 @@ namespace SmuckoDome.Modes.Sentai.Look
         {
             var n = Pivot(parent, Vec3.Zero, "BusterBeam");
             var w = new[] { 1.4f, 3.0f, 4.6f };
-            var c = new[] { new Rgba(1.0f, 1.0f, 0.92f, 0.95f), new Rgba(1.0f, 0.85f, 0.3f, 0.55f), new Rgba(1.0f, 0.55f, 0.15f, 0.25f) };
+            var c = new[] { new Rgba(1.0f, 0.82f, 0.4f, 0.7f), new Rgba(1.0f, 0.75f, 0.25f, 0.4f), new Rgba(1.0f, 0.55f, 0.15f, 0.25f) };
             for (int k = 0; k < 3; k++)
                 Box(n, new Vec3(w[k], w[k], (float)r), new Vec3(0, 0, (float)(-r * 0.5)), c[k], name: "Beam" + k);
             return n;

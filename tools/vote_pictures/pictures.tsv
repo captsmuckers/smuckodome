@@ -1,0 +1,32 @@
+# The vote menu's pictures: game id, picture file (looked for in the folders given to make.sh), what to cut out: left, top, width in
+# thousandths of the picture's width (the height follows: 16:9). A new look or name for a game: a new line here, make.sh, done.
+artillery	artillery_close.jpg	260	32	730
+big_rick	big_rick_2.jpg	500	90	490
+bridge	bridge_close.jpg	240	40	600
+bucket_brigade	bucket_brigade_3.jpg	310	215	550
+bumper	bumper_3.jpg	285	228	430
+cookout_line	cookout_line_close.jpg	140	100	680
+critter_court	critter_court_3.jpg	260	165	560
+deadline	deadline_close.jpg	150	180	670
+driveway_avalanche	driveway_avalanche_close.jpg	200	140	650
+driveway_hockey	driveway_hockey_close.jpg	310	140	660
+elevator	elevator_1.jpg	330	225	500
+fire	fire_close.jpg	200	50	680
+floor_is_lava	floor_is_lava_2.jpg	150	130	720
+fuse_box	fuse_box_3.jpg	310	220	520
+grandmas_nap	grandmas_nap_1.jpg	260	180	620
+kart	kaboom_ramp_oil_and_rocket.png	0	0	1000
+lawn_chairs	lawn_chairs_close.jpg	160	190	620
+ltw	ltw_close.jpg	50	75	600
+towers	ltw_close.jpg	50	75	600
+tltw	tltw_close.jpg	50	30	620
+lunch	lunch_2.jpg	160	150	510
+mow_your_stripes	mow_your_stripes_3.jpg	160	215	530
+paintball	paintball_2.jpg	310	225	450
+patio_panic	patio_panic_2.jpg	150	155	680
+prop_hunt	prop_hunt_2.jpg	150	230	520
+sentai	sentai_1.jpg	150	170	620
+siege	siege_3.jpg	260	170	620
+sprinkler_jump	sprinkler_jump_2.jpg	210	170	620
+tug	tug_3.jpg	50	222	580
+yard_sale	yard_sale_close.jpg	260	155	620

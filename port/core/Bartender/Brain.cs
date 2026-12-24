@@ -90,6 +90,9 @@ namespace SmuckoDome.Core.Bartender
             _rng = rng;
         }
 
+        /// <summary>Her lines tonight, to anyone (one brain for the whole bar).</summary>
+        readonly NightMemory _night = new NightMemory();
+
         public Persona Persona => _p;
 
         public IReadOnlyList<HistoryEntry> History(string player) =>
@@ -184,6 +187,13 @@ namespace SmuckoDome.Core.Bartender
             var timings = new Dictionary<string, double>();
             var (action0, brainDrink, aS) = await PickActionAndDrinkAsync(player, text, state, ct).ConfigureAwait(false);
             timings["llm_action_s"] = Math.Round(aS, 3);
+            // ("What's your name?" got a Suds poured and rung up: a question about something else orders nothing, whatever the action call says)
+            if ((action0 == "pour" || action0 == "slide_drink" || brainDrink != "") && AsksSomethingElse(text))
+            {
+                brainDrink = "";
+                if (action0 == "pour" || action0 == "slide_drink")
+                    action0 = "wipe_glass";
+            }
             if (LineText.ThanksOnly(text))
                 brainDrink = "";   // (2026-12-22: "Cheers." over a drink named it again, and rang up another)
             // the order is decided before her line is written, and her line is told it (2026-12-20 PC take 2)
@@ -253,7 +263,7 @@ namespace SmuckoDome.Core.Bartender
             for (int attempt = 0; attempt < MaxTries; attempt++)
             {
                 string body = Prompts.ChatBody(Prompts.PersonaSystem(_p, Examples(player)), user + note, Prompts.LineSchema(_p),
-                    Math.Min(_p.SayTemperature, LineTemperatureMax), _p.MaxSayTokens, true, 1);
+                    Math.Min(_p.SayTemperature, LineTemperatureMax), _p.MaxSayTokens, true, 1, _night.Openings());
                 var r = await _llm.ChatAsync(body, true, ct).ConfigureAwait(false);
                 calls++;
                 if (attempt == 0)
@@ -277,6 +287,9 @@ namespace SmuckoDome.Core.Bartender
                 candidate = LineText.CleanKeeping(candidate, _p.MaxWords,
                     c.Leaving ? LineText.Farewell : c.Facts.Refusal == "credit" ? LineText.RefusesTab : (Predicate<string>?)null);
                 string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, c);
+                // (a repeat is kept for want of better, so it never costs more than the tries there are)
+                if (why == null && _night.Tired(candidate, text) is string tired && (attempt <= 1 || tired == SaidTonightWhy))
+                    why = tired;
                 if (why == null)
                 {
                     say = candidate;
@@ -325,7 +338,8 @@ namespace SmuckoDome.Core.Bartender
             }
             if (drink >= 0 && fallback == "")
                 say = LineText.FixDrink(say, drink, checks.Also, checks.Waits);
-            say = LineText.Clean(LineText.StripName(say, player), _p.MaxWords);
+            if (fallback == "")   // (a scripted line stays word for word: approved, and its voice is pre-rendered)
+                say = LineText.Clean(LineText.StripName(say, player), _p.MaxWords);
             if (fallback == "")
             {
                 // (the last try's fixable slips: a scripted line stays as written, its voice is pre-rendered)
@@ -347,6 +361,7 @@ namespace SmuckoDome.Core.Bartender
                 say = LineText.FixDrink(say, drink, checks.Also);
             if (say == "")
                 say = "Mm.";
+            _night.Said(say);
             if (checks.Facts.Snapping)
                 NoteSnap(say, plan.Refusal == "credit");
             if (!_p.Moods.Contains(mood))
@@ -464,6 +479,10 @@ namespace SmuckoDome.Core.Bartender
             return null;
         }
 
+        public const string SaidTonightWhy = "you've said that tonight";
+        public const string OpeningRestsWhy = "you opened a line like that tonight";
+        public const string PhraseRestsWhy = "you've used that phrase tonight";
+        public const string YoureRestsWhy = "begin that sentence another way";
         public const string TooShortWhy = "too short: answer them in a full sentence";
         public const string CopyWhy = "you said that already";
         public const string RepeatWhy = "a repeat";
@@ -609,6 +628,14 @@ namespace SmuckoDome.Core.Bartender
         /// </summary>
         public static string RetryNote(string why, string text) =>
             "\nNot that (" + why + "). Answer this instead, with a new line: " + Prompts.Repr(text);
+
+        static readonly System.Text.RegularExpressions.Regex Wants = new System.Text.RegularExpressions.Regex(
+            @"\b(?:drink|drinks|glass|round|thirsty|something|anything|whatever|same|more|another|again|refill|hit me|fill|top|pick|choose|usual|get|give|gimme|have|pour|make|take|want|bring|need|order|serve)\b");
+
+        /// <summary>A question that asks for no drink: none named, no word of wanting one ("What's your name?", "Where are you from?").</summary>
+        public static bool AsksSomethingElse(string text) =>
+            IsQuestion(text) && SmuckoDome.Core.Casino.BarMenu.Match(text) < 0 && SmuckoDome.Core.Casino.BarMenu.OffMenuDrink(text) == ""
+            && !Wants.IsMatch(SmuckoDome.Core.Casino.BarMenu.Normalize(text));
 
         /// <summary>The line opens with a drink's name ("Pacifico. ...", "The Grandma. ...").</summary>
         public static bool OpensWithDrink(string say)
@@ -1171,7 +1198,11 @@ namespace SmuckoDome.Core.Bartender
             var lines = facts == null ? ls.Lines : ls.Lines.FindAll(l => LineText.HistoryClaim(l, facts) == null);
             if (lines.Count == 0)
                 lines = ls.Lines;
-            var fresh = lines.FindAll(l => !own.Contains(l));
+            // (not one she said tonight, to anybody: 28 of the PC's 105 word-for-word repeats were these)
+            var tonight = new List<string>(_night.Lines);
+            var fresh = lines.FindAll(l => !own.Contains(l) && !tonight.Contains(l));
+            if (fresh.Count == 0)
+                fresh = lines.FindAll(l => !own.Contains(l));
             var from = fresh.Count > 0 ? fresh : lines;
             return from[_rng.RandiRange(0, from.Count - 1)];
         }

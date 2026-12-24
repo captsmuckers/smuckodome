@@ -24,6 +24,9 @@ namespace SmuckoDome.Tests.PlayMode
             public int Nth;
             public int Frames;
             public bool Trips;
+            public int WentTimes;
+            public System.Threading.ManualResetEventSlim? Hold;
+            public override void Gone() => WentTimes++;
             public readonly List<string> Built = new List<string>();
             public readonly List<Texture2D> Pictures = new List<Texture2D>();
             protected override bool Shown => true;
@@ -56,6 +59,7 @@ namespace SmuckoDome.Tests.PlayMode
                     });
                     Elsewhere(() =>
                     {
+                        Hold?.Wait(5000);
                         Away.Post(() => Put(Kind.Post, i));
                         Do(Kind.Shape, i);
                         Away.Post(() => Built.Add(Name(Kind.Shape, i)));
@@ -148,6 +152,37 @@ namespace SmuckoDome.Tests.PlayMode
             for (int i = 0; i < 3; i++)
                 Assert.DoesNotThrow(() => v.Move(0.0, 0.016));
             Assert.AreEqual(3, v.Frames, "it's tried again");
+        }
+
+        /// <summary>Leaving half way through: at once, whatever the workers are at; what hasn't begun never does; the scene is put back once.</summary>
+        [UnityTest]
+        public IEnumerator LeavingHalfWay([Values(0, 1, 2, 4)] int frames)
+        {
+            var v = Make(Kind.Piece, 99);
+            using var hold = new System.Threading.ManualResetEventSlim();
+            v.Hold = hold;
+            v.Build_();
+            for (int f = 0; f < frames; f++)
+            {
+                v.BuildMore();
+                yield return null;
+            }
+            Assert.IsFalse(v.Ready);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            v.Leave();
+            v.Leave();
+            Assert.Less(clock.ElapsedMilliseconds, 200);
+            Assert.AreEqual(1, v.WentTimes);
+            Assert.AreEqual(0, Pics.Wet);
+            hold.Set();
+            int built = v.Built.Count;
+            for (int f = 0; f < 10; f++)
+            {
+                v.BuildMore();
+                yield return null;
+            }
+            Assert.AreEqual(built, v.Built.Count, "nothing more is built");
+            Assert.IsFalse(v.Ready);
         }
     }
 }

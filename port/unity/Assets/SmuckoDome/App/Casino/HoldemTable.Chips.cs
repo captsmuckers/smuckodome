@@ -20,15 +20,6 @@ namespace SmuckoDome.App.Lobby
     /// </summary>
     public sealed partial class HoldemTable
     {
-        /// <summary>poker.gd:1309 CHIP_COLS: [value, colour], biggest first.</summary>
-        static readonly (long V, Color C)[] ChipCols =
-        {
-            (500, new Color(0.55f, 0.25f, 0.75f)), (100, new Color(0.12f, 0.12f, 0.13f)), (25, new Color(0.15f, 0.55f, 0.25f)),
-            (5, new Color(0.85f, 0.15f, 0.15f)), (1, new Color(0.95f, 0.95f, 0.92f)),
-        };
-        static readonly Dictionary<long, Material> _chipMats = new Dictionary<long, Material>();
-        static Mesh? _chipMesh;
-
         readonly List<(Transform Pile, WText? Label, long Shown)> _betViews = new List<(Transform, WText?, long)>();
         Transform? _potPile, _btnDisc;
         WText? _potT;
@@ -74,7 +65,7 @@ namespace SmuckoDome.App.Lobby
             }
             // the dealer button: a white disc with a D lying on it
             _btnDisc = Node("dealer button", Vec3.Zero);
-            Bld.Cyl(_btnDisc, 0.065, 0.022, Vec3.Zero, new Rgba(0.97f, 0.96f, 0.9f), default, false);
+            new KitBuilder(_btnDisc).Rod(CasinoKit.Lacquer(CasinoKit.Ivory), 0.065f, 0.022f, default, default, 0.006f).Bar(CasinoKit.Brass, KitBuilder.Circle(new Vec3(0, 0.0105f, 0), 0.055f, 32), 0.004f, 0.003f, true, 6).Done();
             var d = Bld.LabelText(_btnDisc, "D", new Vec3(0, 0.0125f, 0), 64, new Rgba(0.1f, 0.08f, 0.06f), false, 0.075 / 64.0, 0, null, 0.0, false);
             if (d != null)
                 d.transform.localRotation = WText.Facing(Vector3.up, Vector3.forward);   // (Basis(x, -z, y): lying face up)
@@ -87,47 +78,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>poker.gd:1314-1345 _pile: amount as stacks of chips by colour (up to 14 a stack, 3 stacks a row).</summary>
-        static void Pile(Transform parent, long amount)
-        {
-            for (int k = parent.childCount - 1; k >= 0; k--)
-                UnityEngine.Object.Destroy(parent.GetChild(k).gameObject);
-            if (amount <= 0)
-                return;
-            if (_chipMesh == null)
-            {
-                var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
-                _chipMesh = g.GetComponent<MeshFilter>().sharedMesh;
-                UnityEngine.Object.Destroy(g);
-            }
-            long left = amount;
-            int col = 0;
-            foreach (var (v, c) in ChipCols)
-            {
-                long n = Math.Min(left / v, 14);
-                if (n <= 0)
-                    continue;
-                left -= n * v;
-                if (!_chipMats.TryGetValue(v, out var m) || m == null)
-                {
-                    m = SmuckoDome.Game.World.Mats.Lit(c, "chip");
-                    m.SetFloat("_Smoothness", 0.5f);
-                    _chipMats[v] = m;
-                }
-                var cx = new Vec3((col % 3) * 0.058f - 0.058f, 0, (col / 3) * 0.058f);
-                for (int k = 0; k < n; k++)
-                {
-                    var go = new GameObject("chip");
-                    go.transform.SetParent(parent, false);
-                    go.transform.localPosition = GdSpace.ToUnity(cx + new Vec3(0, 0.004f + k * 0.0085f, 0));
-                    go.transform.localScale = new Vector3(0.052f, 0.004f, 0.052f);   // (r 0.026, h 0.008: the primitive is 2 m tall)
-                    go.AddComponent<MeshFilter>().sharedMesh = _chipMesh;
-                    var r = go.AddComponent<MeshRenderer>();
-                    r.sharedMaterial = m;
-                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                }
-                col++;
-            }
-        }
+        static void Pile(Transform parent, long amount) => CasinoKit.Pile(parent, amount, 0.030f);
 
         /// <summary>poker.gd:1348-1400 _sync_chips (the plaque is DrawPlaque): bets, the pot, the dealer button.</summary>
         void SyncChips(double dt)
@@ -241,7 +192,7 @@ namespace SmuckoDome.App.Lobby
                     amount = Math.Max(N(e[1]), 1) * 2;
                 var p = Node("pot to " + i, PotPos(v));
                 Pile(p, amount / Math.Max(1, won.Count));
-                _pushes.Add((p, p.localPosition, GdSpace.ToUnity(L.At(PkAt + Rim(i, 0.05f)) + new Vec3(0, Top + 0.02f, 0)), 0.0));
+                _pushes.Add((p, p.localPosition, GdSpace.ToUnity(L.At(PkAt + Rim(i, -0.12f)) + new Vec3(0, Top + 0.002f, 0)), 0.0));
             }
             if (!Casino.Game.Roster.Dedicated)
                 SmuckoDome.Game.Audio.AudioSystem.At("slot_coins", L.At(PkAt + new Vec3(0, 1, 0)), 0.6, 1.1);

@@ -97,12 +97,9 @@ namespace SmuckoDome.App.Lobby
             Led.LimText = "YOUR CHIPS";
             if (!Bld.Draws)
                 return;
-            Bld.Box(Root, new Vec3(w, 0.05f, 0.34f), mid - n * 0.025f, new Rgba(0.28f, 0.17f, 0.1f), new Vec3((float)TiltDeg, 0, 0), false);
-            Bld.Box(Root, new Vec3(w - 0.04f, 0.86f, 0.26f), new Vec3(mid.X, L.C.Y + 0.43f, mid.Z - 0.05f), new Rgba(0.55f, 0.42f, 0.28f), default, false);
-            for (int i = 0; i < Prizes.Count; i++)   // (a tinted block where each prize hangs on the pegboard: the PC puts the model there)
+            CageLook.Make(this, mid, n, d, w);   // (the counter, the prizes on their stands)
+            for (int i = 0; i < Prizes.Count; i++)
             {
-                var tint = Cosmetics.Items[Prizes[i]].Tint ?? new Rgba(0.8f, 0.8f, 0.8f);
-                Bld.Box(Root, new Vec3(0.3f, 0.2f, 0.2f), Spot(i) + new Vec3(0, 1.45f, -0.9f), tint, default, false);
                 // cage.gd:62-71: the prize's name and price printed on the ledge behind its button
                 var it = Cosmetics.Items[Prizes[i]];
                 var l = Bld.LabelText(Root, it.Name.ToUpperInvariant() + "\n" + ChipsRules.Fmt(it.Price) + " CHIPS", LedgeC(i) - d * 0.1f + n * 0.003f, 40,
@@ -175,6 +172,9 @@ namespace SmuckoDome.App.Lobby
         /// <summary>cage.gd:157-167 _process: the LED shows my chips.</summary>
         public override void ClientTick(double dt)
         {
+            for (int i = 0; i < Prizes.Count; i++)   // (BUY until it's mine, then WEAR / OFF: until 2026-12-23 only the hover text knew)
+                if (Btn.All.TryGetValue(CasinoButtons.Key(Id, "p" + i), out var e) && e.Glyph != null && e.Glyph.Text != CapOf(i))
+                    e.Glyph.Text = CapOf(i);
             if (Led == null)
                 return;
             string txt = ChipsRules.Fmt(Math.Max(0, Casino.Me.Chips));

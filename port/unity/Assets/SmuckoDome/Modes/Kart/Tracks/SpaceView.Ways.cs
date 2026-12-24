@@ -111,11 +111,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var (i1, y1) = Profile[k];
                 Vector3 a = OnWall(c, u, side, i0 + 0.12f, y0 * h), b = OnWall(c, u, side, i1 + 0.12f, y1 * h);
                 var d = (b - a).normalized;
-                m.Box((a + b) * 0.5f, new Vector3(0.5f, Vector3.Distance(a, b) + 0.25f, 0.55f), Quaternion.LookRotation(f, d), st.Rib, 2f, true);
+                // LARGE: ribs and their lights overhead, six a second
+                m.Box((a + b) * 0.5f, new Vector3(0.5f, Vector3.Distance(a, b) + 0.25f, 0.55f), Quaternion.LookRotation(f, d), (Calm.On ? Color.Lerp(st.Rib, st.Wall, 0.75f) : st.Rib), 2f, true);   // (close to the wall's own colour: six ribs go by in a second)
                 if (k is 2 or 3)
                 {
                     var into = (OnWall(c, u, side, i0 + 1f, y0 * h) - OnWall(c, u, side, i0, y0 * h)).normalized * 0.3f + (k == 3 ? Vector3.down * 0.12f : Vector3.zero);
-                    Tube(c.Place + (int)u, st.Light, a + into + d * 0.3f, b + into - d * 0.3f, 0.055f);
+                    Tube(c.Place + (int)u, (Calm.On ? st.Light * 0.12f : st.Light), a + into + d * 0.3f, b + into - d * 0.3f, 0.055f);
                 }
             }
         }
@@ -143,10 +144,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var (a, b) in Steps(u0, u1, 3.0))
             {
                 m.Sheet(4, 1, edge * 2f / 4f, 0.75f, (u, v) => U(By(a + (b - a) * v, Mathf.Lerp(-edge, edge, u)), RoadY(a + (b - a) * v) + h), _ => Vector3.down, (_, _) => st.Wall * 0.7f);
-                // a tray of light down the middle
-                double q = a + (b - a) * 0.82;
-                if (Hs((int)(a * 97), 1, 9402) > 0.12f)   // (one in eight has gone)
-                    Tube(c.Place + (int)a, st.Light, U(By(a, -0.5), RoadY(a) + h - 0.18), U(By(q, -0.5), RoadY(q) + h - 0.18), 0.13f);
+                // a line of light down the middle
+                double q = Calm.On ? b : a + (b - a) * 0.82;   // (calm: one line without gaps)
+                if (Calm.On || Hs((int)(a * 97), 1, 9402) > 0.12f)   // (one in eight has gone)
+                    Tube(c.Place + (int)a, Calm.On ? st.Light * 0.7f : st.Light, U(By(a, -0.5), RoadY(a) + h - 0.18), U(By(q, -0.5), RoadY(q) + h - 0.18), 0.13f);
             }
             // pipes along both corners
             foreach (var (off, y, r, tint) in new[] { (-edge - 0.7, h - 1.25, 0.24f, new Color(0.7f, 0.36f, 0.2f)), (-edge - 0.15, h - 0.75, 0.15f, new Color(0.75f, 0.75f, 0.7f)), (edge + 0.6, h - 1.2, 0.3f, new Color(0.35f, 0.5f, 0.55f)) })

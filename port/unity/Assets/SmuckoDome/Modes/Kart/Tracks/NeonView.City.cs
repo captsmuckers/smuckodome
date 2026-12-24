@@ -439,7 +439,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (RockMesh.Hash(k, 1, 7421) < 0.45f)
                         continue;
                     var p = b.P + b.Face * (float)(b.Deep * 0.5 + 1.15 + 0.25 * RockMesh.Hash(k, 2, 7421)) + r * (float)x;
-                    if (RoadDist(p) < W * 0.5 + 2.6)
+                    if (RoadDist(p) < W * 0.5 + 2.6 || AtTheMachine(p))
                         continue;
                     var turn = Quaternion.Euler(0, 220f * (RockMesh.Hash(k, 3, 7421) - 0.5f), 0) * Dir(b.Face);
                     crowd.Person(U(p), turn, k * 7 + 3, false, coats[k % coats.Length], null, 0, true);

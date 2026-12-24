@@ -27,7 +27,7 @@ namespace SmuckoDome.Core.Tests.Casino
             rtp_max = DerbyRules.RtpMax,
             photo = DerbyRules.Photo,
             limit = DerbyRules.Limit,
-        });
+        }, names: Renamed.Casino);
 
         [Test]
         public void Card() => Golden.Run("casino_derby", "card", item =>

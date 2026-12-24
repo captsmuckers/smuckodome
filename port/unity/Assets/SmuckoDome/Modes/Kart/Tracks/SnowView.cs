@@ -184,18 +184,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 Pics.Rows(N, y =>
                 {
+                    var pts = new RockMesh.Scatter(stackalloc double[50], C, 8031, 0.05f, 0.9f);
                     for (int x = 0; x < N; x++)
                     {
-                        float fx = x * (float)C / N, fy = y * (float)C / N, d1 = 9f, d2 = 9f, tone = 0f, lean = 0f;
-                        int cx = (int)fx, cy = (int)fy;
-                        for (int j = -2; j <= 2; j++)
-                            for (int i = -2; i <= 2; i++)
-                            {
-                                int gx = (cx + i + C) % C, gy = (cy + j + C) % C;
-                                float dx = cx + i + 0.05f + 0.9f * Hs(gx, gy, 8031) - fx, dy = cy + j + 0.05f + 0.9f * Hs(gx, gy, 8032) - fy, d = Mathf.Sqrt(dx * dx + dy * dy);
-                                if (d < d1) { d2 = d1; d1 = d; tone = Hs(gx, gy, 8033); lean = dx * (Hs(gx, gy, 8034) - 0.5f) + dy * (Hs(gx, gy, 8035) - 0.5f); }
-                                else if (d < d2) d2 = d;
-                            }
+                        pts.At(x * (float)C / N, y * (float)C / N);
+                        float d1 = pts.D1, d2 = pts.D2, tone = Hs(pts.Gx, pts.Gy, 8033), lean = pts.Dx * (Hs(pts.Gx, pts.Gy, 8034) - 0.5f) + pts.Dy * (Hs(pts.Gx, pts.Gy, 8035) - 0.5f);
                         // (old and new ice in soft bands, bent; the breaks only show here and there)
                         float px2 = x * Mathf.PI * 2f / N, py2 = y * Mathf.PI * 2f / N;
                         float band = 0.5f + 0.5f * Mathf.Sin(py2 * 3f + 1.4f * Mathf.Sin(px2 * 2f) + 0.8f * Mathf.Sin(px2 * 3f + py2 * 2f)), haze = 0.5f + 0.5f * Mathf.Sin(px2 * 2f - py2 + 1.7f * Mathf.Sin(py2 * 2f + 2f));
@@ -281,6 +274,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             mesh.SetUVs(0, uv);
             mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
+            SmuckoDome.Game.World.MeshCheck.Heal(mesh);
             _sky = RockMesh.Put(Root, "sky", mesh, mat, false)?.transform;
         }
 
@@ -594,6 +588,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             LakeFrame(t, now);
             RidgeFrame(t, now);
             StationFrame(t, now);
+            ShardFrame();
             PeopleFrame(t, now);
             foreach (var o in _acts)
                 ActFrame(o, t, now);
@@ -623,7 +618,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (_sky != null)
                     _sky.position = cam.transform.position;
             }
-            _in = Mathf.MoveTowards(_in, inside, Time.deltaTime * 1.8f);
+            _in = Mathf.MoveTowards(_in, inside, Time.deltaTime * (Calm.On ? 1.2f : 1.8f));
             RenderSettings.fogStartDistance = Mathf.Lerp(120f, 2f, (float)_white01);
             RenderSettings.fogEndDistance = Mathf.Lerp(1500f, 85f, Mathf.Pow((float)_white01, 0.35f));
             RenderSettings.fogColor = Color.Lerp(new Color(0.74f, 0.74f, 0.9f), new Color(0.93f, 0.95f, 1f), (float)_white01);

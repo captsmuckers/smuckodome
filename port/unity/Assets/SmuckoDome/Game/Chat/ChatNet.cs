@@ -124,6 +124,9 @@ namespace SmuckoDome.Game.Chat
             _sent.Remove(pid);
         }
 
+        /// <summary>At most n characters, and no half of an emoji at the end.</summary>
+        public static string Cut(string s, int n) => s.Length <= n ? s : s.Substring(0, char.IsHighSurrogate(s[n - 1]) ? n - 1 : n);
+
         /// <summary>chat.gd:80-90 clean: control characters, zero-width and bidi marks become spaces, runs of spaces
         /// squash to one, trimmed, at most <see cref="MaxLen"/> characters.</summary>
         public static string Clean(string text)
@@ -140,7 +143,7 @@ namespace SmuckoDome.Game.Chat
                 sb.Append(c);
             }
             string s = sb.ToString().Trim();
-            return s.Length > MaxLen ? s.Substring(0, MaxLen) : s;
+            return Cut(s, MaxLen);
         }
 
         /// <summary>chat.gd:93-100 team_of_peer: the body's team, else the mode's team table, else -1.</summary>

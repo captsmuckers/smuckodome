@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Economy;
+using SmuckoDome.Game.World;
 using UnityEngine;
 using UnityEngine.UIElements;
 using S = SmuckoDome.Game.UI.UiStyle;
@@ -38,9 +39,14 @@ namespace SmuckoDome.Game.UI
         public readonly List<string> ShownPops = new List<string>();
         /// <summary>The chip row's win flash (seconds left), big or not; the card's bump.</summary>
         public double Flash, Bump;
+        CalmLamp _lit;
+        /// <summary>The lamps of the numbers beside the rows.</summary>
+        public readonly Dictionary<string, CalmLamp> PopLit = new Dictionary<string, CalmLamp>();
+        /// <summary>How lit the chip row is, 0..1.</summary>
+        public float Lit;
         public bool FlashBig;
 
-        /// <summary>wallet_hud.gd:40-44 result: a bet's result from the casino: the chip row flashes on a win.</summary>
+        /// <summary>wallet_hud.gd:40-44 result: a bet's result from the casino: the chip row lights up softly on a win.</summary>
         public void Result(long net, bool big)
         {
             if (net > 0)
@@ -86,6 +92,13 @@ namespace SmuckoDome.Game.UI
             foreach (var p in Pops)
                 p.T += dt;
             Pops.RemoveAll(p => p.T >= 1.6);
+            foreach (var k in new[] { "coins", "chips" })
+            {
+                var l = PopLit.TryGetValue(k, out var had) ? had : default;
+                l.Step(Pops.Exists(p => p.Row == k), (float)dt);
+                PopLit[k] = l;
+            }
+            Lit = _lit.Step(Flash > 0.0, (float)dt);
             Flash = Math.Max(0.0, Flash - dt);
             Bump = Math.Max(0.0, Bump - dt * 3.0);
         }
@@ -110,6 +123,7 @@ namespace SmuckoDome.Game.UI
     {
         public readonly VisualElement Root = new VisualElement { name = "walletcard" };
         readonly Dictionary<string, (VisualElement Row, Label Num, Label Pop)> _rows = new Dictionary<string, (VisualElement, Label, Label)>();
+        readonly Dictionary<string, Label> _names = new Dictionary<string, Label>();
         readonly Label _buzz;
         readonly VisualElement _buzzRow;
 
@@ -133,15 +147,22 @@ namespace SmuckoDome.Game.UI
                 ic.style.width = 34;
                 row.Add(ic);
                 var num = S.Text("0", 22, S.Ink, true, "num");
+                num.style.whiteSpace = WhiteSpace.NoWrap;
+                num.style.flexShrink = 0;
                 row.Add(num);
                 var lbl = S.Text(name, 13, S.Ink, true);
                 lbl.style.marginLeft = 8;
+                lbl.style.whiteSpace = WhiteSpace.NoWrap;
+                lbl.style.flexShrink = 0;
                 row.Add(lbl);
                 var pop = S.Text("", 16, S.Ink, true, "pop");
                 pop.style.marginLeft = 6;
+                pop.style.whiteSpace = WhiteSpace.NoWrap;
+                pop.style.flexShrink = 0;
                 row.Add(pop);
                 Root.Add(row);
                 _rows[k] = (row, num, pop);
+                _names[k] = lbl;
             }
             _buzzRow = new VisualElement { name = "buzz" };
             _buzzRow.style.flexDirection = FlexDirection.Row;
@@ -151,6 +172,9 @@ namespace SmuckoDome.Game.UI
             _buzzRow.Add(_buzz);
             Root.Add(_buzzRow);
         }
+
+        /// <summary>Do the number, the change and the name stand in one line of the card (its 236, less the edges and the coin)?</summary>
+        public static bool Fits(string num, string pop, string name) => num.Length * 14f + pop.Length * 11f + name.Length * 10.5f + 20f < 180f || pop == "";
 
         public void Set(WalletCard c, double clock)
         {
@@ -167,14 +191,21 @@ namespace SmuckoDome.Game.UI
                 foreach (var p in c.Pops)
                     if (p.Row == kv.Key)
                         last = p;
-                kv.Value.Pop.text = last?.Text ?? "";
-                kv.Value.Pop.style.color = last != null && last.Up ? new Color(0.2f, 0.65f, 0.3f) : new Color(0.85f, 0.25f, 0.2f);
-                kv.Value.Pop.style.opacity = last != null ? (float)Math.Max(0.0, 1.0 - last.T / 1.6) : 0f;
+                float popLit = c.PopLit.TryGetValue(kv.Key, out var pl) ? pl.V : 0f;
+                if (last != null)
+                {
+                    kv.Value.Pop.text = last.Text;
+                    kv.Value.Pop.style.color = last.Up ? new Color(0.2f, 0.65f, 0.3f) : new Color(0.85f, 0.25f, 0.2f);
+                }
+                else if (popLit <= 0f)
+                    kv.Value.Pop.text = "";
+                // (a long number and a long "-5,000" don't both fit beside the name: the name steps aside for as long as it shows. Until 2026-12-23 "4,000" broke in two.)
+                S.Show(_names[kv.Key], Fits(kv.Value.Num.text, kv.Value.Pop.text, _names[kv.Key].text));
+                kv.Value.Pop.style.opacity = popLit;   // (one that comes up, stays while there are more, and fades)
                 if (kv.Key == "chips")
                 {
-                    float a = (float)Math.Clamp(c.Flash, 0.0, 1.0) * (0.55f + 0.45f * Mathf.Sin((float)clock * 25f));
-                    var fc = c.FlashBig ? Color.Lerp(S.Yellow, new Color(1, 0.55f, 0.85f), 0.5f + 0.5f * Mathf.Sin((float)clock * 12f)) : S.Yellow;
-                    kv.Value.Row.style.backgroundColor = c.Flash > 0 ? new Color(fc.r, fc.g, fc.b, a) : new Color(0, 0, 0, 0);
+                    // (one soft fade up and away, never a blink: CalmLamp)
+                    kv.Value.Row.style.backgroundColor = new Color(S.Yellow.r, S.Yellow.g, S.Yellow.b, (c.FlashBig ? 0.7f : 0.5f) * c.Lit);
                 }
             }
             bool bz = rows.Contains("buzz");

@@ -291,7 +291,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 bool on = x < CrossReach * 2.0;
                 Shown(m.Body, on);
                 if (on)
-                    m.Body.localPosition = U(m.From + m.Way * x, 0.04 + 0.015 * Mathf.Sin(now * 23f + m.Phase));
+                    m.Body.localPosition = U(m.From + m.Way * x, 0.04 + 0.015 * Mathf.Sin(now * (Calm.On ? 3f : 23f) + m.Phase));
             }
             var cam = Camera.main;
             var eye = cam != null ? Root.InverseTransformPoint(cam.transform.position) : Vector3.zero;
@@ -321,9 +321,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var (b, l, r, p, off) = f.Birds[k];
                     float ph = k * 1.9f;
                     bool air = f.Up >= 0f;
-                    Shown(b, !air || f.Up < FlyFor || f.Up > StayAway);
-                    Shown(l, air);
-                    Shown(r, air);
+                    // (they grow small as they go, and their wings fold away: nothing pops)
+                    float here = Calm.Level(b, !air || f.Up < FlyFor - Calm.Fade || f.Up > StayAway ? 1f : 0f, false), wings = Calm.Level(l, Calm.Held(l, air) ? 1f : 0f);
+                    Shown(b, here > 0.02f);
+                    b.localScale = Vector3.one * Mathf.Max(0.02f, here);
+                    Shown(l, wings > 0.02f);
+                    Shown(r, wings > 0.02f);
+                    l.localScale = r.localScale = new Vector3(Mathf.Max(0.02f, wings), 1f, 1f);
                     if (!air)
                     {   // pecking about
                         float a = now * 0.5f + ph;
@@ -335,7 +339,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     g = Mathf.Clamp01(g);
                     b.localPosition = p + new Vector3(off.x * g, off.y * Mathf.Pow(g, 0.8f), off.z * g);
                     b.localRotation = Quaternion.LookRotation(new Vector3(off.x, 0, off.z) * (f.Up < FlyFor ? 1f : -1f)) * Quaternion.Euler(f.Up < FlyFor ? -25f : 15f, 0, 0);
-                    float flap = 55f * Mathf.Sin(now * 34f + ph);
+                    float flap = 55f * Mathf.Sin(now * (Calm.On ? 6f : 34f) + ph);
                     l.localRotation = Quaternion.Euler(0, 0, flap);
                     r.localRotation = Quaternion.Euler(0, 180f, flap);
                 }

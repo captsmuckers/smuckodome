@@ -29,7 +29,7 @@ namespace SmuckoDome.Core.Tests.Casino
             spray_n = SlotsRules.SprayN,
             stop = SlotsRules.Stop,
             tease_stop = SlotsRules.TeaseStop,
-        });
+        }, names: Renamed.Slots);
 
         [Test]
         public void Lines() => Golden.Run("casino_slots", "lines", item =>
@@ -47,7 +47,7 @@ namespace SmuckoDome.Core.Tests.Casino
                 code,
                 unpack = SlotsRules.Unpack(code),
             };
-        });
+        }, names: Renamed.Slots);
 
         [Test]
         public void Stops() => Golden.Run("casino_slots", "stops", item =>

@@ -31,6 +31,22 @@ namespace SmuckoDome.Tests.PlayMode
             typeof(Clickable).GetMethod("Invoke", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new[] { typeof(EventBase) }, null)!
                 .Invoke(b.clickable, new object?[] { null });
 
+        /// <summary>Off as a rule, on at once when it's switched, kept, and off again.</summary>
+        [Test]
+        public void ReduceFlashingIsAskedInOnePlace()
+        {
+            Assert.IsFalse(SmuckoDome.Game.Feel.Flashing.Reduced, "off as a rule");
+            var s = new SettingsScreen();
+            var b = s.Root.Q("chk_reduce_flashing").Q<Button>("toggle");
+            Assert.AreEqual("OFF", b.text);
+            Click(b);
+            Assert.AreEqual("ON", b.text);
+            Assert.IsTrue(SmuckoDome.Game.Feel.Flashing.Reduced, "at once");
+            Assert.AreEqual("1", UserSettings.Get("video.reduce_flashing"), "kept");
+            Click(b);
+            Assert.IsFalse(SmuckoDome.Game.Feel.Flashing.Reduced);
+        }
+
         [Test]
         public void BindingsAsControlsGd()
         {

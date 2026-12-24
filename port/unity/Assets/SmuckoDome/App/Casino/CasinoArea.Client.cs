@@ -173,6 +173,8 @@ namespace SmuckoDome.App.Lobby
                 _visT = 0.2;
                 ShowZone(want);
             }
+            if (_exitDoor != null)
+                _exitHidden.Set(_exitDoor, !want && !Keep);   // (from the yard its button was a dark speck in the sky, 150 m north)
             if (want != _yardOff && (!want || Casino != null))
                 HideYard(want);
             FadeTick(dt, want);
@@ -274,17 +276,17 @@ namespace SmuckoDome.App.Lobby
                 }
             }
             if (FadeAlpha > 0.0)
-                FadeAlpha = Math.Max(0.0, FadeAlpha - dt * 2.5);
+                FadeAlpha = Math.Max(0.0, FadeAlpha - dt * (SmuckoDome.Game.Feel.Flashing.Reduced ? 1.4 : 2.5));
         }
 
-        /// <summary>casino_area.gd:748-755 _marquee: the chaser bulbs and the blinking arrow.</summary>
+        /// <summary>casino_area.gd:748-755 _marquee: the bulbs round the sign chase, 8 steps a second (Reduce flashing: all steadily lit).</summary>
         void Marquee(double dt)
         {
             _chaseT += dt;
             int k = (int)(_chaseT * 8.0);
             for (int i = 0; i < Chasers.Count; i++)
                 if (Chasers[i] != null)
-                    Chasers[i].SetActive((i + k) % 3 != 0);
+                    Chasers[i].SetActive(SmuckoDome.Game.Feel.Flashing.Reduced || (i + k) % 3 != 0);
         }
 
         /// <summary>casino_area.gd:759-766 led_text: the doors' LED for me: OPEN, or 86'D and how long (the server's
@@ -314,6 +316,10 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>Renderers and lights a hide turned off, so a show turns back on only those (never one that was off
         /// for its own reasons).</summary>
+        /// <summary>The landing's door, drawn only for who is down there.</summary>
+        Transform? _exitDoor;
+        readonly HideSet _exitHidden = new HideSet();
+
         sealed class HideSet
         {
             readonly List<Behaviour> _lights = new List<Behaviour>();

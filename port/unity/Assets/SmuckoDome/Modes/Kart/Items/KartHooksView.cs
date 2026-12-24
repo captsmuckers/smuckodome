@@ -312,7 +312,8 @@ namespace SmuckoDome.Modes.Kart.Items
             _flying.Add((w, by, 0f, w.position));
             v.Weapon = null;
             v.Was = false;
-            FxTable.PlayU("sparks", v.Hold.position, 0.7f, "kart");
+            if (!Calm.On)
+                FxTable.PlayU("sparks", v.Hold.position, 0.7f, "kart");
         }
 
         public void Frame(float dt)
@@ -341,12 +342,12 @@ namespace SmuckoDome.Modes.Kart.Items
                 v.Swing.rotation = Quaternion.AngleAxis(-whip, v.Axis) * Quaternion.LookRotation(Vector3.Cross(v.Axis, Vector3.up)) * Quaternion.Euler(sway * 0.35f, Mathf.Sin(_t * 0.9f + v.Phase) * 22f, sway);
                 if (v.Weapon != null)
                     v.Hold.localScale = Vector3.one * Mathf.Lerp(0.15f, 1f, ease);
-                v.Lit = Mathf.MoveTowards(v.Lit, up ? 1f : 0f, dt * 6f);
+                v.Lit = Mathf.MoveTowards(v.Lit, up ? 1f : 0f, dt * (Calm.On ? 2f : 6f));
                 var c = KartWeaponArt.Of(v.H.Class);
-                float k = v.Lit * (0.92f + 0.08f * Mathf.Sin(_t * 9f + v.Phase));
-                if (Double)   // (its own color and white heat, in turn)
+                float k = (Calm.On ? v.Lit : v.Lit * (0.92f + 0.08f * Mathf.Sin(_t * 9f + v.Phase)));
+                if (Double)   // (its own color, half way to white heat)
                 {
-                    float hot = 0.5f + 0.5f * Mathf.Sin(_t * 11f + v.H.Row);
+                    float hot = Calm.On ? 0.5f : 0.5f + 0.5f * Mathf.Sin(_t * 11f + v.H.Row);
                     c = Color.Lerp(c * 1.3f, new Color(2.6f, 0.5f, 0.12f), hot);
                 }
                 v.Lamp.transform.localScale = Vector3.one * (Double ? 0.78f : 0.62f);

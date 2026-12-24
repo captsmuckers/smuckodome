@@ -39,6 +39,17 @@ namespace SmuckoDome.Core.Tests.Net
             }
         }
 
+        /// <summary>Every list in a list claims as many as there are bytes left: each claim could be true, all together can't.</summary>
+        [Test]
+        public void ClaimsInsideClaimsSetNothingAside()
+        {
+            var w = new NetWriter();
+            for (int i = 0; i < 60; i++) { w.Byte(5); w.VarInt(3900 - 3 * i); }
+            while (w.ToSegment().Count < 4095) w.Byte(0);
+            w.Byte(99);
+            Assert.Less(Cost(w), 200_000);
+        }
+
         [Test]
         public void ListsInListsEndSomewhere()
         {

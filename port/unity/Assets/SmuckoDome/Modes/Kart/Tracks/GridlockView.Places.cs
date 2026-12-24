@@ -202,6 +202,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        // LARGE: brown and white by turns under the kart, twelve a second
         static Texture2D Checker()
         {
             const int N = 256;
@@ -214,9 +215,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float u = (float)x / N, v = (float)y / N;
                         bool dark = (x / 64 + y / 64) % 2 == 0;
                         float vein = Mathf.Abs(Mathf.Sin((u * 2f + v) * Mathf.PI * 2f + 2f * Mathf.Sin(v * Mathf.PI * 4f) + 1.3f * Mathf.Sin(u * Mathf.PI * 6f)));
-                        var c = (dark ? new Color(0.26f, 0.13f, 0.1f) : new Color(0.86f, 0.78f, 0.66f)) * (vein < 0.08f ? (dark ? 1.7f : 0.78f) : 1f);
+                        var c = (Calm.On ? dark ? new Color(0.6f, 0.49f, 0.4f) : new Color(0.7f, 0.6f, 0.5f) : dark ? new Color(0.26f, 0.13f, 0.1f) : new Color(0.86f, 0.78f, 0.66f))
+                            * (vein < 0.08f ? Calm.On ? (dark ? 1.06f : 0.94f) : (dark ? 1.7f : 0.78f) : 1f);   // (two close tones: dark brown and white flashed twelve times a second)
                         if (x % 64 < 2 || y % 64 < 2)
-                            c = new Color(0.62f, 0.44f, 0.2f);
+                            c = (Calm.On ? new Color(0.63f, 0.52f, 0.4f) : new Color(0.62f, 0.44f, 0.2f));
                         c.a = 1f;
                         px[y * N + x] = c;
                     }

@@ -55,8 +55,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         static void One(Square s, Transform root, string name, Func<Material> mat, bool shadow)
         {
+            if (Away.ForNobody)
+                return;
             var (nv, nt) = WildMesh.Count(s.First, s.Put);
-            if (nt == 0)
+            if (nt == 0 || Away.ForNobody)
                 return;
             Vector3[] v = Arrays<Vector3>.Rent(nv), n = Arrays<Vector3>.Rent(nv);
             var uv = Arrays<Vector2>.Rent(nv);

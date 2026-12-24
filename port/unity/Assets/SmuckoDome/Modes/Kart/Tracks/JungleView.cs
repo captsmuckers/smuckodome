@@ -202,8 +202,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>Stones of every shape fitted together (nearest of scattered points), moss in the joints: the causeway.</summary>
-        static Texture2D Paving() => Stones("jungle_paving", 8, new Color(0.62f, 0.56f, 0.42f), new Color(0.8f, 0.73f, 0.55f), new Color(0.17f, 0.25f, 0.09f), 0.085f, 7021);
-        static Texture2D CavePic() => Stones("jungle_cave", 5, new Color(0.3f, 0.3f, 0.26f), new Color(0.52f, 0.5f, 0.42f), new Color(0.12f, 0.15f, 0.1f), 0.05f, 7031);
+        // LARGE: dark joints under the kart, two dozen a second
+        static Texture2D Paving() => Stones("jungle_paving", 8, (Calm.On ? new Color(0.64f, 0.58f, 0.43f) : new Color(0.62f, 0.56f, 0.42f)), (Calm.On ? new Color(0.71f, 0.65f, 0.49f) : new Color(0.8f, 0.73f, 0.55f)), (Calm.On ? new Color(0.52f, 0.53f, 0.35f) : new Color(0.17f, 0.25f, 0.09f)), 0.085f, 7021);
+        static Texture2D CavePic() => Stones("jungle_cave", 5, (Calm.On ? new Color(0.37f, 0.37f, 0.31f) : new Color(0.3f, 0.3f, 0.26f)), (Calm.On ? new Color(0.45f, 0.44f, 0.37f) : new Color(0.52f, 0.5f, 0.42f)), (Calm.On ? new Color(0.31f, 0.33f, 0.26f) : new Color(0.12f, 0.15f, 0.1f)), 0.05f, 7031);
 
         static Texture2D Stones(string name, int n, Color lo, Color hi, Color joint, float gap, int seed)
         {
@@ -212,22 +213,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 Pics.Rows(N, y =>
                 {
+                    var pts = new RockMesh.Scatter(stackalloc double[50], n, seed, 0.12f, 0.76f);
                     for (int x = 0; x < N; x++)
                     {
-                        float fx = x * (float)n / N, fy = y * (float)n / N, d1 = 9f, d2 = 9f, tone = 0f;
-                        int cx = (int)fx, cy = (int)fy;
-                        for (int j = -2; j <= 2; j++)
-                            for (int i = -2; i <= 2; i++)
-                            {
-                                int gx = (cx + i + n) % n, gy = (cy + j + n) % n;
-                                float dx = cx + i + 0.12f + 0.76f * Hs(gx, gy, seed) - fx, dy = cy + j + 0.12f + 0.76f * Hs(gx, gy, seed + 1) - fy;
-                                float d = Mathf.Sqrt(dx * dx + dy * dy);
-                                if (d < d1) { d2 = d1; d1 = d; tone = Hs(gx, gy, seed + 2); }
-                                else if (d < d2) d2 = d;
-                            }
+                        pts.At(x * (float)n / N, y * (float)n / N);
+                        float d1 = pts.D1, d2 = pts.D2, tone = Hs(pts.Gx, pts.Gy, seed + 2);
                         float e = d2 - d1, grain = 0.93f + 0.1f * Hs(x / 3, y / 3, seed + 3);
-                        var c = Color.Lerp(lo, hi, tone) * grain * (0.82f + 0.18f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap) / 0.12f)));
-                        c = Color.Lerp(joint * (0.8f + 0.5f * Hs(x / 4, y / 4, seed + 4)), c, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap * 0.5f) / (gap * 0.6f))));
+                        var c = Color.Lerp(lo, hi, tone) * grain * ((Calm.On ? 0.94f : 0.82f) + (Calm.On ? 0.06f : 0.18f) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap) / 0.12f)));
+                        c = Color.Lerp(joint * ((Calm.On ? 0.95f : 0.8f) + (Calm.On ? 0.1f : 0.5f) * Hs(x / 4, y / 4, seed + 4)), c, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap * 0.5f) / (gap * 0.6f))));
                         c.a = 1f;
                         px[y * N + x] = c;
                     }
@@ -248,17 +241,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         int cx = x / 128, cy = y / 128;
                         float u = (x % 128) / 64f - 1f, v = (y % 128) / 64f - 1f, m = Mathf.Max(Mathf.Abs(u), Mathf.Abs(v)), tone = Hs(cx, cy, 7041);
-                        float g = 0.62f + 0.26f * tone + 0.07f * Hs(x / 3, y / 3, 7042);
+                        float g = (Calm.On ? 0.7f : 0.62f) + (Calm.On ? 0.1f : 0.26f) * tone + (Calm.On ? 0.04f : 0.07f) * Hs(x / 3, y / 3, 7042);
                         if ((cx + 2 * cy) % 4 == 0)
                         {   // (a ring of steps round a disc)
                             float r = Mathf.Sqrt(u * u + v * v);
                             if (r > 0.62f && r < 0.74f || r < 0.2f || m > 0.8f && m < 0.86f || r > 0.3f && r < 0.62f && Mathf.Repeat(Mathf.Atan2(v, u) * 8f / Mathf.PI, 2f) < 0.5f)
-                                g *= 0.66f;
+                                g *= (Calm.On ? 0.88f : 0.66f);
                         }
                         if (m > 0.955f)
-                            g *= 0.4f;
+                            g *= (Calm.On ? 0.85f : 0.4f);
                         else if (m > 0.91f)
-                            g *= 0.85f;
+                            g *= (Calm.On ? 0.95f : 0.85f);
                         px[y * N + x] = new Color(g, g * 0.93f, g * 0.76f, 1f);
                     }
                 });
@@ -468,6 +461,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             mesh.SetUVs(0, uv);
             mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
+            SmuckoDome.Game.World.MeshCheck.Heal(mesh);
             _sky = RockMesh.Put(Root, "sky", mesh, _skyM, false)?.transform;
         }
 

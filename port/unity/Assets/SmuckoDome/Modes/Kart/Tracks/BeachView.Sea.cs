@@ -345,18 +345,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return l;
         }
 
-        static void Glare(Light? l, float power, Vector3? at = null)
-        {
-            if (l == null)
-                return;
-            bool on = power > 0.05f;
-            if (l.enabled != on)
-                l.enabled = on;
-            if (!on)
-                return;
-            if (at is Vector3 p)
-                l.transform.localPosition = p;
-            l.intensity = power;
-        }
+        static void Glare(Light? l, float power, Vector3? at = null) => Calm.Light(l, power, at);
     }
 }

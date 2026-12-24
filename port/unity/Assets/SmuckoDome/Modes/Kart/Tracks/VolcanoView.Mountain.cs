@@ -81,6 +81,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>The lava that runs along a mesh (LavaFlow.shader): flow m/s, crust 0..1, brightness.</summary>
+        // (flow x scale / stretch = how many bright bands go by in a second: half of one at most, or the lava flickers)
         static Material Flowing(string name, float flow, float crust, float glow, float scale = 0.7f, float stretch = 2.6f)
         {
             var src = Resources.Load<Material>(Mats.Dir + "LavaFlow");
@@ -105,7 +106,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _rockIn = Rocky(new Color(0.62f, 0.48f, 0.45f), "kaboom_cavern");
             _ash = Rocky(new Color(0.62f, 0.57f, 0.56f), "kaboom_ash");
             _stone = Rocky(new Color(0.8f, 0.68f, 0.56f), "kaboom_causeway");
-            _lava = Flowing("kaboom_lava_run", 2.2f, 0.45f, 1.5f, 1.1f, 2.4f);
+            _lava = Flowing("kaboom_lava_run", (Calm.On ? 1.1f : 2.2f), 0.45f, 1.5f, 1.1f, 2.4f);
             _lava.SetFloat("_Near", 2.2f);
         }
 

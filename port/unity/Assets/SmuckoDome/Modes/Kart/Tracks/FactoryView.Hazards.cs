@@ -41,10 +41,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     var (p, size, a, way) = on ? at(k) : default;
                     bool there = a > 0.01f && size > 0.001f;
-                    if (R[k].gameObject.activeSelf != there)
-                        R[k].gameObject.SetActive(there);
                     if (!there)
+                    {   // (it thins out where it was)
+                        if (R[k].gameObject.activeSelf && SoftPuff.Fade(R[k], b, 0f) <= 0.01f)
+                            R[k].gameObject.SetActive(false);
                         continue;
+                    }
+                    if (!R[k].gameObject.activeSelf)
+                        R[k].gameObject.SetActive(true);
                     var t = R[k].transform;
                     t.localPosition = p;
                     if (_streak)
@@ -85,7 +89,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Emit(Renderer r, Color e)
         {
             _mpb!.Clear();
-            _mpb.SetColor(EmitId, e);
+            _mpb.SetColor(EmitId, Calm.Glow(r, e));
             r.SetPropertyBlock(_mpb);
         }
 
@@ -107,8 +111,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _smokeM = SoftPuff.Mat(new Color(0.42f, 0.4f, 0.4f, 0.75f), "works_smoke");
             _sootM = SoftPuff.Mat(new Color(0.3f, 0.27f, 0.26f, 0.8f), "works_soot");
             _dustM = SoftPuff.Mat(new Color(0.72f, 0.62f, 0.48f, 0.9f), "works_dust");
-            _sparkM = SoftPuff.Mat(new Color(6f, 3.4f, 1.1f, 0.99f), "works_spark", true);
-            _fireM = SoftPuff.Mat(new Color(4.2f, 1.7f, 0.35f, 0.95f), "works_fire");
+            _sparkM = SoftPuff.Mat((Calm.On ? new Color(1.8f, 1.0f, 0.35f, 0.99f) : new Color(6f, 3.4f, 1.1f, 0.99f)), "works_spark", true);
+            _fireM = SoftPuff.Mat((Calm.On ? new Color(1.9f, 0.8f, 0.16f, 0.95f) : new Color(4.2f, 1.7f, 0.35f, 0.95f)), "works_fire");
             _fieldM = Mats.Unlit(new Color(0.35f, 0.5f, 1f, 0.2f), "works_field", true, true);
             _shadowM = Mats.Unlit(new Color(0.02f, 0.02f, 0.02f, 0.6f), "works_shadow");
             _disc = RockMesh.Ring(0f);
@@ -195,19 +199,29 @@ namespace SmuckoDome.Modes.Kart.Tracks
         sealed class BeltLook { public KartBelt B = null!; public readonly List<Renderer> R = new List<Renderer>(); public Renderer Lamps = null!; public Material M = null!; }
         readonly List<BeltLook> _belts = new List<BeltLook>();
 
-        /// <summary>One plate and its arrow: the arrow glows (green when it runs your way, red when it doesn't).</summary>
+        /// <summary>LARGE. A belt's rubber. Calm: even and dim, its plates' joints and its arrows only just to be seen. It's driven over at 30 m/s: whatever repeats along it goes by many
+        /// times a second, over half the picture, so nothing along it may stand out (2026-12-23: white glowing arrows every 2.3 m flashed five times a second). Which way
+        /// it runs is said by the signal over it and by a lit line down each edge, the same all the way (glow).</summary>
         static Texture2D BeltPic(bool glow) => Paint(glow ? "belt_glow" : "belt", 128, 128, (x, y) =>
         {
             float u = Mathf.Abs((x + 0.5f) / 64f - 1f), v = (y + 0.5f) / 128f;
-            // (two chevrons to a picture, pointing up the v)
-            float w = Mathf.Repeat(v * 2f + u * 0.62f, 1f);
-            bool arrow = u < 0.78f && w > 0.36f && w < 0.76f;
+            if (!Calm.On)
+            {   // (lively: dark plates, white arrows that glow, green when it runs your way and red when it doesn't)
+                bool arrow = u < 0.78f && Mathf.Repeat(v * 2f + u * 0.62f, 1f) is > 0.36f and < 0.76f;
+                if (glow)
+                    return arrow ? Color.white : Color.black;
+                float d = 0.17f + 0.04f * RockMesh.Hash(x / 2, y / 2, 141);
+                if (y % 32 < 3 || u > 0.94f) d = 0.05f;
+                else if (y % 32 < 6) d += 0.08f;
+                return arrow ? new Color(0.2f, 0.2f, 0.19f) : new Color(d, d, d * 1.08f);
+            }
             if (glow)
-                return arrow ? Color.white : Color.black;
-            float g = 0.17f + 0.04f * RockMesh.Hash(x / 2, y / 2, 141);
-            if (y % 32 < 3 || u > 0.94f) g = 0.05f;
-            else if (y % 32 < 6) g += 0.08f;
-            return arrow ? new Color(0.2f, 0.2f, 0.19f) : new Color(g, g, g * 1.08f);
+                return u > 0.91f && u < 0.97f ? Color.white * 0.6f : Color.black;
+            // (two chevrons to a picture, pointing up the v)
+            float w = Mathf.Repeat(v * 2f + u * 0.62f, 1f), g = 0.17f + 0.008f * RockMesh.Hash(x / 2, y / 2, 141);
+            if (u < 0.78f && w > 0.36f && w < 0.76f) g *= 1.08f;
+            if (y % 32 < 3) g *= 0.94f;
+            return new Color(g, g, g * 1.08f);
         });
 
         void Belts()
@@ -269,9 +283,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 int runs = k.B.Runs(t);
                 float moved = (float)WorksMotion.Belt(k.B, t) / 4.6f;
-                // where it'll run next while it stands (the warning): blinking amber, already turned that way
+                // where it'll run next while it stands (the warning): amber, already turned that way
                 int next = runs != 0 ? runs : k.B.Runs(t + k.B.Stop);
-                var c = runs > 0 ? new Color(0.08f, 1.5f, 0.36f) : runs < 0 ? new Color(2.0f, 0.14f, 0.06f) : new Color(1.8f, 0.9f, 0.04f) * (Mathf.Repeat((float)t * 4f, 1f) < 0.5f ? 1f : 0.12f);
+                var c = runs > 0 ? new Color(0.08f, 1.5f, 0.36f) : runs < 0 ? new Color(2.0f, 0.14f, 0.06f) : new Color(1.8f, 0.9f, 0.04f) * (Calm.On || Mathf.Repeat((float)t * 4f, 1f) < 0.5f ? 1f : 0.12f);   // (it blinks; calm: steady, from one colour to the next softly)
+                c = Calm.Glow(k, c);
                 _mpb!.Clear();
                 _mpb.SetColor(EmitId, c);
                 _mpb.SetVector(StId, next > 0 ? new Vector4(1f, 1f, 0f, Mathf.Repeat(-moved, 1f)) : new Vector4(1f, -1f, 0f, Mathf.Repeat(moved, 1f)));
@@ -651,17 +666,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float u = (float)u0;
             bool warn = st == KartHazardState.Warn, on = st == KartHazardState.Active;
             var p = h.Pos(t);
-            float jolt = warn ? Mathf.Sin(now * 46f) * u : 0f;
+            float jolt = warn ? Mathf.Sin(now * (Calm.On ? 3f : 46f)) * u : 0f;
             double since = KaboomMotion.Since(h, t);
             bool after = since >= 0.0 && since < 900.0;
             if (o.Mark != null && h.Id != "sweeper")
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float mark = Calm.Mark(h, t);
+                Shown(o.Mark, mark > 0.01f);
+                if (mark > 0.01f)
                 {
-                    if (h.R > 0.0)
+                    if ((warn || on) && h.R > 0.0)
                         o.Mark.transform.localPosition = L(p, 0.095);
-                    Emit(o.Mark, WarnC * (on ? 1f : (0.4f + 0.6f * u) * (0.7f + 0.3f * Mathf.Sin(u * u * 40f))));
+                    Emit(o.Mark, WarnC * mark);
                 }
             }
             var b = o.Body;
@@ -672,7 +688,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     float up = (float)WorksMotion.Ram(h, t);
                     b.localPosition = L(p, 0.03 + RamUp * up) + new Vector3(jolt * 0.03f, 0, 0);
-                    Emit(o.Bits[0].GetComponent<Renderer>(), warn ? new Color(3f, 0.25f, 0.1f) * (Mathf.Repeat(now * 7f, 1f) < 0.5f ? 1f : 0.1f) : on ? new Color(3f, 0.25f, 0.1f) : new Color(0.1f, 1.8f, 0.4f));
+                    Emit(o.Bits[0].GetComponent<Renderer>(), warn || on ? new Color(3f, 0.25f, 0.1f) * (Calm.On || on || Mathf.Repeat(now * 7f, 1f) < 0.5f ? 1f : 0.1f) : new Color(0.1f, 1.8f, 0.4f));
                     float a = on ? u * (float)h.On : 9f;
                     var g = L(p, 0.1);
                     float hl = (float)h.HalfL, hw = (float)h.HalfW;
@@ -706,7 +722,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float much = warn ? Mathf.Max(0.25f * u, (float)f) : (float)f, r = (float)h.R;
                     o.Smoke!.Set(_mpb!, now, k =>
                     {
-                        float a = Cyc(now, 1.25f, Hh(k, 51));
+                        float a = Cyc(now, (Calm.On ? 0.5f : 1.25f), Hh(k, 51));
                         if (k > 34 * Mathf.Sqrt(much)) return default;
                         if (k % 3 == 0 && f > 0.5)   // (all over the spot that hurts)
                             return (to + new Vector3(Mathf.Cos(k * 2.4f + now), 0.1f + 1.4f * a, Mathf.Sin(k * 2.4f + now)) * (r * 0.62f), 0.7f + 0.6f * a, 0.85f * (1f - a) * (float)f, default);
@@ -723,14 +739,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         var (at, d) = TipperAt(h, along);
                         double y = Lie(at), y1 = Lie(at + d * 2f), y0 = Lie(at - d * 2f);
-                        b.localPosition = U(at, Math.Max(y, (y0 + y1) * 0.5) + 0.05 + 0.03 * Mathf.Sin(now * 23f));
+                        b.localPosition = U(at, Math.Max(y, (y0 + y1) * 0.5) + 0.05 + 0.03 * Mathf.Sin(now * (Calm.On ? 3f : 23f)));
                         b.localRotation = Along(d) * Quaternion.Euler(-(float)(Math.Atan2(y1 - y0, 4.0) * 180.0 / Math.PI), 0, 1.2f * Mathf.Sin(now * 9f));
                         o.Bits[0].localRotation = Quaternion.Euler(-34f * (float)ManorMotion.Smooth(h.Warn + h.On + 0.3, h.Warn + h.On + 1.5, KaboomMotion.Into(h, t)), 0, 0);
                     }
                     double v = Vec2.Distance(h.A, h.B) / h.On;
                     o.Smoke!.Set(_mpb!, now, k =>
                     {
-                        float a = Cyc(t, 1.1f, k / 12f);
+                        float a = Cyc(t, (Calm.On ? 0.5f : 1.1f), k / 12f);
                         var (at, _) = TipperAt(h, along - v * a * 0.9);
                         return (L(at, 3.8 + 2.2 * a) + new Vector3(k % 2 == 0 ? 1f : -1f, 0, 0), 0.3f + 0.9f * a, 0.85f * (1f - a), default);
                     }, there);
@@ -750,32 +766,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float hl = (float)h.HalfL * 0.95f, hw = (float)h.HalfW * 0.9f;
                     o.Sparks!.Set(_mpb!, now, k =>
                     {
-                        float a = Cyc(now, 1.3f, Hh(k, 61)), id = k + 17 * Mathf.Floor(now * 1.3f + Hh(k, 61));
+                        float a = Cyc(now, (Calm.On ? 0.5f : 1.3f), Hh(k, 61)), id = k + 17 * Mathf.Floor(now * (Calm.On ? 0.5f : 1.3f) + Hh(k, 61));
                         var s = new Vector3((Hh((int)id, 62) - 0.5f) * 2f * hw, 0, (Hh((int)id, 63) - 0.5f) * 2f * hl);
                         var v = new Vector3(Hh((int)id, 64) - 0.5f, 3.2f + 2f * Hh((int)id, 65), Hh((int)id, 66) - 0.5f);
                         return (c + d * s + v * a + Vector3.down * 5f * a * a, 0.045f, 1f - a, (v + Vector3.down * 10f * a) * 0.05f);
                     }, f > 0.8);
-                    o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, 0.8f, Hh(k, 67)); return (c + d * new Vector3((Hh(k, 68) - 0.5f) * 2f * hw, 0.2f + 1.3f * a, (Hh(k, 69) - 0.5f) * 2f * hl), 0.55f * (1f - a) + 0.12f, 0.8f * (1f - a), default); }, f > 0.9);
-                    Glare(o.L, (float)f * 90f * (0.9f + 0.1f * Mathf.Sin(now * 13f)));
+                    o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, (Calm.On ? 0.45f : 0.8f), Hh(k, 67)); return (c + d * new Vector3((Hh(k, 68) - 0.5f) * 2f * hw, 0.2f + 1.3f * a, (Hh(k, 69) - 0.5f) * 2f * hl), 0.55f * (1f - a) + 0.12f, 0.8f * (1f - a), default); }, f > 0.9);
+                    Glare(o.L, (Calm.On ? (float)f * 90f : (float)f * 90f * (0.9f + 0.1f * Mathf.Sin(now * 13f))));
                     break;
                 }
                 case "rocket": RocketFrame(o, t, now); break;
             }
         }
 
-        static void Glare(Light? l, float power, Vector3? at = null)
-        {
-            if (l == null)
-                return;
-            bool on = power > 0.05f;
-            if (l.enabled != on)
-                l.enabled = on;
-            if (!on)
-                return;
-            if (at is Vector3 p)
-                l.transform.localPosition = p;
-            l.intensity = power;
-        }
+        static void Glare(Light? l, float power, Vector3? at = null) => Calm.Light(l, power, at);
 
         void LadleFrame(Act o, double t, float now)
         {
@@ -798,7 +802,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (runs)
             {
                 pour.localPosition = s + Vector3.up * y0;
-                pour.localScale = new Vector3(1f, y1 - y0, 1f);
+                float wide = SoftPuff.Near(pour.parent.TransformPoint(s), 0.5f, true);
+                pour.localScale = new Vector3(wide, y1 - y0, wide);
             }
             float r = (float)h.R;
             bool pool = on || since >= 0.0 && since < 1.6;
@@ -815,13 +820,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             o.Sparks!.Set(_mpb!, now, k =>
             {
-                float q = Cyc(now, 1.7f, Hh(k, 71)), w = k * 2.4f + Mathf.Floor(now * 1.7f + Hh(k, 71)) * 1.9f;
+                float q = Cyc(now, (Calm.On ? 0.5f : 1.7f), Hh(k, 71)), w = k * 2.4f + Mathf.Floor(now * (Calm.On ? 0.5f : 1.7f) + Hh(k, 71)) * 1.9f;
                 var v = new Vector3(Mathf.Cos(w), 0, Mathf.Sin(w)) * (2.2f + 3f * Hh(k, 72)) + Vector3.up * (3.5f + 3.5f * Hh(k, 73));
                 q *= 0.75f;
                 return (s + Vector3.up * 0.2f + v * q + Vector3.down * 6.5f * q * q, 0.06f, 1.2f - q, (v + Vector3.down * 13f * q) * 0.055f);
             }, on);
             o.Smoke!.Set(_mpb!, now, k => { float a = Cyc(now, 0.5f, k / 7f); return (s + new Vector3(Mathf.Cos(k * 2.4f), 0.6f + 5f * a, Mathf.Sin(k * 2.4f)) , 0.6f + 1.5f * a, 0.4f * (1f - a), default); }, pool);
-            Glare(o.L, on ? 120f + 14f * Mathf.Sin(now * 17f) : pool ? 40f : (float)f * 50f, s + Vector3.up * (on || pool ? 2.6f : 7f));
+            Glare(o.L, on ? (Calm.On ? 120f : 120f + 14f * Mathf.Sin(now * 17f)): pool ? 40f : (float)f * 50f, s + Vector3.up * (on || pool ? 2.6f : 7f));
         }
 
         Vec2 OffAt(Vec2 s)
@@ -859,7 +864,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (spray && q.gameObject.activeSelf)
                 {
                     _mpb!.Clear();
-                    _mpb.SetColor(BaseId, col);
+                    _mpb.SetColor(BaseId, new Color(col.r, col.g, col.b, col.a * Calm.PuffNow(q)));
                     q.SetPropertyBlock(_mpb);
                 }
         }
@@ -894,9 +899,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _apron.vertices = v;
             _apron.RecalculateBounds();
             bool road = RoadDist(h.Pos(t)) < 5.5;
-            Shown(o.Mark, road);
-            if (road)
-                Emit(o.Mark!, WarnC * (0.65f + 0.35f * Mathf.Sin(now * 9f)));
+            float near = Calm.Level(o, road ? Calm.On ? 0.85f : 0.65f + 0.35f * Mathf.Sin(now * 9f) : 0f);
+            Shown(o.Mark, near > 0.01f);
+            if (near > 0.01f)
+                Emit(o.Mark!, WarnC * near);
             o.Smoke!.Set(_mpb!, now, k =>
             {
                 float q = Cyc(now, 0.9f, k / 10f);
@@ -913,7 +919,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float down = (float)ManorMotion.Out(h, t, h.Warn * 0.8, 1.4), y = Mathf.Lerp(12.5f, 5.0f, down);
             var g = L(h.A, 0);
             o.Body.localPosition = g + Vector3.up * y + new Vector3(0.25f * Mathf.Sin(now * 0.9f), 0, 0.2f * Mathf.Cos(now * 1.1f)) * (1f - down);
-            o.Body.localRotation = Along(h.Dir) * Quaternion.Euler(1.5f * Mathf.Sin(now * 1.2f) * (1f - down), 0, on ? 0.6f * Mathf.Sin(now * 40f) : 0f);
+            o.Body.localRotation = Along(h.Dir) * Quaternion.Euler(1.5f * Mathf.Sin(now * 1.2f) * (1f - down), 0, (Calm.On ? 0f : on ? 0.6f * Mathf.Sin(now * 40f) : 0f));
             for (int k = 0; k < 4; k++)
                 o.Bits[k].localScale = new Vector3(1f, 18.0f - y - 1.3f, 1f);
             for (int k = 0; k < 6; k++)
@@ -922,11 +928,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Shown(b, on);
                 if (!on)
                     continue;
-                float a = Cyc(now, 0.9f, k / 6f);
+                float a = Cyc(now, (Calm.On ? 0.3f : 0.9f), k / 6f);
                 b.localPosition = g + Vector3.up * (0.1f + a * (y - 0.4f));
                 b.localRotation = Along(h.Dir);
             }
-            Glare(o.L, on ? 34f + 8f * Mathf.Sin(now * 31f) : 0f, g + Vector3.up * 3.4f);
+            Glare(o.L, on ? (Calm.On ? 34f : 34f + 8f * Mathf.Sin(now * 31f)): 0f, g + Vector3.up * 3.4f);
         }
 
         void ShellFrame(Act o, double t, float now)
@@ -973,7 +979,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 return (g + new Vector3(Mathf.Cos(w), 0, Mathf.Sin(w)) * (R * (0.35f + 0.6f * Hh(k, 103)) * (0.6f + 0.5f * a)) + Vector3.up * Mathf.Max(0.3f, up2), 0.5f + 0.9f * a, 1.05f - a / 1.1f, default);
             }, on);
             o.Sparks!.Set(_mpb!, now, k => { float w = k * 2.4f; var v = new Vector3(Mathf.Cos(w), 0, Mathf.Sin(w)) * (4f + 7f * Hh(k, 104)) + Vector3.up * (5f + 7f * Hh(k, 105)); return (g + v * a + Vector3.down * 8f * a * a, 0.07f, 1f - a / 0.7f, (v + Vector3.down * 16f * a) * 0.05f); }, a < 0.7f);
-            Glare(o.L, a < 0.4f ? 260f * (1f - a / 0.4f) : 0f, g + Vector3.up * 3f);
+            Glare(o.L, (Calm.On ? 70f * Calm.Swell((float)(KaboomMotion.Into(h, t) - h.Warn)) : a < 0.4f ? 260f * (1f - a / 0.4f) : 0f), g + Vector3.up * 3f);
             // the gun follows its next spot, and kicks as it fires
             if (_gun != null && _barrel != null)
             {
@@ -1005,12 +1011,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 o.Body.localPosition = At(along, off, up);
                 double c = KaboomMotion.Into(h, t);
                 float pitch = up > 0 ? -Mathf.Min(70f, 60f * (float)Math.Sqrt(up)) : 0f;
-                o.Body.localRotation = Along(d) * Quaternion.Euler(pitch, (float)off * 200f, (float)off * 330f + (on ? now * 500f : 6f * Mathf.Sin(now * 38f) * (float)Math.Min(1.0, c)));
+                o.Body.localRotation = Along(d) * Quaternion.Euler(pitch, (float)off * 200f, (float)off * 330f + (on ? now * 500f : 6f * Mathf.Sin(now * (Calm.On ? 3f : 38f)) * (float)Math.Min(1.0, c)));
             }
             bool lit = there && off < 0.5;
             float jet = on || up > 0 ? 1f : 0.35f;
-            o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, 5f, k / 9f); return (new Vector3(0, 0.6f, -1.4f - 2.2f * a * jet), (0.42f - 0.3f * a) * (0.6f + jet), 1f - a * 0.7f, default); }, lit);
-            o.Sparks!.Set(_mpb!, now, k => { float a = Cyc(now, 3f, Hh(k, 111)), w = k * 2.4f + Mathf.Floor(now * 3f + Hh(k, 111)); return (new Vector3(Mathf.Cos(w) * a, 0.6f + Mathf.Sin(w) * a, -1.4f - 3f * a), 0.05f, 1f - a, new Vector3(Mathf.Cos(w), Mathf.Sin(w), -3f) * 0.12f); }, lit);
+            o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, (Calm.On ? 0.5f : 5f), k / 9f); return (new Vector3(0, 0.6f, -1.4f - 2.2f * a * jet), (0.42f - 0.3f * a) * (0.6f + jet), 1f - a * 0.7f, default); }, lit);
+            o.Sparks!.Set(_mpb!, now, k => { float a = Cyc(now, (Calm.On ? 0.5f : 3f), Hh(k, 111)), w = k * 2.4f + Mathf.Floor(now * (Calm.On ? 0.5f : 3f) + Hh(k, 111)); return (new Vector3(Mathf.Cos(w) * a, 0.6f + Mathf.Sin(w) * a, -1.4f - 3f * a), 0.05f, 1f - a, new Vector3(Mathf.Cos(w), Mathf.Sin(w), -3f) * 0.12f); }, lit);
             o.Smoke!.Set(_mpb!, now, k =>
             {
                 float a = Cyc(t, 1.0f, k / 22f);

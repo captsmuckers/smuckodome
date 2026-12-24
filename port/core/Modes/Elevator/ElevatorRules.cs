@@ -616,6 +616,11 @@ namespace SmuckoDome.Core.Modes.Elevator
             return output;
         }
 
+        /// <summary>True in the game (the owner's safety rule, 2026-12-23: nothing trembles): the platform doesn't rattle, a
+        /// cracked tile sags and leans once, a hot one rises and a trap door drops a hand's breadth and stay so. False: the
+        /// GDScript's rattle, which the golden tests compare.</summary>
+        public bool Still;
+
         /// <summary>elevator.gd:692-758 Platform motion: rattle that grows as it speeds up, event tilts, and the tilt
         /// toward the weight. Sets PlatformXf and the dot/gauge/needle/rails/counterweight poses, logs the riders'
         /// downhill forces and counts the balance award.</summary>
@@ -656,7 +661,7 @@ namespace SmuckoDome.Core.Modes.Elevator
             tAll.X = (float)GdMath.Clamp(tAll.X, -GdMath.DegToRad(TiltAll), GdMath.DegToRad(TiltAll));
             tAll.Z = (float)GdMath.Clamp(tAll.Z, -GdMath.DegToRad(TiltAll), GdMath.DegToRad(TiltAll));
             double amp = 1.0 + Math.Min(Speed, 20.0) * 0.06;
-            Vector3 shake = new Vector3((float)(Math.Sin(T * 37.0) * 0.02), (float)(Math.Sin(T * 23.0) * 0.03), (float)(Math.Cos(T * 31.0) * 0.02)) * (float)amp;
+            Vector3 shake = Still ? Vector3.Zero : new Vector3((float)(Math.Sin(T * 37.0) * 0.02), (float)(Math.Sin(T * 23.0) * 0.03), (float)(Math.Cos(T * 31.0) * 0.02)) * (float)amp;
             PlatformXf = ElvXf.FromEuler(tAll, shake);
             // the weight dot: where the crew's weight is pulling, out to the edge at full lean
             Vector2 lean = new Vector2((float)-GdMath.RadToDeg(WeightTilt.Z), (float)GdMath.RadToDeg(WeightTilt.X)) / (float)TiltMax;
@@ -762,7 +767,7 @@ namespace SmuckoDome.Core.Modes.Elevator
                     {
                         Vector3 jit = Vector3.Zero;
                         if (TileState[i] == 4 && LavaT < LavaWarn)
-                            jit = new Vector3(0f, (float)(Math.Abs(Math.Sin(T * 30.0 + i)) * 0.04), 0f);
+                            jit = new Vector3(0f, (float)(Still ? 0.05 * GdMath.Clamp(LavaT / 0.6, 0.0, 1.0) : Math.Abs(Math.Sin(T * 30.0 + i)) * 0.04), 0f);
                         TileXf[i] = PlatformXf * ElvXf.Identity(TileLocal(i) + jit);
                         break;
                     }
@@ -772,6 +777,11 @@ namespace SmuckoDome.Core.Modes.Elevator
                         double k = 1.0 - TileCrackT[i] / CrackTime;
                         Vector3 jit = new Vector3((float)Math.Sin(T * 61.0 + i), 0f, (float)Math.Cos(T * 53.0 + i)) * 0.03f * (float)k;
                         var sag = ElvXf.FromEuler(new Vector3((float)(Math.Sin(T * 40.0) * 0.04 * k), 0f, (float)(Math.Cos(T * 47.0) * 0.04 * k)));
+                        if (Still)
+                        {
+                            jit = Vector3.Zero;
+                            sag = ElvXf.FromEuler(new Vector3((float)(0.05 * k), 0f, (float)((i % 2 == 0 ? 0.05 : -0.05) * k)));
+                        }
                         TileXf[i] = PlatformXf * sag.WithOrigin(TileLocal(i) + jit + GdVec.Down * 0.12f * (float)k);
                         if (TileCrackT[i] <= 0.0)
                             DropTile(i);
@@ -782,7 +792,7 @@ namespace SmuckoDome.Core.Modes.Elevator
                         // a trap door: shakes while it warns, then swings down on its hinge (the tile's -z edge)
                         Vector3 c = TileLocal(i);
                         Vector3 hinge = c + new Vector3(0f, 0f, (float)(-Tile * 0.5));
-                        Vector3 sh = TrapT < TrapWarn ? new Vector3((float)Math.Sin(T * 50.0 + i), 0f, 0f) * 0.03f : Vector3.Zero;
+                        Vector3 sh = TrapT >= TrapWarn ? Vector3.Zero : Still ? GdVec.Down * (float)(0.06 * GdMath.Clamp(TrapT / 0.6, 0.0, 1.0)) : new Vector3((float)Math.Sin(T * 50.0 + i), 0f, 0f) * 0.03f;
                         ElvXf xf = ElvXf.Identity(hinge) * ElvXf.AxisAngle(GdVec.Right, (float)trapAng, c - hinge + sh);
                         TileXf[i] = PlatformXf * xf;
                         break;

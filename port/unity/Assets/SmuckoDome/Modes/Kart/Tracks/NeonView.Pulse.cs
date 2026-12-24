@@ -62,7 +62,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         continue;
                     g.transform.localPosition = U(a + d * s + n * x, road ? 0.062 : 0.045);
                     g.transform.localRotation = q;
-                    var c = Neons[((int)(s / 1.75f) + (int)(x + 9f)) % 5];
+                    var c = Neons[((Calm.On ? 0 : (int)(s / 1.75f)) + (int)(x + 9f)) % 5]   /* (calm: one colour all the way along: changing every 1.75 m they flickered under a kart) */;
                     _cells.Add((g.GetComponent<Renderer>(), g.transform.localPosition, new Color(c.R, c.G, c.B)));
                 }
             // bars of light that sweep through it, like a tube redrawing its picture
@@ -89,14 +89,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double Up(double along) => y + (along / (half * 2.0) + 0.5) * rise;
                 Rgba white = Col(1.0, 0.97, 0.9), arrow = pd.Jump ? Col(0.1, 0.55, 1.0) : Col(1.0, 0.42, 0.05);
                 foreach (double s in new[] { -1.0, 1.0 })
-                    Strip(At(-half, s * w), At(half, s * w), Up(-half), Up(half), 0.14, 0.13, white, 1.5);
+                    Strip(At(-half, s * w), At(half, s * w), Up(-half), Up(half), 0.14, 0.13, white, (Calm.On ? 0.8 : 1.5));
                 foreach (double e in new[] { -half, half })
-                    Strip(At(e, -w), At(e, w), Up(e), Up(e), e > 0 && pd.Jump ? 0.26 : 0.14, 0.13, e > 0 && pd.Jump ? arrow : white, e > 0 && pd.Jump ? 2.6 : 1.5);
+                    Strip(At(e, -w), At(e, w), Up(e), Up(e), e > 0 && pd.Jump ? 0.26 : 0.14, 0.13, e > 0 && pd.Jump ? arrow : white, e > 0 && pd.Jump ? (Calm.On ? 0.9 : 2.6) : (Calm.On ? 0.8 : 1.5));
                 for (int k = 0; k < 3; k++)
                     foreach (double s in new[] { -1.0, 1.0 })
                     {
                         double tip = half * (-0.4 + 0.62 * k), tail = tip - half * 0.42;
-                        Strip(At(tail, s * w * 0.72), At(tip, 0.0), Up(tail), Up(tip), 0.3, 0.16, arrow, 1.7);
+                        Strip(At(tail, s * w * 0.72), At(tip, 0.0), Up(tail), Up(tip), 0.3, 0.16, arrow, (Calm.On ? 0.7 : 1.7));
                     }
             }
         }
@@ -196,7 +196,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var sh = Arcade;
             Vec2 a0 = T.AtLap(sh.S0), a1 = T.AtLap(sh.S1);
             for (int k = 0; k < _sweeps.Count; k++)
-                _sweeps[k].localPosition = U(Vec2.Lerp(a0, a1, Mathf.Repeat(now * 0.45f + k / 3f, 1f)));
+                _sweeps[k].localPosition = U(Vec2.Lerp(a0, a1, Mathf.Repeat(now * (Calm.On ? 0.1f : 0.45f) + k / 3f, 1f)));
             if ((Root.InverseTransformPoint(cam.transform.position) - U((a0 + a1) * 0.5f)).sqrMagnitude > 90f * 90f)
                 return;
             _kartsNow.Clear();
@@ -209,11 +209,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             foreach (var (r, at, c) in _cells)
             {
-                float k = 0.05f + 0.1f * Mathf.Max(0f, Mathf.Sin(now * 2.2f - at.x * 0.5f));   // (a slow wave when nobody's in)
+                float k = Calm.On ? 0.1f + 0.04f * Mathf.Sin(now * 1.1f - at.x * 0.5f) : 0.05f + 0.1f * Mathf.Max(0f, Mathf.Sin(now * 2.2f - at.x * 0.5f));   // (a slow wave when nobody's in)
+                // (a kart lights the wall it passes, and it stays lit for two seconds: a trail, not a flash)
+                bool by = false;
                 foreach (var p in _kartsNow)
-                    k = Mathf.Max(k, 1.5f * Mathf.Clamp01(1.25f - (p - at).magnitude / 4.2f));
+                {
+                    by |= (p - at).sqrMagnitude < 25f;
+                    if (!Calm.On)
+                        k = Mathf.Max(k, 1.5f * Mathf.Clamp01(1.25f - (p - at).magnitude / 4.2f));
+                }
+                if (Calm.On && Calm.Held(r, by))
+                    k = 0.5f;
                 _mpb.Clear();
-                _mpb.SetColor(EmitId, c * k * _power);
+                _mpb.SetColor(EmitId, Calm.Glow(r, c * k * _power));
                 r.SetPropertyBlock(_mpb);
             }
         }

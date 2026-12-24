@@ -324,9 +324,13 @@ namespace SmuckoDome.Core.Net
 
         readonly bool _finite;
 
-        /// <summary>data: the message's bytes. finite: a number that isn't one (NaN, infinity) is refused like any other bad byte: the host reads
-        /// what clients send this way, none of their messages needs one, and one that got through would stay in a position or an
-        /// average for good.</summary>
+        /// <summary>Numbers that weren't (NaN, infinity) and were read as 0 (only a finite reader does).</summary>
+        public int NotNumbers { get; private set; }
+
+        /// <summary>data: the message's bytes. finite: a number that isn't one (NaN, infinity) is read as 0: the host reads what clients send
+        /// this way. None of their messages needs one, and one that got through would stay in a position or an average for good.
+        /// The rest of the message counts: refusing all of it for one odd number of an honest game (an aim with no direction)
+        /// left its player standing, or the table waiting for a shot, for as long as the number stayed odd.</summary>
         public NetReader(ArraySegment<byte> data, bool finite = false)
         {
             _finite = finite;
@@ -403,17 +407,19 @@ namespace SmuckoDome.Core.Net
         public float Float()
         {
             float v = BitConverter.Int32BitsToSingle(Int());
-            if (_finite && !float.IsFinite(v))
-                throw new InvalidOperationException("NetReader: not a number " + v);
-            return v;
+            if (!_finite || float.IsFinite(v))
+                return v;
+            NotNumbers++;
+            return 0f;
         }
 
         public double Double()
         {
             double v = BitConverter.Int64BitsToDouble(Long());
-            if (_finite && !double.IsFinite(v))
-                throw new InvalidOperationException("NetReader: not a number " + v);
-            return v;
+            if (!_finite || double.IsFinite(v))
+                return v;
+            NotNumbers++;
+            return 0.0;
         }
 
         public string String()
@@ -452,7 +458,7 @@ namespace SmuckoDome.Core.Net
                 case 5:
                 {
                     int count = Count(1);
-                    var list = new List<object?>(count);
+                    var list = new List<object?>(Math.Min(count, 16));   // (it grows as they come: a count is only a claim, and each level inside has its own)
                     Down();
                     for (int i = 0; i < count; i++)
                         list.Add(Var());

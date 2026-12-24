@@ -86,7 +86,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Emit(Piece p, Color e)
         {
             _mpb.Clear();
-            _mpb.SetColor(EmitId, e);
+            _mpb.SetColor(EmitId, Calm.Glow(p, e, true));
             p.R.SetPropertyBlock(_mpb);
         }
 
@@ -164,18 +164,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return l;
         }
 
-        static void Glare(Light? l, Vector3 at, float intensity)
-        {
-            if (l == null)
-                return;
-            bool on = intensity > 0.02f;
-            if (l.enabled != on)
-                l.enabled = on;
-            if (!on)
-                return;
-            l.transform.localPosition = at;
-            l.intensity = intensity;
-        }
+        static void Glare(Light? l, Vector3 at, float intensity) => Calm.Light(l, intensity, at);
 
         // ------------------------------------------------------------------ every frame
 
@@ -232,18 +221,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float heat = warn ? u : on ? 1f : 0f;
             v.Mouth.At(U(v.P, 0.07), new Vector3(0.7f + 0.9f * heat, 1f, 0.7f + 0.9f * heat));
             LavaOf(v.Mouth, 1f, 0.45f + 1.1f * heat);
-            v.Ring.Show(warn || on);
-            if (warn || on)
+            float pulse = Calm.Mark(v.H, t);   // (the ring comes up once and stays till it's over)
+            v.Ring.Show(pulse > 0.01f);
+            if (pulse > 0.01f)
             {
-                // the ring glows brighter and faster to the moment it blows
-                float pulse = on ? 1f : (0.5f + 0.5f * u) * (0.75f + 0.25f * Mathf.Sin(u * u * 40f));
                 v.Ring.At(U(v.P, 0.075), new Vector3(r, 1f, r));
                 Emit(v.Ring, new Color(2.0f, 0.7f, 0.08f) * pulse);
             }
             v.Jet.Show(on || tail);
             float h = on ? 7.5f * Mathf.Min(1f, u * 6f) : tail ? 7.5f * (1f - (float)since / 0.7f) : 0f;
             if (on || tail)
-                v.Jet.At(U(v.P, h * 0.42f), new Vector3(0.75f, h * 0.55f, 0.75f));
+            {
+                float wide = 0.75f * SoftPuff.Near(Root.TransformPoint(U(v.P, 0.0)), 0.75f, true);
+                v.Jet.At(U(v.P, h * 0.42f), new Vector3(wide, h * 0.55f, wide));
+            }
             float time = (float)t;
             for (int i = 0; i < v.Puffs.Length; i++)
             {
@@ -254,7 +245,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     continue;
                 }
                 float a = KaboomMotion.H(i, 1) * Mathf.PI * 2f;
-                float f = Mathf.Repeat(time * (on ? 1.5f : 0.8f) + KaboomMotion.H(i, 2), 1f);
+                float f = Mathf.Repeat((Calm.On ? time * 0.45f + KaboomMotion.H(i, 2) : time * (on ? 1.5f : 0.8f) + KaboomMotion.H(i, 2)), 1f);   // (two seconds and more for each puff's way: they swell and go slowly)
                 if (warn)
                 {
                     // hissing: little wisps out of the mouth, more and higher
@@ -297,7 +288,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             f.Sheet.MarkDynamic();
             f.V = f.Sheet.vertices;
             f.C = f.Sheet.colors;
-            _fallM ??= Flowing("kaboom_fall", 9f, 0.4f, 1.45f, 2.1f, 7f);
+            _fallM ??= Flowing("kaboom_fall", (Calm.On ? 1.7f : 9f), 0.4f, 1.45f, 2.1f, 7f);
             _fallM.SetFloat("_Near", 4.2f);   // (the chase camera goes through it behind a kart that went round: it opens)
             f.Body = Make("lava fall", f.Sheet, _fallM);
             f.Pool = Make("lava fall pool", PoolMesh(h), _patchM);
@@ -370,16 +361,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int i = 0; i < f.Spray.Length; i++)
             {
                 var p = f.Spray[i];
-                float q = Mathf.Repeat((float)t * 1.9f + KaboomMotion.H(i, 11), 1f);
+                float q = Mathf.Repeat((float)t * (Calm.On ? 0.45f : 1.9f) + KaboomMotion.H(i, 11), 1f);
                 p.Show(on);
                 if (!on)
                     continue;
                 float side = i % 2 == 0 ? 1f : -1f;
                 double lat = f.Lat + (KaboomMotion.H(i, 12) - 0.5) * 2.0 * w;
                 double ss = axis + side * (l * 0.7 + q * (0.3 + 0.4 * KaboomMotion.H(i, 13)));
-                p.At(U(_west.P(ss, lat), 0.15f + 5.6f * q * (1f - q) * (0.5f + KaboomMotion.H(i, 14))), Vector3.one * 0.26f * (1f - q * 0.7f));
+                p.At(U(_west.P(ss, lat), 0.15f + 5.6f * q * (1f - q) * (0.5f + KaboomMotion.H(i, 14))), Vector3.one * 0.26f * (Calm.On ? Mathf.Sin(q * Mathf.PI) : 1f - q * 0.7f));
             }
-            Glare(f.L, U(_west.P(axis + 1.5, f.Lat), 4.0), on ? 42f + 4f * Mathf.Sin(now * 9f) : warn ? 18f * (float)u : 6f);
+            Glare(f.L, U(_west.P(axis + 1.5, f.Lat), 4.0), on ? (Calm.On ? 42f : 42f + 4f * Mathf.Sin(now * 9f)): warn ? 18f * (float)u : 6f);
         }
 
         /// <summary>The west gate's lip: a trough of lava over the arch, threads always running off it, and a stream at each
@@ -451,7 +442,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int i = 0; i < r.Dust.Length; i++)
             {
                 var p = r.Dust[i];
-                float f = Mathf.Repeat((float)t * 1.3f + KaboomMotion.H(i, 21), 1f);
+                float f = Mathf.Repeat((float)t * (Calm.On ? 0.5f : 1.3f) + KaboomMotion.H(i, 21), 1f);
                 float puff = Mathf.Sin(f * Mathf.PI);
                 p.Show(warn || on || crash);
                 SoftPuff.Face(p.G.transform, i * 47f + (float)t * 25f);
@@ -497,12 +488,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             double since = KaboomMotion.Since(h, t);
             b.Ball.Show(up);
             b.Shadow.Show(warn);
-            b.Ring.Show(warn);
+            float mark = Calm.Mark(h, t);
+            b.Ring.Show(mark > 0.01f && (Calm.On || !on));
+            if (mark > 0.01f)
+                Emit(b.Ring, new Color(2.0f, 0.55f, 0.06f) * mark);
             if (warn)
             {
                 // the ring is as wide as it will burn; the shadow grows into it
                 b.Ring.At(U(spot, 0.082), new Vector3(R, 1f, R));
-                Emit(b.Ring, new Color(2.0f, 0.55f, 0.06f) * (0.75f + 0.25f * Mathf.Sin(u * u * 45f)) * (0.55f + 0.45f * u));
                 float g = R * Mathf.Lerp(0.25f, 0.95f, u);
                 b.Shadow.At(U(spot, 0.078), new Vector3(g, 1f, g));
             }
@@ -520,12 +513,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     b.Trail[i].At(U(ta, ty), Vector3.one * (1.1f - 0.062f * i));
             }
             float life = on ? u * (float)h.On : 0f;
-            b.Flash.Show(on && life < 0.28f);
-            if (on && life < 0.28f)
+            // (calm: the burst swells up and thins out over a second, no flash)
+            float burst = Calm.On ? 1f : 0.28f;
+            b.Flash.Show(on && life < burst);
+            if (on && life < burst)
             {
-                float k = life / 0.28f;
+                float k = (Calm.On ? life : life / 0.28f);
                 b.Flash.At(U(spot, 0.4), new Vector3(1f, 0.9f, 1f) * (R * (0.5f + 0.75f * k)));
-                LavaOf(b.Flash, 1.15f - k * 0.9f, 1.9f);
+                LavaOf(b.Flash, Calm.On ? 0.8f * Calm.Swell(life, 0.4f, 0.6f) : 1.15f - k * 0.9f, Calm.On ? 1.2f : 1.9f);
             }
             bool fading = since >= 0.0 && since < 3.5;
             b.Patch.Show(on);
@@ -548,11 +543,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (!on)
                     continue;
                 float a = i * 2.4f, rr = R * 0.92f * Mathf.Sqrt((i + 0.5f) / b.Flames.Length);
-                float lick = 0.7f + 0.3f * Mathf.Sin(now * (9f + i) + i * 2f);
+                float lick = 0.7f + (Calm.On ? 0.08f * Mathf.Sin(now * 1.4f + i * 2f) : 0.3f * Mathf.Sin(now * (9f + i) + i * 2f));
                 float grow = Mathf.Min(1f, life * 7f) * Mathf.Min(1f, ((float)h.On - life) * 3f);
                 p.At(U(spot + V(Math.Cos(a), Math.Sin(a)) * rr, 0.05), new Vector3(0.95f, 0.95f * lick, 0.95f) * Mathf.Max(0.001f, grow));
             }
-            Glare(b.L, U(up ? at : spot, up ? y : 1.6), up ? 45f : on ? (life < 0.3f ? 150f : 40f) + 6f * Mathf.Sin(now * 13f) : 0f);
+            Glare(b.L, U(up ? at : spot, up ? y : 1.6), up ? 45f : on ? (Calm.On ? 45f : (life < 0.3f ? 150f : 40f) + 6f * Mathf.Sin(now * 13f)): 0f);
         }
 
         // ------------------------------------------------------------------ the lake: the flood and the surge
@@ -618,7 +613,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _tongueC0 = m.colors;
             m.MarkDynamic();
             _tongueMesh = m;
-            _tongue = Make("lava tongue", m, _surgeM ??= Flowing("kaboom_surge", 1.6f, 0.35f, 1.5f, 0.9f, 1.6f));
+            _tongue = Make("lava tongue", m, _surgeM ??= Flowing("kaboom_surge", (Calm.On ? 0.9f : 1.6f), 0.35f, 1.5f, 0.9f, 1.6f));
             _tongue.At(Vector3.zero, Vector3.one);
         }
 
@@ -663,9 +658,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             }
             // the lava's light breathes, and leaps with the eruption
-            float blast = T.Erupt != null ? (float)KaboomMotion.Blast(T.Erupt, t) : 0f;
+            float blast = Calm.Level(_lakeLights, T.Erupt != null ? (float)KaboomMotion.Blast(T.Erupt, t) : 0f);
             foreach (var (l, i0, ph) in _lakeLights)
-                l.intensity = i0 * (0.85f + 0.15f * Mathf.Sin(now * 1.7f + ph) + blast * (0.55f + 0.25f * Mathf.Sin(now * 17f + ph * 3f)));
+                l.intensity = i0 * ((Calm.On ? 0.85f + 0.08f * Mathf.Sin(now * 1.1f + ph) + blast * 0.55f : 0.85f + 0.15f * Mathf.Sin(now * 1.7f + ph) + blast * (0.55f + 0.25f * Mathf.Sin(now * 17f + ph * 3f))));
         }
 
         // ------------------------------------------------------------------ the eruption
@@ -675,7 +670,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _spurt = Many("lava spurt", 90, _puff, _hotM);
             _smoke = Many("smoke", 56, _cloud, _smokeM);
             _drops = Many("lake drops", 26, _puff, _glowM);
-            _jet = Make("lava jet", JetMesh(), Flowing("kaboom_jet", 24f, 0.12f, 1.9f, 0.8f, 6f));
+            _jet = Make("lava jet", JetMesh(), Flowing("kaboom_jet", (Calm.On ? 3.7f : 24f), 0.12f, 1.9f, 0.8f, 6f));
             _blastLight = Lamp(Col(1.0, 0.45, 0.15), 190.0);
             _jetLight = Lamp(Col(1.0, 0.5, 0.18), 44.0);
             foreach (var (x, z, r, e) in new[] { (-91.5, -41.0, 60.0, 170.0), (-91.5, -27.0, 60.0, 170.0), (-71.0, -46.0, 60.0, 170.0), (-64.0, -34.0, 60.0, 190.0), (-71.0, -22.0, 60.0, 170.0) })
@@ -708,7 +703,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var e = T.Erupt;
             if (e == null)
                 return;
-            float blast = (float)KaboomMotion.Blast(e, t);
+            float blast = Calm.Level(_spurt, (float)KaboomMotion.Blast(e, t));
             // the fountain out of the crater: each blob a throw of its own, as hard as the mountain was erupting when it left
             var rim = U(Mid, KaboomMotion.CraterY - 3.0);
             for (int i = 0; i < _spurt.Length; i++)
@@ -753,8 +748,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _jet.Show(j > 0.01f);
                 if (j > 0.01f)
                 {
-                    float w = 1f + 0.1f * Mathf.Sin(now * 11f);
-                    _jet.At(U(JetAt, -1.3), new Vector3(w, j * (1f + 0.03f * Mathf.Sin(now * 7f)), w));
+                    float w = 1f + (Calm.On ? 0.04f : 0.1f) * Mathf.Sin(now * (Calm.On ? 1.3f : 11f));
+                    _jet.At(U(JetAt, -1.3), new Vector3(w, j * (1f + 0.03f * Mathf.Sin(now * (Calm.On ? 1.1f : 7f))), w));
                     LavaOf(_jet, 1f, 1.9f);
                 }
             }
@@ -763,7 +758,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 // it spits a little all the time; in the eruption it rains round the column (into the lake)
                 float h1 = KaboomMotion.H(i, 51), h2 = KaboomMotion.H(i, 52);
                 bool idle = i < 7;
-                float life = idle ? 1.5f + 2.2f * h1 : 1.5f + 0.5f * h1;
+                float life = idle ? (Calm.On ? 2.4f : 1.5f) + 2.2f * h1 : (Calm.On ? 2.3f : 1.5f) + 0.5f * h1;
                 float f = Mathf.Repeat((float)t / life + h2, 1f);
                 bool on = idle || j > 0.3f;
                 _drops[i].Show(on && f < 0.95f);
@@ -775,9 +770,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     c.X += 9f;
                 float o = idle ? 0.6f * f : 2.2f + 5.2f * f * (0.4f + 0.6f * h1);
                 float up = idle ? 1.6f : 9f + 6f * h1;
-                _drops[i].At(U(c + V(Math.Cos(a), Math.Sin(a)) * o, ly + up * 4f * f * (1f - f)), Vector3.one * (idle ? 0.32f : 0.5f + 0.4f * h1));
+                _drops[i].At(U(c + V(Math.Cos(a), Math.Sin(a)) * o, ly + up * 4f * f * (1f - f)), Vector3.one * ((idle ? 0.32f : 0.5f + 0.4f * h1) * (Calm.On ? Mathf.Sin(Mathf.Min(1f, f / 0.95f) * Mathf.PI) : 1f)));
             }
-            float flick = 0.8f + 0.2f * Mathf.Sin(now * 21f) * Mathf.Sin(now * 13.7f);
+            float flick = Calm.On ? 0.8f : 0.8f + 0.2f * Mathf.Sin(now * 21f) * Mathf.Sin(now * 13.7f);   // LARGE: the valley's light in the eruption
             Glare(_blastLight, U(Mid, 64.0), 1700f * blast * flick);
             Glare(_jetLight, U(JetAt, 12.0), 330f * j * flick);
             // the whole valley catches the glow
@@ -789,7 +784,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _ambient = new Color(0.56f, 0.45f, 0.58f);
             }
             RenderSettings.ambientLight = Color.Lerp(_ambient, _ambient * 1.2f + new Color(0.2f, 0.07f, 0.02f), Mathf.Clamp01(blast * flick));
-            float eye = 0.75f + 0.12f * Mathf.Sin(now * 1.3f) + (float)KaboomMotion.Rumble(e, t) * 1.3f;
+            float eye = 0.75f + (Calm.On ? 0.08f * Mathf.Sin(now * 1.1f) : 0.12f * Mathf.Sin(now * 1.3f)) + Calm.Level(_eyes, (float)KaboomMotion.Rumble(e, t)) * 1.3f;
             foreach (var r in _eyes)
             {
                 _mpb.Clear();

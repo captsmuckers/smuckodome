@@ -183,6 +183,8 @@ namespace SmuckoDome.Modes.Firefighters
 
         readonly List<int> _ex1 = new List<int> { 0 };
 
+        readonly Dictionary<int, SmuckoDome.Game.World.CalmShow> _bottleK = new Dictionary<int, SmuckoDome.Game.World.CalmShow>();
+
         /// <summary>:982-1009 _bottles_tick: a bottle in hand while you have ammo and no hose (and hold nothing).</summary>
         void BottlesTick()
         {
@@ -205,7 +207,12 @@ namespace SmuckoDome.Modes.Firefighters
                     b.GetComponent<Renderer>().material.color = new Color(0.3f, 0.6f, 0.32f);
                     _bottles[p.Eid] = b;
                 }
-                b.SetActive(show);
+                // (it grows into the hand and out of it, and never comes and goes within two seconds)
+                _bottleK.TryGetValue(p.Eid, out var bk);
+                float k = bk.Step(show, Time.deltaTime);
+                _bottleK[p.Eid] = bk;
+                b.SetActive(k > 0f);
+                b.transform.localScale = new Vector3(0.16f, 0.15f, 0.16f) * Mathf.Max(0.01f, k);
             }
         }
 

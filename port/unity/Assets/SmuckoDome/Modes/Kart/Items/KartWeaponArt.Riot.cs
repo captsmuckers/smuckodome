@@ -14,7 +14,7 @@ namespace SmuckoDome.Modes.Kart.Items
             Olive = new Color(0.44f, 0.5f, 0.22f);
 
         /// <summary>A five-pointed star lying in rot's X and Y, a little raised in its middle.</summary>
-        static void Star(KartKit k, Vector3 at, Quaternion rot, float r, Color c)
+        public static void Star(KartKit k, Vector3 at, Quaternion rot, float r, Color c)
         {
             Vector3 On(int i, float rr) => at + rot * V(Mathf.Sin(i * Mathf.PI / 5f) * rr, Mathf.Cos(i * Mathf.PI / 5f) * rr, 0f);
             var mid = at + rot * V(0f, 0f, r * 0.16f);
@@ -26,14 +26,17 @@ namespace SmuckoDome.Modes.Kart.Items
         }
 
         public const float CoinR = 0.25f;
-        /// <summary>A coin out of a slot machine (Neon City's jackpot): a raised rim, a star on either side, its edge along x.</summary>
-        public static void SlotCoin(KartKit k)
+        /// <summary>A coin out of a slot machine (Neon City's jackpot): a raised rim, a star on either side.</summary>
+        public static void SlotCoin(KartKit k) => Coin(k, Vector3.zero, Quaternion.identity, 20);
+
+        /// <summary>One lying or standing at `at`, its faces along q's z.</summary>
+        public static void Coin(KartKit k, Vector3 at, Quaternion q, int seg)
         {
-            var dark = new Color(0.8f, 0.5f, 0.07f);
-            k.Rod(V(0, 0, -0.035f), V(0, 0, 0.035f), CoinR, dark, -1f, 20);
-            k.Rod(V(0, 0, -0.042f), V(0, 0, 0.042f), CoinR * 0.8f, Gold, -1f, 20);
+            var z = q * Vector3.forward;
+            k.Rod(at - z * 0.035f, at + z * 0.035f, CoinR, new Color(0.8f, 0.5f, 0.07f), -1f, seg);
+            k.Rod(at - z * 0.042f, at + z * 0.042f, CoinR * 0.8f, Gold, -1f, seg);
             foreach (float s in new[] { -1f, 1f })
-                Star(k, V(0, 0, 0.045f * s), Quaternion.Euler(0f, s < 0f ? 180f : 0f, 0f), CoinR * 0.6f, new Color(1f, 0.93f, 0.55f));
+                Star(k, at + z * (0.045f * s), q * Quaternion.Euler(0f, s < 0f ? 180f : 0f, 0f), CoinR * 0.6f, new Color(1f, 0.93f, 0.55f));
         }
 
         /// <summary>A fat tyre on a dished rim, its axle along x, the hub facing out both sides.</summary>

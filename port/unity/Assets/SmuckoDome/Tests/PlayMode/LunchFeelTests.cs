@@ -112,7 +112,7 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(("-40", LunchFeel.C_HURT), f.NumsShown[f.NumsShown.Count - 1]);
             Assert.Greater(f.Hurt, 0.25, "the red edge");
             Assert.AreEqual(3, f.Stats["shakes"]);
-            // a flash on a toy: one more pass on its meshes, then back
+            // a flash on a toy: one more pass on its meshes, then back (none with Reduce flashing)
             int toy = -1;
             foreach (var kv in m.R.Toys) { toy = kv.Key; break; }
             var te = (EntityBase)gs.Entities[toy];

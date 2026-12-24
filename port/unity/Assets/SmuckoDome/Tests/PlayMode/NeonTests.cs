@@ -26,6 +26,9 @@ namespace SmuckoDome.Tests.PlayMode
     /// </summary>
     public class NeonTests
     {
+        [TearDown]
+        public void AsTheSettingSays() => Calm.Force = null;
+
         static long L(GdDict<string, object?> m, string k) => m.TryGetValue(k, out var v) && v != null ? Convert.ToInt64(v) : 0L;
 
         static SessionPeer Host(string lab)
@@ -382,10 +385,20 @@ namespace SmuckoDome.Tests.PlayMode
                 }
             var e = t.Erupt!;
             double hit = e.Phase + e.Warn;
+            // (as it was made: it stutters, is too bright, goes nearly dark, and is back)
+            Calm.Force = false;
             Assert.AreEqual(1.0, NeonMotion.Power(e, e.Phase - 0.1), 1e-9);
             Assert.Greater(NeonMotion.Power(e, hit + 2.0), 1.3, "too bright");
             Assert.Less(NeonMotion.Power(e, hit + e.On - 0.5), 0.1, "a second of dark");
             Assert.AreEqual(1.0, NeonMotion.Power(e, hit + e.On + 0.6), 1e-9, "back on");
+            // (with "Reduce flashing" on: it swells, sinks to half and comes back, each over a second, two seconds apart)
+            Calm.Force = true;
+            Assert.AreEqual(1.0, NeonMotion.Power(e, e.Phase - 0.1), 1e-9);
+            Assert.Greater(NeonMotion.Power(e, hit + 2.0), 1.2, "brighter");
+            Assert.AreEqual(0.5, NeonMotion.Power(e, hit + e.On - 0.5), 1e-9, "a second at half (never dark: nothing blinks)");
+            Assert.AreEqual(1.0, NeonMotion.Power(e, hit + e.On + 1.1), 1e-9, "back on");
+            for (double x = e.Phase; x < hit + e.On + 3.0; x += 0.02)
+                Assert.Less(Math.Abs(NeonMotion.Power(e, x + 0.02) - NeonMotion.Power(e, x)), 0.03, "it swells, it doesn't switch: at " + x);
         }
     }
 }

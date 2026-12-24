@@ -400,17 +400,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var p = h.Pos(t);
             if (o.Mark != null)
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float g = Calm.Mark(h, t);
+                Shown(o.Mark, g > 0.01f);
+                if (g > 0.01f)
                 {
-                    if (h.R > 0.0 && h.A == h.B)
+                    if ((warn || on) && h.R > 0.0 && h.A == h.B)
                     {
                         o.Mark.transform.localPosition = U(p, o.Y + 0.085);
                         o.Mark.transform.localScale = new Vector3((float)h.R, 1f, (float)h.R);
                     }
-                    else if (h.R <= 0.0)
+                    else if ((warn || on) && h.R <= 0.0)
                         o.Mark.transform.localPosition = U(p, o.Y + 0.085);
-                    float g = on ? 1f : (0.45f + 0.55f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f));
                     _mpb!.Clear();
                     _mpb.SetColor(EmitId, new Color(0.35f, 1.7f, 0.4f) * g);
                     o.Mark.SetPropertyBlock(_mpb);
@@ -422,7 +422,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 case "door":
                     // (a shudder before it goes)
                     b.localPosition = U(p);
-                    b.localRotation = Along(h.DirAt(t)) * Quaternion.Euler(0, warn ? Mathf.Sin((float)u * 60f) * 1.2f * (float)u : 0f, 0);
+                    b.localRotation = Along(h.DirAt(t)) * Quaternion.Euler(0, warn ? Mathf.Sin((float)u * (Calm.On ? 5f : 60f)) * 1.2f * (float)u : 0f, 0);
                     break;
                 case "ghost":
                 case "wraith":
@@ -517,6 +517,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float from = -side * 5.5f;
                         o.Bits[k].localPosition = new Vector3(Mathf.Lerp(from, x, f), 0.55f + 2.4f * (1f - f) + Mathf.Abs(Mathf.Sin(f * 7f + k)) * 0.5f * (1f - f) - 1.6f * gone, z);
                         o.Bits[k].localRotation = Quaternion.Euler((1f - f) * 400f + k * 30f, k * 70f, 0);
+                        o.Bits[k].localScale = Vector3.one * SoftPuff.Near(o.Bits[k].position, 0.7f);   // (they fly at whoever comes by: never into the lens)
                     }
                     break;
                 }
@@ -540,8 +541,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float along = Mathf.Repeat(RockMesh.Hash(k, 6, 9) + now * 0.12f, 1f) * 2f - 1f;
                         o.Bits[k].localPosition = new Vector3(Mathf.Sin(a) * (float)h.HalfW * 0.85f, Mathf.Lerp(16f, 1.3f + 1.2f * RockMesh.Hash(k, 7, 9) + 0.4f * Mathf.Sin(a * 1.7f), (float)f), along * (float)h.HalfL);
                         o.Bits[k].localRotation = Quaternion.Euler(Mathf.Sin(a) * 20f, a * 57f, 0);
+                        o.Bits[k].localScale = Vector3.one * SoftPuff.Near(o.Bits[k].position, 0.8f);
                         for (int s = 0; s < 2; s++)
-                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 0, (s == 0 ? -1f : 1f) * (10f + 38f * Mathf.Sin(now * 15f + k)));
+                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 0, (s == 0 ? -1f : 1f) * (10f + 38f * Mathf.Sin(now * (Calm.On ? 7.5f : 15f) + k)));
                     }
                     break;
                 }
@@ -605,7 +607,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var q = V(at.x, at.z * Mathf.Sign(U(V(0, 1)).z));
                 inside = Indoors(q) || at.y < -0.5f ? 1f : 0f;
             }
-            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * 2.5f);
+            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * (Calm.On ? 1.2f : 2.5f));
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))
@@ -627,13 +629,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var (l, c, e, ph) = _lamps[i];
                 float mine = Mathf.Clamp01(w * 2f - (float)i / _lamps.Count);
                 l.color = Color.Lerp(c, green, mine);
-                l.intensity = e * (0.93f + 0.07f * Mathf.Sin(now * 9f + ph) * Mathf.Sin(now * 5.3f + ph * 2f)) * (1f - 0.8f * Mathf.Sin(mine * Mathf.PI));
+                l.intensity = (Calm.On ? e * (0.93f + 0.05f * Mathf.Sin(now * 1.1f + ph)) * (1f - 0.2f * Mathf.Sin(mine * Mathf.PI)) : e * (0.93f + 0.07f * Mathf.Sin(now * 9f + ph) * Mathf.Sin(now * 5.3f + ph * 2f)) * (1f - 0.8f * Mathf.Sin(mine * Mathf.PI)));
             }
             foreach (var (r, ph) in _flames)
             {
                 float mine = Mathf.Clamp01(w * 2f - ph % 1f);
                 _mpb!.Clear();
-                _mpb.SetColor(EmitId, Color.Lerp(new Color(2.4f, 1.2f, 0.35f), new Color(0.4f, 2.4f, 0.6f), mine) * (0.85f + 0.15f * Mathf.Sin(now * 13f + ph * 40f)));
+                _mpb.SetColor(EmitId, Color.Lerp(new Color(2.4f, 1.2f, 0.35f), new Color(0.4f, 2.4f, 0.6f), mine) * (0.85f + (Calm.On ? 0.05f : 0.15f) * Mathf.Sin(now * (Calm.On ? 1.1f : 13f) + ph * 40f)));
                 r.SetPropertyBlock(_mpb);
             }
             foreach (var r in _skullEyes)
@@ -654,7 +656,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (_pendulum != null)
                 _pendulum.localRotation = Quaternion.AngleAxis(9f * Mathf.Sin((float)t * Mathf.PI), axis);
             if (_globe != null)
-                _globe.localRotation = Quaternion.Euler(0, now * (6f + 200f * w), 18f);
+                _globe.localRotation = Quaternion.Euler(0, Mathf.Repeat(Beat(_globe, now, 6f + 200f * w), 360f), 18f);
         }
 
         public override void Gone()
