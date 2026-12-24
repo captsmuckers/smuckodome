@@ -29,8 +29,29 @@ namespace SmuckoDome.Game.World
             if (!Build.Draws || string.IsNullOrEmpty(name))
                 return null;
             if (!_cache.TryGetValue(name, out var p))
+            {
                 _cache[name] = p = Resources.Load<GameObject>(ResourceDir + name);
+                CalmFlames(p);
+            }
             return p;
+        }
+
+        /// <summary>The packs' candle flames burn slowly (the owner's safety rule: nothing flickers; their shaders ran at up to
+        /// fifteen beats a second).</summary>
+        static void CalmFlames(GameObject? p)
+        {
+            if (p == null)
+                return;
+            foreach (var r in p.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null)
+                        continue;
+                    if (m.HasProperty("_FlickerSpeed"))
+                        m.SetFloat("_FlickerSpeed", 1f);
+                    if (m.HasProperty("_FlickerSeed") && m.HasProperty("_Speed"))
+                        m.SetFloat("_Speed", Mathf.Min(m.GetFloat("_Speed"), 0.6f));
+                }
         }
 
         /// <summary>models.gd fit_scale: the scale that fits bounds size b into fit (axes &lt;= 0 are free); uniform (the

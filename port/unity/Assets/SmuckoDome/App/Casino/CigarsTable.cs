@@ -302,7 +302,7 @@ namespace SmuckoDome.App.Lobby
                     }
                 }
                 v.Flare = Math.Max(0.0, v.Flare - dt);
-                v.Glow = 1.6 + 0.6 * Math.Sin(v.T * 2.2) + v.Flare * 6.0;
+                v.Glow += Math.Clamp((v.Flare > 0.0 ? 3.2 : 1.6) - v.Glow, -1.6 * dt, 1.6 * dt);   // (a draw brightens the ember once, over a second, and it dims again as slowly)
                 if (v.Look == null && p is PlayerBody pb)
                     v.Look = CigarLook.Make(pb);   // (again after a change of clothes: that clears the head's anchors)
                 if (v.Look != null)
