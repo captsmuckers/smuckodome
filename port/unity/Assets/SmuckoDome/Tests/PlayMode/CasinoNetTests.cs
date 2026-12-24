@@ -450,7 +450,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // LAST CALL!: everyone votes, the countdown starts; then the votes go (no match)
                 int p0 = gcas.PopsSeen.Count;
                 foreach (var pid in new[] { 1, yid, gid })
-                    y.Cast(pid, "tug");
+                    y.Cast(pid, "bridge");
                 yield return srv.UntilTicks(() => gcas.PopsSeen.Count >= p0 + 2, 5, "LAST CALL!");
                 y.Vote.Votes.Clear();
                 m["last_call"] = string.Join(",", gcas.PopsSeen.GetRange(p0, gcas.PopsSeen.Count - p0).ConvertAll(p => p.Text));
