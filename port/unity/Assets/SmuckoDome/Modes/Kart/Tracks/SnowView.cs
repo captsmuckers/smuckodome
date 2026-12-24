@@ -588,6 +588,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             LakeFrame(t, now);
             RidgeFrame(t, now);
             StationFrame(t, now);
+            ShardFrame();
             PeopleFrame(t, now);
             foreach (var o in _acts)
                 ActFrame(o, t, now);

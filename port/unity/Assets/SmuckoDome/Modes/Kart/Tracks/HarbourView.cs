@@ -530,11 +530,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             _earth = EarthMat();
             _cobble = Plain("cove_cobble", Color.white, 0.22f);
-            _cobble.SetTexture("_BaseMap", Stones("cove_cobble", 11, 16, 0.32f, new Color(0.5f, 0.45f, 0.42f), new Color(0.2f, 0.17f, 0.16f), 9671));
+            _cobble.SetTexture("_BaseMap", Stones("cove_cobble", 11, 16, 0.32f, new Color(0.5f, 0.45f, 0.42f), new Color(0.42f, 0.375f, 0.35f), 9671));
             _flag = Plain("cove_flag", Color.white, 0.14f);
-            _flag.SetTexture("_BaseMap", Stones("cove_flag", 4, 6, 0.12f, new Color(0.66f, 0.56f, 0.45f), new Color(0.3f, 0.24f, 0.2f), 9672));
+            _flag.SetTexture("_BaseMap", Stones("cove_flag", 4, 6, 0.12f, new Color(0.66f, 0.56f, 0.45f), new Color(0.55f, 0.465f, 0.375f), 9672));
             _slab = Plain("cove_slab", Color.white, 0.3f);
-            _slab.SetTexture("_BaseMap", Stones("cove_slab", 3, 4, 0.1f, new Color(0.45f, 0.45f, 0.42f), new Color(0.12f, 0.17f, 0.15f), 9673));
+            _slab.SetTexture("_BaseMap", Stones("cove_slab", 3, 4, 0.1f, new Color(0.45f, 0.45f, 0.42f), new Color(0.37f, 0.385f, 0.355f), 9673));
             const int N = 256;
             var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
@@ -572,7 +572,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float ax = Mathf.Max(0f, u - (1f - round)) / round, ay = Mathf.Max(0f, v - (1f - round)) / round;
                         float inn = 1f - Mathf.Sqrt(ax * ax + ay * ay) - edge / round * 0.35f - wob * 0.3f;
                         float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(inn / (0.2f + px_)));
-                        float tone = 0.72f + 0.5f * Hs(c, r, seed + 3) + 0.08f * (Hs(x / 5, y / 5, seed + 4) - 0.5f) + 0.12f * Mathf.Clamp01(inn);
+                        float tone = 0.93f + 0.12f * Hs(c, r, seed + 3) + 0.04f * (Hs(x / 5, y / 5, seed + 4) - 0.5f) + 0.03f * Mathf.Clamp01(inn);   // (stones and joints close in tone: they're driven over)
                         var col = Color.Lerp(gap, stone * tone, k);
                         if (Hs(c, r, seed + 5) < 0.16f)
                             col = Color.Lerp(col, new Color(col.r * 1.12f, col.g * 0.96f, col.b * 0.8f), 0.8f);
