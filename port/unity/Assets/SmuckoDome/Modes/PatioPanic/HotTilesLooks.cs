@@ -11,9 +11,9 @@ namespace SmuckoDome.Modes.PatioPanic
 {
     /// <summary>
     /// HOT TILES (Patio Panic till 2026-12-23): a night club's lit floor over a pit. Every tile is a glass plate lit from under on a chrome ram, a
-    /// big white shape on it in a black edge: the six shapes differ from every side the camera can stand on (the rules' diamond is drawn as a
+    /// big warm white shape on it in a black edge: the six shapes differ from every side the camera can stand on (the rules' diamond is drawn as a
     /// triangle: turned by an eighth a square is a diamond), so nobody needs the colours. What's called stands on the screens over the DJ, on his desk and on the
-    /// light panels all round the pit. A tile that's about to go loses its light, evenly, over the time the rules give it; no blinking anywhere.
+    /// light panels all round the pit. A tile that's about to go loses its light, evenly, over the time the rules give it, down to a dull ember of its shape (it's still there), and goes out as it falls; no blinking anywhere.
     /// Drawing only, on every screen: the tiles and the call come as entities ("tile", "call", "secs" in what they're spawned with), the rest is worked out from where they are.
     /// </summary>
     public sealed class HotTilesLooks
@@ -36,9 +36,9 @@ namespace SmuckoDome.Modes.PatioPanic
         static readonly Color[] Glass =
         {
             new Color(0.92f, 0.022f, 0.012f), new Color(0.02f, 0.14f, 1.15f), new Color(0.02f, 0.5f, 0.05f),
-            new Color(0.3f, 0.035f, 0.85f), new Color(1.05f, 0.2f, 0.48f), new Color(0.8f, 0.78f, 0.7f),
+            new Color(0.3f, 0.035f, 0.85f), new Color(1.05f, 0.2f, 0.48f), new Color(0.6f, 0.56f, 0.46f),
         };
-        static readonly Color Lit = new Color(0.98f, 0.96f, 0.9f), Ink = new Color(0.004f, 0.004f, 0.006f);
+        static readonly Color Lit = new Color(0.76f, 0.69f, 0.54f), Ink = new Color(0.004f, 0.004f, 0.006f);
 
         const int Steps = 64;
         static readonly Material?[] _level = new Material?[Steps + 1];
@@ -49,7 +49,7 @@ namespace SmuckoDome.Modes.PatioPanic
             int i = Mathf.Clamp(Mathf.RoundToInt(p * Steps), 0, _level.Length - 1);
             if (_level[i] is { } m && m != null)
                 return m;
-            float k = Mathf.Pow(i / (float)Steps, 2.2f) * 0.985f + 0.015f;
+            float k = i / (float)Steps * 0.97f + 0.03f;   // (a material's colour is taken as sRGB: even to the eye as it is)
             m = Mats.VertexUnlit(new Color(k, k, k), "hot tiles " + i);
             m.SetFloat("_Surface", 0f);
             m.SetFloat("_SrcBlend", (float)BlendMode.One);
@@ -246,8 +246,11 @@ namespace SmuckoDome.Modes.PatioPanic
         public float Secs { get; private set; } = 1f;
         public float Age { get; private set; }
 
-        /// <summary>How much of its light a tile that's going still has, `age` into a warning of `secs`: evenly down to none.</summary>
-        public static float Going(float age, float secs) => 1f - Mathf.Pow(Mathf.Clamp01(age / Mathf.Max(secs, 0.05f)), 0.8f);
+        /// <summary>What's left of a tile's light when it's about to drop: its shape can still be made out, so nobody takes it for gone.</summary>
+        public const float Ember = 0.4f;
+
+        /// <summary>How much of its light a tile that's going still has, `age` into a warning of `secs`: evenly down to <see cref="Ember"/>.</summary>
+        public static float Going(float age, float secs) => Mathf.Lerp(1f, Ember, Mathf.Pow(Mathf.Clamp01(age / Mathf.Max(secs, 0.05f)), 0.8f));
 
         /// <summary>Every drawn frame.</summary>
         public void Frame(IGame g, Transform mode, float dt)
@@ -306,7 +309,7 @@ namespace SmuckoDome.Modes.PatioPanic
                     t.Low = y < up - 0.01f;
                 }
                 else if (t.Going)
-                    t.P = Mathf.Min(t.P, Going(Age, Secs));
+                    t.P = Mathf.Min(t.P, Going(Age, Secs) * Mathf.Clamp01(1f - (up - 0.1f - y) / 1.1f));   // (and out as it falls into the dark)
                 else
                     t.P = Mathf.MoveTowards(t.P, 1f, dt * 1.6f);   // (the called ones simply stay lit)
                 if (t.Glass != null && Level(t.P) is var want && t.Glass.sharedMaterial != want)
@@ -541,6 +544,15 @@ namespace SmuckoDome.Modes.PatioPanic
             m.At(Vector3.zero);
             foreach (var (at, _) in Panels())
                 m.Box(new Vector3(at.x, 0.012f, at.z), new Vector3(1.66f, 0.036f, 1.66f), Dark * 1.4f, 0.012f);
+            // brass rails on the two long sides, a step back from the light panels
+            m.At(Vector3.zero);
+            foreach (float x in new[] { -RailAt, RailAt })
+            {
+                m.Bar(new Vector3(x, 1.06f, -9.6f), new Vector3(x, 1.06f, 9.6f), 0.07f, Brass, 0.02f);
+                m.Bar(new Vector3(x, 0.55f, -9.6f), new Vector3(x, 0.55f, 9.6f), 0.035f, Brass, 0.01f);
+                for (int i = 0; i <= 8; i++)
+                    m.Turn(new Vector3(x, 0, -9.6f + i * 2.4f), new[] { (0.12f, 0f, Brass), (0.12f, 0.02f, Brass), (0.035f, 0.04f, Brass), (0.035f, 1.08f, Brass), (0.055f, 1.1f, Brass), (0f, 1.15f, Brass) }, 10);
+            }
             Bar(m, rng);
             return m;
         }
@@ -593,13 +605,143 @@ namespace SmuckoDome.Modes.PatioPanic
             }
         }
 
+        // ------------------------------------------------------------------ people watching, and light that wanders
+
+        static readonly string[] Poses = { "leans", "drinks", "sits" };
+        static readonly Mesh?[] _people = new Mesh?[3 * 3];
+
+        /// <summary>Somebody in the half dark, facing +z: leaning on a rail, standing with a glass, or on a stool.</summary>
+        static Mesh? Guest(int pose, int look)
+        {
+            ref var had = ref _people[pose * 3 + look];
+            if (had != null)
+                return had;
+            var m = new SetMesh();
+            var cloth = new[] { new Color(0.24f, 0.2f, 0.32f), new Color(0.42f, 0.13f, 0.14f), new Color(0.17f, 0.3f, 0.38f) }[look];
+            var legs = new Color(0.12f, 0.12f, 0.16f);
+            var skin = new[] { new Color(0.7f, 0.45f, 0.33f), new Color(0.36f, 0.21f, 0.14f), new Color(0.8f, 0.56f, 0.43f) }[look];
+            var hair = new[] { new Color(0.1f, 0.06f, 0.05f), new Color(0.05f, 0.05f, 0.055f), new Color(0.5f, 0.27f, 0.09f) }[look];
+            bool sits = pose == 2;
+            float hip = sits ? 0.86f : 0.9f, lean = pose == 0 ? 0.2f : 0.05f;
+            void Limb(Vector3 a, Vector3 b, float r0, float r1, Color c)
+            {
+                m.M = Matrix4x4.TRS(a, Quaternion.FromToRotation(Vector3.up, b - a), Vector3.one);
+                float l = Vector3.Distance(a, b);
+                m.Turn(Vector3.zero, new[] { (0f, -r0 * 0.6f, c), (r0 * 0.8f, -r0 * 0.3f, c), (r0, 0f, c), (r1, l, c), (r1 * 0.7f, l + r1 * 0.5f, c), (0f, l + r1 * 0.7f, c) }, 9);
+                m.M = Matrix4x4.identity;
+            }
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var h = new Vector3(s * 0.1f, hip, 0);
+                var knee = sits ? new Vector3(s * 0.13f, 0.84f, 0.42f) : new Vector3(s * 0.12f, 0.47f, 0.03f);
+                var foot = sits ? new Vector3(s * 0.12f, 0.36f, 0.34f) : new Vector3(s * 0.13f, 0.07f, s * 0.04f);
+                Limb(h, knee, 0.095f, 0.066f, legs);
+                Limb(knee, foot, 0.062f, 0.045f, legs);
+                m.Box(foot + new Vector3(0, -0.02f, 0.06f), new Vector3(0.1f, 0.09f, 0.26f), Black, 0.03f);
+            }
+            var chest = new Vector3(0, hip + 0.46f, lean);
+            m.M = Matrix4x4.TRS(new Vector3(0, hip - 0.06f, 0), Quaternion.FromToRotation(Vector3.up, chest - new Vector3(0, hip - 0.06f, 0)), new Vector3(1.25f, 1f, 0.8f));
+            m.Turn(Vector3.zero, new[] { (0f, 0f, cloth), (0.13f, 0.02f, cloth), (0.135f, 0.12f, cloth), (0.125f, 0.24f, cloth), (0.16f, 0.42f, cloth), (0.165f, 0.5f, cloth), (0.11f, 0.58f, cloth), (0.05f, 0.61f, skin), (0.05f, 0.68f, skin), (0f, 0.68f, skin) }, 14);
+            m.M = Matrix4x4.identity;
+            var head = chest + new Vector3(0, 0.29f, 0.04f + lean * 0.3f);
+            void Ball(Vector3 at, float r, float tall, Color c)
+            {
+                var p = new List<(float, float, Color)>();
+                for (int i = 0; i <= 8; i++)
+                {
+                    float a = -Mathf.PI * 0.5f + Mathf.PI * i / 8f;
+                    p.Add((Mathf.Max(0f, Mathf.Cos(a) * r), Mathf.Sin(a) * r * tall, c));
+                }
+                m.Turn(at, p, 14);
+            }
+            Ball(head, 0.105f, 1.22f, skin);
+            Ball(head + new Vector3(0, 0.035f, -0.028f), 0.118f, look == 1 ? 1.05f : 1.2f, hair);
+            if (look == 2)
+                Limb(head + new Vector3(0, -0.02f, -0.07f), head + new Vector3(0, -0.34f, -0.1f), 0.09f, 0.06f, hair);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var sh = chest + new Vector3(s * 0.2f, 0.03f, 0);
+                bool glass = pose != 0 && s > 0f;
+                var elbow = pose == 0 ? new Vector3(s * 0.27f, 1.1f, 0.34f) : glass ? sh + new Vector3(0.05f, -0.26f, 0.08f) : sh + new Vector3(s * 0.07f, -0.29f, -0.02f);
+                var hand = pose == 0 ? new Vector3(s * 0.06f, 1.12f, 0.5f) : glass ? elbow + new Vector3(-0.05f, 0.1f, 0.24f) : elbow + new Vector3(-s * 0.03f, -0.22f, sits ? 0.2f : 0.08f);
+                Limb(sh, elbow, 0.056f, 0.044f, cloth);
+                Limb(elbow, hand, 0.043f, 0.034f, look == 1 ? cloth : skin);
+                if (glass)
+                    m.Turn(hand + new Vector3(0, -0.02f, 0.05f), new[] { (0.028f, 0f, Chrome), (0.034f, 0.06f, new Color(0.6f, 0.32f, 0.07f)), (0.036f, 0.11f, Chrome), (0f, 0.09f, new Color(0.5f, 0.27f, 0.05f)) }, 9);
+            }
+            return had = Take(m, "guest " + Poses[pose] + look);
+        }
+
+        const float RailAt = 16.6f;
+        readonly List<(Transform T, Quaternion Q, float At)> _guests = new List<(Transform, Quaternion, float)>();
+        readonly List<Light> _wander = new List<Light>();
+
+        void People()
+        {
+            void One(int pose, int look, Vector3 at, float yaw)
+            {
+                if (Guest(pose, look) is not { } mesh)
+                    return;
+                var t = Put(_room!, "guest", mesh, Mats.VertexLit(), true).transform;
+                t.localPosition = at;
+                t.localRotation = Quaternion.Euler(0, yaw, 0);
+                _guests.Add((t, t.localRotation, _guests.Count * 2.4f));
+            }
+            // along the rails on both long sides, looking at the floor
+            float[] left = { -7.1f, -6.2f, -1.4f, 3.6f, 4.5f, 8.2f }, right = { -8.0f, -3.1f, -2.2f, 1.7f, 6.4f, 7.3f };
+            for (int i = 0; i < 6; i++)
+            {
+                One(i % 3 == 2 ? 1 : 0, i % 3, new Vector3(-RailAt - (i % 3 == 2 ? 0.75f : 0.48f), 0, left[i]), 90f + (i * 53 % 24) - 12f);
+                One(i % 3 == 1 ? 1 : 0, (i + 1) % 3, new Vector3(RailAt + (i % 3 == 1 ? 0.75f : 0.48f), 0, right[i]), -90f + (i * 37 % 24) - 12f);
+            }
+            // at the bar: on three of its stools and beside it
+            One(2, 0, new Vector3(-3f, 0.25f, -15.8f), 14f);
+            One(2, 2, new Vector3(0f, 0.25f, -15.8f), -10f);
+            One(2, 1, new Vector3(3f, 0.25f, -15.8f), -26f);
+            One(1, 1, new Vector3(-6.9f, 0, -16.2f), 40f);
+            One(1, 2, new Vector3(6.8f, 0, -16.4f), -34f);
+            // four lamps whose light wanders over the floor round the pit: always as bright, a round in a minute and a half
+            foreach (var c in new[] { new Color(1f, 0.55f, 0.18f), new Color(0.2f, 0.7f, 0.75f), new Color(0.75f, 0.3f, 0.85f), new Color(1f, 0.55f, 0.18f) })
+            {
+                var l = new GameObject("wandering light").AddComponent<Light>();
+                l.transform.SetParent(_room, false);
+                l.type = LightType.Spot;
+                l.color = c;
+                l.range = 16f;
+                l.intensity = 190f;
+                l.spotAngle = 46f;
+                l.innerSpotAngle = 14f;
+                l.shadows = LightShadows.None;
+                _wander.Add(l);
+            }
+        }
+
+        void Slow()
+        {
+            float now = Time.time;
+            foreach (var (t, q, at) in _guests)   // (they shift their weight: a degree or two in seven seconds)
+                t.localRotation = q * Quaternion.Euler(Mathf.Sin(now * 0.9f + at) * 0.8f, Mathf.Sin(now * 0.37f + at * 1.7f) * 5f, Mathf.Sin(now * 0.7f + at * 0.6f) * 1.2f);
+            for (int i = 0; i < _wander.Count; i++)
+            {
+                float a = now * 0.07f + i * Mathf.PI * 0.5f;
+                var to = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                to *= 14.6f / Mathf.Max(Mathf.Abs(to.x), Mathf.Abs(to.z));   // (round the square, never into the pit)
+                var from = to * 1.12f + Vector3.up * 7.6f;
+                _wander[i].transform.SetLocalPositionAndRotation(from, Quaternion.LookRotation(to - from, Vector3.forward));
+            }
+        }
+
         void Room(Transform mode, float dt)
         {
             if (_room == null)
             {
                 _room = new GameObject("hot tiles club").transform;
                 _room.SetParent(mode, false);
+                foreach (var r in mode.GetComponentsInChildren<MeshRenderer>())
+                    if (r.name == "water")   // (the dark over the pit's floor: no light on it, no sheen)
+                        r.sharedMaterial = Mats.Unlit(new Color(0.002f, 0.0015f, 0.004f, 0.93f), "pit dark");
                 Furniture().Done(_room, "club");
+                People();
                 Put(_room, "club lamps", _always != null ? _always : _always = Always(), Level(1f), false);
                 Put(_room, "screens idle", _idleMesh != null ? _idleMesh : _idleMesh = IdleMesh(), Level(1f), false);
                 _show = Put(_room, "screens", ShowOf(0), Level(0f), false);
@@ -626,6 +768,7 @@ namespace SmuckoDome.Modes.PatioPanic
                 b.Bar(new Vector3(0, 0.72f, 0), new Vector3(0, 3f, 0), 0.035f, Steel);
                 b.Done(_ball, "mirror ball");
             }
+            Slow();
             if (_ball != null)
                 _ball.localRotation = Quaternion.Euler(0, Time.time * 7f % 360f, 0);
             if (_show == null || _showMesh == null)

@@ -19,6 +19,8 @@ namespace SmuckoDome.Tests.PlayMode
     /// <code>
     /// game ID                            load that game (its own light and set)
     /// secs S                             let it run
+    /// ticks N                            let it run N ticks (a slow machine draws few pictures a second: secs is less than it says)
+    /// lab NAME                           before "game": Hot Tiles' and Meat Grinder's lab (pp_match, sj_duck, ...)
     /// tune sun X | shade R,G,B | ev X    try another light on it
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// behind PATH.png dist,up,tx,ty,tz   from behind the player, over the shoulder, toward that point
@@ -104,6 +106,8 @@ namespace SmuckoDome.Tests.PlayMode
                         else if (p[1] == "shade") RenderSettings.ambientLight = new Color(F(p[2])[0], F(p[2])[1], F(p[2])[2]);
                         else if (p[1] == "ev") { ArtLook.ModeExposure[gs.ModeId] = F(p[2])[0]; yield return new WaitForSecondsRealtime(1.5f); }
                         break;
+                    case "ticks": for (int i = 0, n = int.Parse(p[1]); i < n; i++) { gs.Tick(); yield return null; } break;
+                    case "lab": SmuckoDome.Modes.PatioPanic.PatioPanicMode.LabOverride = SmuckoDome.Modes.SprinklerJump.SprinklerJumpMode.LabOverride = p.Length > 1 ? p[1] : ""; break;
                     case "secs": yield return Secs(double.Parse(p[1], CultureInfo.InvariantCulture)); break;
                     case "shot":
                     {

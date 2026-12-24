@@ -38,7 +38,7 @@ namespace SmuckoDome.Tests.PlayMode
         [TestCase("BO: SOAKED  ·  2 LEFT", "BO: SWEPT OFF  ·  2 LEFT")]
         public void GrinderCalls(string rules, string shown) => Assert.AreEqual(shown, GrinderLooks.Say(rules));
 
-        /// <summary>From full to nothing over the warning, never back up and never in a jump (no blinking), at every length of the rules'.</summary>
+        /// <summary>From full to an ember over the warning, never back up and never in a jump (no blinking), at every length of the rules'.</summary>
         [Test]
         public void ATileThatGoesLosesItsLightEvenly()
         {
@@ -53,7 +53,7 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.Less(was - p, 0.03f, "a jump at " + t);
                     was = p;
                 }
-                Assert.AreEqual(0f, HotTilesLooks.Going(secs, secs), 1e-4f, "out as it drops");
+                Assert.AreEqual(HotTilesLooks.Ember, HotTilesLooks.Going(secs, secs), 1e-4f, "an ember as it drops: still there");
             }
         }
 

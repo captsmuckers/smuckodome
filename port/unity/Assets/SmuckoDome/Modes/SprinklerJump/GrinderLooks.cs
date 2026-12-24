@@ -12,8 +12,8 @@ namespace SmuckoDome.Modes.SprinklerJump
 {
     /// <summary>
     /// MEAT GRINDER (Sprinkler Jump till 2026-12-23): a motor in the middle of a scrapyard turns a steel boom round a ring. The boom to jump is
-    /// yellow and black, lies at the shin the rules know (its top at 0.5 m), ends in a red ram where the reach ends, drags chains and has an amber
-    /// line of light along its top. The boom to stay under is blue and white, held by cables from a mast, a cold line of light along its
+    /// a grinding drum, yellow and black, steel teeth winding round it, in a striped frame; it lies at the shin the rules know (its teeth's top at 0.5 m),
+    /// ends in a red ram where the reach ends, drags chains and has amber lines of light along it. The boom to stay under is a wrecker's lattice arm, blue and white, a claw at its end, held by cables from a mast, a cold line of light along its
     /// underside, which is where the heads go. A ring worn into the ground shows how far they reach. The rules' puddles are oil in a rim of sawdust.
     /// Before the arm changes the motor lets off steam and a red and white ring is pushed up it (a flag of the arm's says so); no words, no blinking lamp.
     /// Drawing only; the arm is the entity the rules turn, so what's seen hangs on it.
@@ -84,33 +84,22 @@ namespace SmuckoDome.Modes.SprinklerJump
 
         const float Reach = (float)R.ArmR, Low = (float)R.LowY, High = (float)R.HighY, Thick = (float)R.PipeR;
 
-        /// <summary>Slanted bands on a beam's three seen sides, from x0 to x1, `y` its middle, half high h, half deep d.</summary>
-        static void Bands(SetMesh m, float x0, float x1, float y, float h, float d, float step, Color c)
-        {
-            float w = step * 0.27f, sl = 0.12f;
-            for (float x = x0 + step * 0.5f; x < x1 - 0.2f; x += step)
-            {
-                foreach (float s in new[] { -1f, 1f })
-                    m.Quad(new Vector3(x - w - sl, y - h + 0.02f, s * (d + 0.003f)), new Vector3(x + w - sl, y - h + 0.02f, s * (d + 0.003f)), new Vector3(x + w + sl, y + h - 0.02f, s * (d + 0.003f)), new Vector3(x - w + sl, y + h - 0.02f, s * (d + 0.003f)), new Vector3(0, 0, s), c);
-                foreach (float s in new[] { -1f, 1f })   // (top and underside: an arrow's halves, pointing out)
-                    foreach (float v in new[] { -1f, 1f })
-                        m.Quad(new Vector3(x - w + sl, y + s * (h + 0.003f), 0), new Vector3(x + w + sl, y + s * (h + 0.003f), 0), new Vector3(x + w - sl, y + s * (h + 0.003f), v * (d - 0.02f)), new Vector3(x - w - sl, y + s * (h + 0.003f), v * (d - 0.02f)), new Vector3(0, s, 0), c);
-            }
-        }
+        const float RailZ = 0.235f, DrumFrom = 1.08f, DrumTo = 6.5f;
 
+        /// <summary>The frame the drum hangs in: a gearbox at the motor, two striped rails, a red ram at the end.</summary>
         static void LowBoom(SetMesh m)
         {
-            const float d = 0.17f, from = 0.62f, to = 6.5f;
-            m.Box(new Vector3((from + to) * 0.5f, Low, 0), new Vector3(to - from, Thick * 2f, d * 2f), Yellow, 0.025f);
-            Bands(m, 0.95f, to, Low, Thick, d, 0.62f, Black);
-            // where it's bolted on, and ribs along it
-            m.Box(new Vector3(0.86f, Low, 0), new Vector3(0.34f, Thick * 2f + 0.03f, 0.62f), Steel, 0.03f);
+            m.Box(new Vector3(0.86f, Low, 0), new Vector3(0.42f, Thick * 2f + 0.03f, 0.66f), Steel, 0.03f);
             foreach (float s in new[] { -1f, 1f })
             {
-                m.Bar(new Vector3(0.95f, Low, s * 0.3f), new Vector3(2.1f, Low, s * 0.17f), 0.1f, Steel, 0.02f);
+                int n = 18;
+                float w = (DrumTo - 0.98f) / n;
+                for (int i = 0; i < n; i++)
+                    m.Box(new Vector3(0.98f + (i + 0.5f) * w, Low, s * RailZ), new Vector3(w + 0.002f, 0.13f, 0.07f), i % 2 == 0 ? Yellow : Black, 0.014f);
                 for (int i = 0; i < 2; i++)
-                    Bolt(m, new Vector3(0.78f + i * 0.17f, Low + Thick + 0.015f, s * 0.24f), Vector3.up);
+                    Bolt(m, new Vector3(0.76f + i * 0.2f, Low + Thick + 0.015f, s * 0.25f), Vector3.up);
             }
+            m.Turn(new Vector3(0.86f, Low + Thick, 0), new[] { (0.12f, 0f, Chrome), (0.12f, 0.012f, Chrome), (0f, 0.016f, Chrome) }, 14);
             // the ram at the end: the reach ends with it
             m.Box(new Vector3(Reach - 0.25f, Low, 0), new Vector3(0.5f, Thick * 2f + 0.03f, 0.74f), Red, 0.05f);
             m.Box(new Vector3(Reach - 0.25f, Low, 0), new Vector3(0.16f, Thick * 2f + 0.045f, 0.755f), White, 0.05f);
@@ -122,21 +111,79 @@ namespace SmuckoDome.Modes.SprinklerJump
                 }
         }
 
+        /// <summary>The grinder's drum, about its own axis (+x): a yellow and black spiral, two rows of steel teeth winding round it. Its teeth end where the
+        /// rules' pipe does (<see cref="Thick"/>).</summary>
+        static void Drum(SetMesh m)
+        {
+            const float r = 0.112f;
+            const int sides = 16, along = 44;
+            float step = (DrumTo - DrumFrom) / along;
+            Vector3 P(int i, int k) { float a = k * Mathf.PI * 2f / sides; return new Vector3(DrumFrom + i * step, Mathf.Cos(a) * r, Mathf.Sin(a) * r); }
+            for (int i = 0; i < along; i++)
+                for (int k = 0; k < sides; k++)
+                {
+                    float am = (k + 0.5f) * Mathf.PI * 2f / sides;
+                    m.Quad(P(i, k), P(i + 1, k), P(i + 1, k + 1), P(i, k + 1), new Vector3(0, Mathf.Cos(am), Mathf.Sin(am)), (i * 2 + k) % sides < sides / 2 ? Yellow : Black);
+                }
+            const int teeth = 34;
+            for (int i = 0; i < teeth; i++)
+                for (int s = 0; s < 2; s++)
+                {
+                    float x = DrumFrom + 0.08f + (DrumTo - DrumFrom - 0.16f) * i / (teeth - 1);
+                    var q = Quaternion.Euler(i * 34f + s * 180f, 0, 0);
+                    m.Box(q * new Vector3(0, r + 0.012f, 0) + Vector3.right * x, new Vector3(0.12f, 0.035f, 0.11f), Steel * 0.7f, 0.008f, q);
+                    // (a wedge, its edge out)
+                    Vector3 V(float dx, float y, float z) => q * new Vector3(dx, y, z) + Vector3.right * x;
+                    float t = Thick, b = r + 0.025f;
+                    m.Quad(V(-0.052f, b, -0.05f), V(0.052f, b, -0.05f), V(0.042f, t, -0.006f), V(-0.042f, t, -0.006f), q * new Vector3(0, 0.4f, -1f), Chrome);
+                    m.Quad(V(-0.052f, b, 0.05f), V(0.052f, b, 0.05f), V(0.042f, t, 0.006f), V(-0.042f, t, 0.006f), q * new Vector3(0, 0.4f, 1f), Chrome);
+                    m.Quad(V(-0.042f, t, -0.006f), V(0.042f, t, -0.006f), V(0.042f, t, 0.006f), V(-0.042f, t, 0.006f), q * Vector3.up, Chrome);
+                    foreach (float e in new[] { -1f, 1f })
+                        m.Quad(V(e * 0.052f, b, -0.05f), V(e * 0.052f, b, 0.05f), V(e * 0.042f, t, 0.006f), V(e * 0.042f, t, -0.006f), new Vector3(e, 0, 0), Chrome * 0.9f);
+                }
+        }
+
         static void LowLight(SetMesh m)
         {
-            var amber = new Color(2.6f, 1.15f, 0.12f);
-            m.Box(new Vector3(3.6f, Low + Thick + 0.012f, 0), new Vector3(5.4f, 0.024f, 0.045f), amber, 0f);
-            foreach (float s in new[] { -1f, 1f })
-                m.Box(new Vector3(3.6f, Low - Thick + 0.035f, s * 0.176f), new Vector3(5.4f, 0.025f, 0.012f), amber * 0.7f, 0f);
+            var amber = new Color(1.9f, 0.85f, 0.1f);
+            foreach (float s in new[] { -1f, 1f })   // (along both rails, outside and on top)
+            {
+                m.Box(new Vector3(3.7f, Low + 0.069f, s * RailZ), new Vector3(5.4f, 0.012f, 0.026f), amber, 0f);
+                m.Box(new Vector3(3.7f, Low, s * (RailZ + 0.037f)), new Vector3(5.4f, 0.026f, 0.01f), amber, 0f);
+            }
         }
 
         static void HighBoom(SetMesh m)
         {
-            const float d = 0.15f, to = 6.5f;
-            m.Box(new Vector3(to * 0.5f, High, 0), new Vector3(to, Thick * 2f, d * 2f), Blue, 0.025f);
-            Bands(m, 0.6f, to, High, Thick, d, 0.9f, White);
-            m.Box(new Vector3(Reach - 0.25f, High, 0), new Vector3(0.5f, Thick * 2f, 0.7f), White, 0.05f);
-            m.Box(new Vector3(Reach - 0.25f, High, 0), new Vector3(0.16f, Thick * 2f + 0.012f, 0.712f), Blue, 0.05f);
+            const float d = 0.14f, to = 6.2f;
+            float hi = High + Thick - 0.04f, lo = High - Thick + 0.045f;
+            // a lattice arm: four chords, blue and white by turns, crossed bars between
+            const int n = 11;
+            for (int i = 0; i < n; i++)
+            {
+                float x0 = to * i / n, x1 = to * (i + 1) / n;
+                var c = i % 2 == 0 ? Blue : White;
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    m.Bar(new Vector3(x0, hi, s * d), new Vector3(x1, hi, s * d), 0.075f, c, 0.012f);
+                    m.Bar(new Vector3(x0, lo, s * d), new Vector3(x1, lo, s * d), 0.075f, c, 0.012f);
+                    m.Bar(new Vector3(x0, i % 2 == 0 ? lo : hi, s * d), new Vector3(x1, i % 2 == 0 ? hi : lo, s * d), 0.045f, White);
+                }
+                m.Bar(new Vector3(x0, hi, -d), new Vector3(x1, hi, d), 0.045f, Blue);
+                m.Bar(new Vector3(x1, lo, -d), new Vector3(x1, lo, d), 0.045f, Blue);
+            }
+            // a wrecker's claw at the end, half open: the reach ends with it
+            m.Box(new Vector3(6.3f, High, 0), new Vector3(0.24f, Thick * 2f, 0.4f), Blue, 0.04f);
+            m.Turn(new Vector3(6.3f, High + Thick, 0), new[] { (0.1f, 0f, Chrome), (0.1f, 0.015f, Chrome), (0f, 0.02f, Chrome) }, 12);
+            foreach (float s in new[] { -1f, 0f, 1f })
+            {
+                var a = new Vector3(6.38f, High, s * 0.13f);
+                var b = new Vector3(6.66f, High, s * 0.36f);
+                var e = new Vector3(Reach - 0.02f, High, s * 0.2f);
+                m.Bar(a, b, 0.17f, White, 0.03f);
+                m.Bar(b, e, 0.12f, White, 0.025f);
+                Bolt(m, b + Vector3.up * 0.086f, Vector3.up);
+            }
             // the mast and the cables that hold it, and a weight on the short side
             m.Turn(new Vector3(0, 1.6f, 0), new[] { (0.24f, 0f, Steel), (0.24f, 0.2f, Steel), (0.16f, 0.24f, Steel), (0.13f, 1.7f, Steel), (0.2f, 1.72f, Black), (0.2f, 1.86f, Black), (0f, 1.9f, Black) }, 14);
             foreach (float x in new[] { 3.3f, 6.55f })
@@ -354,7 +401,8 @@ namespace SmuckoDome.Modes.SprinklerJump
         Transform? _ring;
         float _warn;
         KinematicBody? _arm;
-        readonly List<Transform> _chains = new List<Transform>();
+        readonly List<Transform> _chains = new List<Transform>(), _drums = new List<Transform>();
+        float _roll;
         float _yaw, _trail;
         AudioSource? _hum;
         /// <summary>How fast the arm turns as it's drawn (rad/s, the rules' sign), smoothed.</summary>
@@ -392,6 +440,10 @@ namespace SmuckoDome.Modes.SprinklerJump
             foreach (var c in _chains)
                 if (c != null)
                     c.localRotation = Quaternion.Euler(lie, 0, 0);
+            _roll = Mathf.Repeat(_roll + Speed * dt * 100f, 360f);   // (under two turns for one of the arm's: you see it grind, it doesn't flicker)
+            foreach (var d in _drums)
+                if (d != null)
+                    d.localRotation = Quaternion.Euler(_roll, 0, 0);
             bool warned = _arm != null && (_arm.NetFlags & Warned) != 0;
             _warn = Mathf.MoveTowards(_warn, warned ? 1f : 0f, dt / (warned ? 1.2f : 0.8f));
             if (_ring != null)
@@ -409,6 +461,7 @@ namespace SmuckoDome.Modes.SprinklerJump
         void Dress(KinematicBody k, string arms)
         {
             _chains.Clear();
+            _drums.Clear();
             foreach (var r in k.GetComponentsInChildren<MeshRenderer>())
                 r.enabled = false;
             _light ??= Light("grinder light");
@@ -423,11 +476,16 @@ namespace SmuckoDome.Modes.SprinklerJump
                 Put(t, "boom light", high ? Of("high light", HighLight, true) : Of("low light", LowLight, true), _light, false);
                 if (high)
                     continue;
+                var drum = new GameObject("drum").transform;
+                drum.SetParent(t, false);
+                drum.localPosition = new Vector3(0, Low, 0);
+                Put(drum, "teeth", Of("drum", Drum), Mats.VertexLit(), true);
+                _drums.Add(drum);
                 foreach (float x in new[] { 1.7f, 2.9f, 4.1f, 5.3f, 6.35f, 6.75f, 6.92f })
                 {
                     var c = new GameObject("chain").transform;
                     c.SetParent(t, false);
-                    c.localPosition = new Vector3(x, 0.24f, 0);
+                    c.localPosition = new Vector3(x, 0.24f, 0.2f * (x * 10f % 2f < 1f ? 1f : -1f));
                     Put(c, "links", Of("chain", Chain), Mats.VertexLit(), false);
                     _chains.Add(c);
                 }

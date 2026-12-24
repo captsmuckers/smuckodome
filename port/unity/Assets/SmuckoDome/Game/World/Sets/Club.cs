@@ -132,6 +132,15 @@ namespace SmuckoDome.Game.World.Sets
                 s.Taken.Add(b);
                 SetStage.Skin(b, "set/plate", 1f, new Color(0.8f, 0.8f, 0.85f));
             }
+            var floor = new Color(0.36f, 0.62f, 0.28f);
+            foreach (var b in s.Boxes)   // (the floor round it: black tiles, polished: the lamps lie on it)
+                if (b.Is(floor))
+                {
+                    s.Taken.Add(b);
+                    SetStage.Skin(b, "set/tiles", 4.8f, new Color(0.036f, 0.03f, 0.038f));
+                    var m = b.R.material;
+                    m.SetFloat("_Smoothness", 0.9f);
+                }
             s.Common(Floor);   // (everything else in it, the tiles and the lights too: Modes/PatioPanic/HotTilesLooks.cs)
             Room(s, 16f, 16f, -4.2f);   // (its floor under the pit's: the game's own lies round it)
         }
