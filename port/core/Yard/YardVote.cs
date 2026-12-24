@@ -90,7 +90,7 @@ namespace SmuckoDome.Core.Yard
         /// A game comes onto this list in the commit that brings its finished work. Not on it: still being worked on, or tabled.</summary>
         public static readonly string[] Ready =
         {
-            "kart", "ltw", "tltw", "cookout_line", "siege", "driveway_avalanche", "prop_hunt", "driveway_hockey", "bumper",
+            "kart", "ltw", "tltw", "cookout_line", "siege", "driveway_avalanche", "prop_hunt", "driveway_hockey", "bumper", "floor_is_lava",
         };
         /// <summary>Tabled by the owner on 2026-12-23: no card on the board, never the random pick, and no work on them. Take one out and it's back. (Apart from
         /// <see cref="Parked"/>, because the recorded Godot votes play with some of these.) The robot fight has full-screen flashes.</summary>
