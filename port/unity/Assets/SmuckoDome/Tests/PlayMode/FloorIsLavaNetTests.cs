@@ -225,6 +225,7 @@ namespace SmuckoDome.Tests.PlayMode
             try
             {
                 using var srv = SessionPeer.Server(LabPort.At(14), dedicated: true, modes: new ModeRegistry());
+                ((Roster)srv.Session.Roster).BotsMode = "off";   // (a bot starts beside the walker and brushes past: a fair push, corrected on their own screen; 14 to 22 of them now and then, 2026-12-23)
                 srv.Session.ServerLoadMode("lobby");
                 using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,10,0", new GodotRng(4245))!);
                 int relay = proxy.StartManual("127.0.0.1", LabPort.At(14));
