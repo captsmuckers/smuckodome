@@ -285,7 +285,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
     }
 
-    /// <summary>Kart ground pass: pulses the emission of the neon track's chevrons in sequence (a chase toward each bend).</summary>
+    /// <summary>Kart ground pass: the neon track's chevrons, lit steadily.</summary>
     public sealed class NeonPulse : MonoBehaviour
     {
         readonly List<(Renderer R, Color E, float Phase)> _items = new List<(Renderer, Color, float)>();
@@ -296,13 +296,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Update()
         {
             _mpb ??= new MaterialPropertyBlock();
-            float t = Time.time * 1.6f;
-            foreach (var (r, e, ph) in _items)
+            foreach (var (r, e, _) in _items)
             {
                 if (r == null)
                     continue;
-                float w = Mathf.Repeat(t - ph, 1f);
-                float k = 0.2f + 0.8f * Mathf.Pow(Mathf.Max(0f, 1f - w * 2.2f), 1.5f);
+                const float k = 0.75f;   // (steady: no light runs along them)
                 r.GetPropertyBlock(_mpb);
                 _mpb.SetColor("_EmissionColor", e * k);
                 r.SetPropertyBlock(_mpb);

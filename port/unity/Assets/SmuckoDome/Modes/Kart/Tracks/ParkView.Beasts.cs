@@ -389,7 +389,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var foot = b.Home + b.Face * 0.42f;
                         bool up = b.Busy > 0.04f;
                         b.Body.localPosition = U(foot, Lie(foot) + 3.6 * b.Busy + (up ? 0.0 : 0.05 * Math.Abs(Math.Sin(now * 5.0 + ph))));
-                        b.Body.localRotation = Along(b.Face) * (up ? Quaternion.Euler(near ? -90f : 90f, 0, 12f * Mathf.Sin(now * 26f)) : Quaternion.identity);
+                        b.Body.localRotation = Along(b.Face) * (up ? Quaternion.Euler(near ? -90f : 90f, 0, 12f * Mathf.Sin(now * 9f)) : Quaternion.identity);
                         break;
                     }
                     case "tourist":
@@ -423,7 +423,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             }
             if (_fire != null)
-                _fire.localScale = new Vector3(1f + 0.15f * Mathf.Sin(now * 13f), 1f + 0.3f * Mathf.Sin(now * 9f) * Mathf.Sin(now * 5.3f), 1f + 0.15f * Mathf.Cos(now * 11f));
+                _fire.localScale = new Vector3(1f + 0.03f * Mathf.Sin(now * 1.3f), 1f + 0.05f * Mathf.Sin(now * 1.1f), 1f + 0.03f * Mathf.Cos(now * 1.2f));
         }
 
         /// <summary>How far after the raccoons the picnickers have got: out as they make off, back when they've gone.</summary>

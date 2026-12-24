@@ -205,7 +205,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             double s0 = Lap(14, 0.8), s1 = Lap(20, 0.2), len = s1 - s0, s = s0 + (now * 8.5 + b.K * len / 6.0) % len;
                             double lat = -(12.5 + 2.2 * Math.Sin(now * 1.3 + mine) * (alarm ? 0.1 : 1.0));
                             var p = By(s, lat);
-                            Shown(b.Body, ShortcutDist(p) > 4.5 && RoadDist(p) > 7.5);
+                            float seen = Calm.Level(b.Body, ShortcutDist(p) > 4.5 && RoadDist(p) > 7.5 ? 1f : 0f);
+                            Shown(b.Body, seen > 0.02f);
+                            b.Body.localScale = Vector3.one * Mathf.Max(0.02f, seen);
                             b.Body.localPosition = L(p);
                             b.Body.localRotation = Along(Going(s)) * Quaternion.Euler(12, -26f * Mathf.Cos(now * 1.3f + mine) * (alarm ? 0f : 1f), -14f * Mathf.Cos(now * 1.3f + mine) * (alarm ? 0f : 1f));
                         }

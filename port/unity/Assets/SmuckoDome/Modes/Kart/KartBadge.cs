@@ -158,7 +158,8 @@ namespace SmuckoDome.Modes.Kart
         public const float W = 250f, H = 190f;
         KartHudModel _m = new KartHudModel();
         float _punch;
-        bool _blink;
+        float _held = 9f;
+        int _place;
 
         public KartBadge()
         {
@@ -178,29 +179,33 @@ namespace SmuckoDome.Modes.Kart
 
         public void Set(KartHudModel m, float dt)
         {
-            bool blink = Mathf.Repeat(Time.unscaledTime, 0.9f) < 0.5f;
-            bool changed = m.Place != _m.Place;
-            if (changed && _m.Place > 0)
-                _punch = 1f;
-            if (changed || blink != _blink || m.Left != _m.Left || m.Done != _m.Done || m.Laps != _m.Laps || m.Home != _m.Home)
+            // (two karts side by side swap places many times a second: the number changes at most every two seconds, at the finish at once)
+            _held += dt;
+            bool changed = m.Place != _place && (_held >= 2f || _place <= 0 || m.Place <= 0 || m.Home);
+            if (changed)
+            {
+                if (_place > 0)
+                    _punch = 1f;
+                (_place, _held) = (m.Place, 0f);
+            }
+            if (changed || m.Left != _m.Left || m.Done != _m.Done || m.Laps != _m.Laps || m.Home != _m.Home)
                 MarkDirtyRepaint();
-            _blink = blink;
             _m = m;
-            _punch = Mathf.Max(0f, _punch - dt * 2.8f);
-            float k = 1f + 0.42f * _punch * _punch;
+            _punch = Mathf.Max(0f, _punch - dt);
+            float swell = Mathf.Sin(_punch * Mathf.PI), k = 1f + 0.12f * swell;
             style.scale = new Scale(new Vector3(k, k, 1f));
-            style.rotate = new Rotate(-7f * _punch * _punch);
+            style.rotate = new Rotate(-3f * swell);
         }
 
         void Paint(MeshGenerationContext ctx)
         {
-            if (_m.Place <= 0)
+            if (_place <= 0)
                 return;
             var p = ctx.painter2D;
-            string ord = KartRace.Ord(_m.Place), n = ord.Substring(0, ord.Length - 2), suf = ord.Substring(ord.Length - 2);
+            string ord = KartRace.Ord(_place), n = ord.Substring(0, ord.Length - 2), suf = ord.Substring(ord.Length - 2);
             const float Big = 92f, Small = 42f;
             float sw = RaceLetters.Width(suf, Small), nw = RaceLetters.Width(n, Big), right = W - 26f, top = H - 116f;
-            var c = Of(_m.Place);
+            var c = Of(_place);
             RaceLetters.Draw(p, suf, new Vector2(right - sw, top + 2f), Small, c, null, 19f, 13f);
             RaceLetters.Draw(p, n, new Vector2(right - sw - 16f - nw, top), Big, c, null, 24f);
             if (_m.Left >= 0)
@@ -235,7 +240,7 @@ namespace SmuckoDome.Modes.Kart
             }
             float i = 1f - m.In, slide = -1500f * i * i * i + 1500f * m.Out * m.Out * m.Out;
             style.translate = new Translate(slide, 0f);
-            style.opacity = Mathf.Clamp01(m.In * 3f) * Mathf.Clamp01((1f - m.Out) * 3f);
+            style.opacity = Mathf.Clamp01(m.In) * Mathf.Clamp01(1f - m.Out);
         }
 
         void Paint(MeshGenerationContext ctx)

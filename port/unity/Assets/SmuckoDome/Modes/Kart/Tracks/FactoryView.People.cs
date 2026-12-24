@@ -301,7 +301,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var to = V(18.9, 32.5 - k * 0.4);
                 p = Vec2.Lerp(p, to, flee);
                 Shown(tr, flee < 0.985f);
-                tr.localPosition = L(p, 0.03 + 0.04 * hold * Mathf.Abs(Mathf.Sin(now * 20f + k)));
+                tr.localPosition = L(p, 0.03 + 0.04 * hold * Mathf.Abs(Mathf.Sin(now * 12f + k)));
                 tr.localRotation = Along(flee > 0.01f ? to - a : fwd ? b - a : a - b);
             }
             foreach (var (tr, post, k) in _dogs)

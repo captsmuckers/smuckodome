@@ -158,14 +158,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             t.localScale = new Vector3(w * k, len, 1f);
         }
 
-        /// <summary>This one's own see-through-ness (0..1 of its material's).</summary>
-        public static void Fade(Renderer r, MaterialPropertyBlock b, float a)
+        /// <summary>This one's own see-through-ness (0..1 of its material's), on its way to a: it never appears or goes at a stroke (Calm.cs). Returns what it is now.</summary>
+        public static float Fade(Renderer r, MaterialPropertyBlock b, float a)
         {
+            a = Calm.Puff(r, Mathf.Clamp01(a));
             var c = r.sharedMaterial.GetColor(ColorId);
-            c.a *= Mathf.Clamp01(a);
+            c.a *= a;
             b.Clear();
             b.SetColor(ColorId, c);
             r.SetPropertyBlock(b);
+            return a;
         }
     }
 }

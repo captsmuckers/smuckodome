@@ -86,9 +86,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     if (lit[k] == null)
                         continue;
-                    float glow = s == KartHazardState.Active ? 1f : s == KartHazardState.Warn ? Mathf.Repeat(now * 3.2f - k / 3f, 1f) < 0.55f ? 1f : 0.12f : 0.03f;
+                    float glow = s == KartHazardState.Active ? 1f : s == KartHazardState.Warn ? 1f : 0.03f;
                     _mpb!.Clear();
-                    _mpb.SetColor(EmitId, (s == KartHazardState.Active ? new Color(2.6f, 0.12f, 0.05f) : new Color(2.8f, 1.05f, 0.08f)) * glow);
+                    _mpb.SetColor(EmitId, Calm.Glow(lit[k]!, (s == KartHazardState.Active ? new Color(2.6f, 0.12f, 0.05f) : new Color(2.8f, 1.05f, 0.08f)) * glow));
                     lit[k].SetPropertyBlock(_mpb);
                 }
             }

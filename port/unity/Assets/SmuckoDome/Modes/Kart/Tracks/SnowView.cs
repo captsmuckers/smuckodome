@@ -617,7 +617,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (_sky != null)
                     _sky.position = cam.transform.position;
             }
-            _in = Mathf.MoveTowards(_in, inside, Time.deltaTime * 1.8f);
+            _in = Mathf.MoveTowards(_in, inside, Time.deltaTime * 1.2f);
             RenderSettings.fogStartDistance = Mathf.Lerp(120f, 2f, (float)_white01);
             RenderSettings.fogEndDistance = Mathf.Lerp(1500f, 85f, Mathf.Pow((float)_white01, 0.35f));
             RenderSettings.fogColor = Color.Lerp(new Color(0.74f, 0.74f, 0.9f), new Color(0.93f, 0.95f, 1f), (float)_white01);

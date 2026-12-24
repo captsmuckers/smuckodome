@@ -60,7 +60,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var warn = Mats.Glowing(new Color(0.2f, 0.07f, 0.02f), WarnC, "jungle_warn");
             var spray = SoftPuff.Mat(new Color(0.94f, 1f, 0.97f, 0.7f), "jungle_spray");
             var brown = SoftPuff.Mat(new Color(0.86f, 0.74f, 0.52f, 0.75f), "jungle_brown_spray");
-            var spark = Mats.Glowing(new Color(0.5f, 1f, 0.9f), new Color(1.6f, 4.2f, 3.6f), "jungle_spark");
+            var spark = Mats.Glowing(new Color(0.5f, 1f, 0.9f), new Color(0.7f, 1.9f, 1.6f), "jungle_spark");
             var wet = Mats.Lit(new Color(0.62f, 0.9f, 0.85f, 0.6f), "jungle_wet");
             wet.SetFloat("_Smoothness", 0.95f);
             var silt = Mats.Lit(new Color(0.5f, 0.36f, 0.17f, 0.82f), "jungle_silt");
@@ -335,18 +335,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var p = h.Pos(t);
             if (o.Mark != null)
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float mark = Calm.Mark(h, t);
+                Shown(o.Mark, mark > 0.01f);
+                if (mark > 0.01f)
                 {
                     _mpb!.Clear();
-                    _mpb.SetColor(EmitId, WarnC * (on ? 1f : (0.4f + 0.6f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f))));
+                    _mpb.SetColor(EmitId, WarnC * mark);
                     o.Mark.SetPropertyBlock(_mpb);
-                    if (h.R > 0.0 && h.A == h.B)
+                    if ((warn || on) && h.R > 0.0 && h.A == h.B)
                         o.Mark.transform.localPosition = O(p, 0.13);
                 }
             }
             var b = o.Body;
-            float jolt = warn ? Mathf.Sin(now * 46f) * (float)u : 0f;
+            float jolt = warn ? Mathf.Sin(now * 3f) * (float)u : 0f;
             var d = h.A == h.B ? h.Dir : Vec2.Normalize(h.B - h.A);
             switch (h.Id)
             {
@@ -447,7 +448,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 case "falling_block":
                 {
                     double high = VaultRoof - Lie(p) - 0.35, y = JungleMotion.BlockY(h, t, high, out double shake);
-                    b.localPosition = O(p, y + 0.02) + new Vector3(0.05f * Mathf.Sin(now * 51f), 0, 0.05f * Mathf.Sin(now * 43f)) * (float)shake;
+                    b.localPosition = O(p, y + 0.02) + new Vector3(0.05f * Mathf.Sin(now * 3f), 0, 0.05f * Mathf.Sin(now * 2.3f)) * (float)shake;
                     b.localRotation = Along(h.Dir);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
@@ -463,7 +464,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float r = (float)h.R * (on ? 1f : 0.55f + 0.3f * (float)f);
                     o.Pool!.transform.localScale = new Vector3(r, 1f, r);
                     _mpb!.Clear();
-                    _mpb.SetColor(BaseId, new Color(0.12f, 0.9f, 0.7f, 0.5f) * (float)(f * (on ? 1.6 + 0.9 * Math.Sin(now * 47.0) : 1.0 + 0.2 * Math.Sin(now * 3.0))));
+                    _mpb.SetColor(BaseId, Calm.Glow(o.Pool, new Color(0.12f, 0.9f, 0.7f, 0.5f) * (float)(f * (on ? 1.5 : 1.0)), true));
                     o.Pool.SetPropertyBlock(_mpb);
                     var q = o.Beasts[0];
                     float a = Beat(b, now, on ? 4.5f : 1.1f);
@@ -474,11 +475,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     q.Hind!.localRotation = Quaternion.Euler(0, 26f * Mathf.Sin(now * 7f - 1f), 0);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        int beat = (int)(now * 15f) + k * 3;
-                        bool lit = Hs(beat, k, 7475) < (on ? 0.75f : warn ? 0.28f * (float)u : 0f);
-                        Shown(o.Puffs[k], lit);
-                        if (lit)
+                        // (its arcs stand round it, a few in the warning, most of them while it bites; they grow and shrink, they don't crackle)
+                        int beat = k * 3;
+                        float lit = Calm.Level(o.Puffs[k], Hs(beat, k, 7475) < (on ? 0.75f : warn ? 0.35f : 0f) ? 1f : 0f);
+                        Shown(o.Puffs[k], lit > 0.02f);
+                        if (lit > 0.02f)
                         {
+                            o.Puffs[k].transform.localScale = Vector3.one * lit;
                             o.Puffs[k].transform.localRotation = Quaternion.Euler(0, Hs(beat, k, 7476) * 360f, 0);
                             o.Puffs[k].transform.localPosition = new Vector3(0, 0.25f + 0.35f * Hs(beat, k, 7477), 0);
                         }
@@ -635,13 +638,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 if (!f.A.isVisible && !f.B.isVisible && Time.frameCount > 5 && (Time.frameCount + (int)(f.Seed * 10f)) % 8 != 0)
                     continue;
-                float k = 0.88f + 0.12f * Mathf.Sin(now * 13f + f.Seed * 5f) + 0.07f * Mathf.Sin(now * 29f + f.Seed);
+                float k = 0.88f + 0.04f * Mathf.Sin(now * 1.3f + f.Seed * 5f);
                 f.A.transform.localPosition = f.At;
                 f.A.transform.localScale = new Vector3(0.75f, 1.25f, 1f) * (f.Size * k);
-                f.B.transform.localPosition = f.At + new Vector3(0.05f * Mathf.Sin(now * 7f + f.Seed), 0.22f + 0.1f * k, 0) * f.Size;
+                f.B.transform.localPosition = f.At + new Vector3(0.05f * Mathf.Sin(now * 1.4f + f.Seed), 0.22f + 0.1f * k, 0) * f.Size;
                 f.B.transform.localScale = new Vector3(0.42f, 0.95f, 1f) * (f.Size * (1.9f - k));
-                SoftPuff.Face(f.A.transform, 6f * Mathf.Sin(now * 5f + f.Seed));
-                SoftPuff.Face(f.B.transform, -9f * Mathf.Sin(now * 6f + f.Seed));
+                SoftPuff.Face(f.A.transform, 6f * Mathf.Sin(now * 1.2f + f.Seed));
+                SoftPuff.Face(f.B.transform, -9f * Mathf.Sin(now * 1.4f + f.Seed));
             }
         }
 
@@ -680,8 +683,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (q.X > 48f && q.X < 108f && q.Y > -163f && q.Y < -144.5f && at.y < 18f)
                     dark = 0.35f;
             }
-            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * 2.2f);
-            _deep = Mathf.MoveTowards(_deep, deep, Time.deltaTime * 2.2f);
+            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * 1.2f);
+            _deep = Mathf.MoveTowards(_deep, deep, Time.deltaTime * 1.2f);
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))

@@ -159,9 +159,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _cars[k].localPosition = Vector3.Lerp(a, b, q) + Vector3.down * (1.8f * Mathf.Sin(Mathf.PI * q) + 5.2f) + Vector3.right * (k == 0 ? -1.9f : 1.9f);
                 _cars[k].localRotation = Quaternion.LookRotation(new Vector3(b.x - a.x, 0, b.z - a.z)) * Quaternion.Euler(0, 90f, 4f * Mathf.Sin(now * 1.1f + k));
             }
-            float beat = Mathf.Pow(1f - Mathf.Repeat(now * 2.13f, 1f), 3f);
-            foreach (var b in _beat)
-                b.localScale = new Vector3(1f + 0.05f * beat, 1f + 0.09f * beat, 1f + 0.05f * beat);
             for (int k = 0; k < _fans.Count; k++)
             {
                 var p = _fans[k].localPosition;

@@ -333,24 +333,25 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float since = on ? (float)(u * h.On) : 0f;
             if (o.Mark != null)
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float mark = Calm.Mark(h, t);
+                Shown(o.Mark, mark > 0.01f);
+                if (mark > 0.01f)
                 {
                     _mpb!.Clear();
-                    _mpb.SetColor(EmitId, WarnC * (on ? 1f : (0.4f + 0.6f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f))));
+                    _mpb.SetColor(EmitId, WarnC * mark);
                     o.Mark.SetPropertyBlock(_mpb);
-                    if (h.R > 0.0 && h.A == h.B)
+                    if ((warn || on) && h.R > 0.0 && h.A == h.B)
                         o.Mark.transform.localPosition = O(p, 0.12);
                 }
             }
             var b = o.Body;
-            float jolt = warn ? Mathf.Sin(now * 46f) * (float)u : 0f;
+            float jolt = warn ? Mathf.Sin(now * 3f) * (float)u : 0f;
             switch (h.Id)
             {
                 case "piste_basher":
                 {
                     var d = Vec2.Normalize(h.B - h.A);
-                    b.localPosition = L(p, 0.02) + Vector3.up * (0.02f * Mathf.Sin(now * 38f));
+                    b.localPosition = L(p, 0.02) + Vector3.up * (0.02f * Mathf.Sin(now * 3f));
                     b.localRotation = Along(d) * Quaternion.Euler(0, 0, 0.8f * jolt);
                     o.Side!.localRotation = Quaternion.identity;
                     o.Part!.localRotation = Quaternion.Euler(6f * Mathf.Sin(now * 13.4f), 180f, 0);   // (nodding along)
@@ -366,7 +367,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     bool block = h.Id == "ice_block";
                     double high = block ? 24.0 : 6.6, y = JungleMotion.BlockY(h, t, high, out double shake);
-                    b.localPosition = L(p, y) + new Vector3(0.07f * Mathf.Sin(now * 51f), 0, 0.07f * Mathf.Sin(now * 43f)) * (float)shake;
+                    b.localPosition = L(p, y) + new Vector3(0.07f * Mathf.Sin(now * 3f), 0, 0.07f * Mathf.Sin(now * 2.3f)) * (float)shake;
                     b.localRotation = Along(h.Dir);
                     // (broken up where it fell; new ones grow back up there)
                     double gone = KaboomMotion.Since(h, t);
@@ -399,7 +400,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var d = Vec2.Normalize(h.B - h.A);
                     if (there)
                     {
-                        b.localPosition = L(at, 0.05 + 0.05 * Math.Abs(Math.Sin(now * 21.0)));
+                        b.localPosition = L(at, 0.05 + 0.05 * Math.Abs(Math.Sin(now * 12.0)));
                         b.localRotation = Along(d) * Quaternion.Euler(0, 0, 5f * Mathf.Sin(now * 8f));
                     }
                     for (int k = 0; k < o.Puffs.Count; k++)
