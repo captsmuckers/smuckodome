@@ -293,7 +293,7 @@ namespace SmuckoDome.Game.World.Sets
         static Texture2D? _town;
 
         /// <summary>A town at night all round, from `near` to `far` metres off: dark houses with a few lit windows, one mesh.</summary>
-        public void Town(float near, float far, int houses, float y, float low, float high, Color wall, float lit = 0.8f)
+        public void Town(float near, float far, int houses, float y, float low, float high, Color wall, float lit = 0.8f, Vector3 middle = default)
         {
             if (_town == null)
             {
@@ -320,7 +320,7 @@ namespace SmuckoDome.Game.World.Sets
             {
                 float a = (i + Rand(-0.35f, 0.35f)) / houses * 360f, d = Mathf.Lerp(near, far, i % 3 / 2f) + Rand(-4, 4);
                 float w = Rand(9, 17), h = Rand(low, high) * Mathf.Lerp(0.75f, 1.35f, i % 3 / 2f), dp = 10f;
-                m.M = Matrix4x4.TRS(new Vector3(0, y, 0), Quaternion.Euler(0, a, 0), Vector3.one) * Matrix4x4.TRS(new Vector3(0, 0, d), Quaternion.Euler(0, Rand(-12, 12), 0), Vector3.one);
+                m.M = Matrix4x4.TRS(middle + new Vector3(0, y, 0), Quaternion.Euler(0, a, 0), Vector3.one) * Matrix4x4.TRS(new Vector3(0, 0, d), Quaternion.Euler(0, Rand(-12, 12), 0), Vector3.one);
                 float f = Mathf.Lerp(1f, 0.6f, i % 3 / 2f);
                 var c = new Color(wall.r * f, wall.g * f, wall.b * f, 1f);
                 var off = new Vector2(Rng.Next(16) / 16f, Rng.Next(16) / 16f);

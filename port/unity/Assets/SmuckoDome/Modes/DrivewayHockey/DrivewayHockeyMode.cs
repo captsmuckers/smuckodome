@@ -19,11 +19,11 @@ namespace SmuckoDome.Modes.DrivewayHockey
 {
     /// <summary>
     /// games/driveway_hockey/game.gd on RoundModeBase (wave 2). The rules are Core HockeyRules (engine-free); this class
-    /// builds the driveway and the garages, spawns the soup can, the bin goalies, the oil and Gary's car, feeds the rules
+    /// builds the rink and its goals, spawns the puck (the rules' can), the keepers (their bins), the oil and the car (their Gary), feeds the rules
     /// the bodies and the can and applies what they ask (respawns, can resets and stick-handling forces, knocks, calls,
     /// end_round), runs the bin goalies (_bins_tick, engine side), the filler bots (_balance) and the game's labs
     /// (hockey_shot, hockey_goal, hockey_rules, hockey_bots; Lab = Net.lab).
-    /// TODO-L2: boards, models (the Kenney sedan over Gary's box, trees, cones), sounds and fx, the slippery oil for
+    /// GARAGE HOCKEY since 2026-12-23: its looks and words are HockeyLooks.cs. TODO-L2: the slippery oil for
     /// players (PlayerBody has no "slippery" ground yet: the oil only makes the can slide), prompts, HOCKEY_LOG.
     /// </summary>
     public sealed class DrivewayHockeyMode : RoundModeBase
@@ -31,7 +31,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "driveway_hockey",
-            Name = "DRIVEWAY HOCKEY",
+            Name = "GARAGE HOCKEY",
             Type = MatchFormat.Teams,
             Music = "sporty",
             Quick = true,
@@ -40,15 +40,15 @@ namespace SmuckoDome.Modes.DrivewayHockey
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Shoot the soup can into the other team's coloured garage.",
+                Goal = "Shoot the glowing puck into the other team's roller door.",
                 How = new[]
                 {
-                    "{slap} near the can: shoot where you look (aim at a teammate to pass).",
-                    "Hold {grab} by the can: keep it at your feet. {sprint} to get there first.",
-                    "Dodge the bin goalie, the oil and Gary's car.",
+                    "{slap} near the puck: shoot where you look (aim at a teammate to pass).",
+                    "Hold {grab} by the puck: keep it at your feet. {sprint} to get there first.",
+                    "Get past the drum in goal and the oil. When headlights light up the middle lane, get out of it.",
                     "First to 3 goals takes the round; tied at the clock, next goal wins. Best of 3.",
                 },
-                Tip = "Gary never looks before he backs out. Stand in his lane and blame Gary.",
+                Tip = "The car never brakes. Pass across its lane and let them run after it.",
                 Team = "Teams",
             },
             ShotCam = "0,17,15,0,0,0.5",
@@ -244,7 +244,9 @@ namespace SmuckoDome.Modes.DrivewayHockey
                         }
                         break;
                     case "say":
-                        Game.Announce(c.Text, c.Big);
+                        string said = HockeyLooks.Say(c.Text);
+                        if (said != "")
+                            Game.Announce(said, c.Big);
                         break;
                     case "end":
                         EndRound(c.Winners ?? new List<int>());
@@ -386,8 +388,8 @@ namespace SmuckoDome.Modes.DrivewayHockey
             static GdDict<int, double> D(GdDict<int, long> d) { var o = new GdDict<int, double>(); foreach (var kv in d) o[kv.Key] = kv.Value; return o; }
             var lines = new List<string> { GdFormat.F("Goals this match: RED %d, BLUE %d", (long)S.TotalGoals[0], (long)S.TotalGoals[1]) };
             Award(lines, D(S.GoalsBy), "Sniper: %s (%d goals)");
-            Award(lines, D(S.OwnGoals), "Wrong Garage: %s (%d own goals)", AwardKind.Shame);
-            Award(lines, D(S.CarHits), "Gary's Speed Bump: %s (hit %d times)", AwardKind.Shame);
+            Award(lines, D(S.OwnGoals), "Wrong Door: %s (%d own goals)", AwardKind.Shame);
+            Award(lines, D(S.CarHits), "Speed Bump: %s (hit %d times)", AwardKind.Shame);
             return lines;
         }
 
@@ -401,7 +403,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
                 Game.Despawn(Puck.Eid);
             Puck = (IProp)gs.SpawnAt("prop", S.Puck.Pos, Quat.Identity, new GdDict<string, object?>
             {
-                ["name"] = R.CanName,
+                ["name"] = "PUCK", ["look"] = "puck",
                 ["parts"] = new List<object?>
                 {
                     new GdDict<string, object?> { ["shape"] = "cyl", ["radius"] = R.CanR, ["height"] = R.CanH, ["color"] = L(0.96, 0.75, 0.12) },
@@ -417,7 +419,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
                 var tc = TeamCol[t];
                 _bins[t] = (IProp)gs.SpawnAt("prop", R.BinHome(t) + Vec3.UnitY * 0.6f, Quat.Identity, new GdDict<string, object?>
                 {
-                    ["name"] = "",
+                    ["name"] = "", ["look"] = "keeper" + t,
                     ["parts"] = new List<object?>
                     {
                         new GdDict<string, object?> { ["shape"] = "cyl", ["radius"] = 0.42, ["height"] = 1.05, ["color"] = L(0.2, 0.55, 0.3) },
@@ -436,7 +438,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
                 {
                     var o = (IProp)gs.SpawnAt("prop", new Vec3(c.X * k, 0.055f, c.Z * k), Quat.Identity, new GdDict<string, object?>
                     {
-                        ["name"] = "",
+                        ["name"] = "", ["look"] = "oil",
                         ["parts"] = new List<object?> { new GdDict<string, object?> { ["shape"] = "cyl", ["radius"] = R.OilR, ["height"] = 0.03, ["color"] = L(0.07, 0.06, 0.09) } },
                         ["frozen"] = true, ["nograb"] = true, ["friction"] = 0.02, ["fragility"] = 0.0,
                     });
@@ -454,9 +456,23 @@ namespace SmuckoDome.Modes.DrivewayHockey
                     },
                 });
             if (_car is EntityBase ce)
-                ce.Position = new Vec3(0, 0, S.CarZ);
+                CarAt(ce);
             if (QuietLab)
                 S.CarT = 99999.0;
+        }
+
+        void CarAt(EntityBase car)
+        {
+            car.Position = new Vec3(0, 0, S.CarZ);
+            car.NetFlags = HockeyLooks.CarStage(S.CarState, S.CarT);
+        }
+
+        HockeyLooks? _looks;
+
+        public override void ClientFrame(double dt)
+        {
+            _looks ??= new HockeyLooks(transform, C(TeamCol[0]), C(TeamCol[1]));
+            _looks.Frame(Game, (float)dt);
         }
 
         static List<object?> L(params double[] v) { var o = new List<object?>(); foreach (var x in v) o.Add(x); return o; }
@@ -485,7 +501,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
                 foreach (var p in Players())
                     if (p is PlayerBody pb) pb.Frozen = true;   // (after base: the machine's bench tick clears it)
             if (_car is EntityBase ce && ce.Valid)
-                ce.Position = new Vec3(0, 0, S.CarZ);
+                CarAt(ce);
             if (Phase == RoundPhase.Done && Lab == "hockey_bots" && !LabDone)
             {
                 LabDone = true;

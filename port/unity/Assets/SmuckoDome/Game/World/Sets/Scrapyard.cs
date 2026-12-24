@@ -71,7 +71,8 @@ namespace SmuckoDome.Game.World.Sets
             return true;
         }
 
-        static void Dirty(GameObject g, Color c)
+        /// <summary>The model's own colours times c (smooth: how much shine is left; below 0, its own).</summary>
+        internal static void Dirty(GameObject g, Color c, float smooth = -1f)
         {
             foreach (var r in g.GetComponentsInChildren<Renderer>())
             {
@@ -83,6 +84,10 @@ namespace SmuckoDome.Game.World.Sets
                 foreach (var k in new[] { "_BaseColor", "baseColorFactor" })
                     if (m.HasProperty(k))
                         _dirt.SetColor(k, m.GetColor(k) * c);
+                if (smooth >= 0f)
+                    foreach (var k in new[] { "_Smoothness", "_GlossMapScale" })
+                        if (m.HasProperty(k))
+                            _dirt.SetFloat(k, smooth);
                 r.SetPropertyBlock(_dirt);
             }
         }
