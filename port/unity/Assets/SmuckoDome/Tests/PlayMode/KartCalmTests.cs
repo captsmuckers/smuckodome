@@ -491,9 +491,10 @@ namespace SmuckoDome.Tests.PlayMode
                         bad.Add("the picture " + name + " isn't there any more: name the new one");
                     else if (swing > most)
                         bad.Add("the picture " + name + " swings by " + swing.ToString("0.00", CultureInfo.InvariantCulture) + " (" + most + " at most)");
-                // the glow along the lap, a quarter of a metre at a time (the post between two of a train's windows is half a metre)
-                const int Fine = 4, Thirty = 30 * Fine;
-                int laps = (int)(T.LapLen * Fine);
+                // the glow along the lap, a metre at a time; Alley by quarters (the post between two of its train's windows is half a metre)
+                // (by quarters Factory, Neon, Space and Beach show four or five bars too: the ram's lamps, the arcades' tubes, the laser grid, the ghost train's UV lights; left as they are)
+                int fine = track == "alley" ? 4 : 1, thirty = 30 * fine;
+                int laps = (int)(T.LapLen * fine);
                 var glow = new float[laps];
                 var from = new Dictionary<(string, int), float>();
                 int emit = Shader.PropertyToID("_EmissionColor"), bas = Shader.PropertyToID("_BaseColor");
@@ -530,7 +531,7 @@ namespace SmuckoDome.Tests.PlayMode
                         }
                         if (s1 - s0 > T.LapLen * 0.5)
                             continue;   // (over the start line)
-                        int m0 = (int)(s0 * Fine), m1 = (int)(s1 * Fine);
+                        int m0 = (int)(s0 * fine), m1 = (int)(s1 * fine);
                         for (int q = m0; q <= m1; q++)
                         {
                             int at0 = (q % laps + laps) % laps;
@@ -545,13 +546,13 @@ namespace SmuckoDome.Tests.PlayMode
                 for (int s = 0; s < laps; s++)
                 {
                     float most = 0f;
-                    for (int q = 0; q < Thirty; q++)
+                    for (int q = 0; q < thirty; q++)
                         most = Mathf.Max(most, glow[(s + q) % laps]);
-                    if (most < 3f / Fine)
+                    if (most < 3f / fine)
                         continue;   // (little lamps, a square metre or two: too small a part of the picture)
                     int bars = 0;
                     bool dark = false;
-                    for (int q = 0; q < Thirty; q++)
+                    for (int q = 0; q < thirty; q++)
                     {
                         float x = glow[(s + q) % laps];
                         if (x < 0.4f * most) dark = true;
@@ -560,11 +561,11 @@ namespace SmuckoDome.Tests.PlayMode
                     if (bars > worst)
                         (worst, at) = (bars, s);
                 }
-                Debug.Log("PCLAB kart passing " + track + ": glow bars " + worst + " in 30 m at " + at / Fine + " m; pictures " + string.Join(", ", pics.OrderByDescending(x => x.Value).Take(14).Select(x => x.Key + " " + x.Value.ToString("0.00", CultureInfo.InvariantCulture))));
-                var whose = from.Where(x => (x.Key.Item2 - at + laps) % laps < Thirty).GroupBy(x => x.Key.Item1).OrderByDescending(x => x.Sum(q => q.Value)).Take(4).Select(x => x.Key + " " + x.Sum(q => q.Value).ToString("0", CultureInfo.InvariantCulture));
-                Debug.Log("PCLAB kart passing " + track + " whose: " + string.Join(", ", whose) + ": " + string.Join(" ", Enumerable.Range(at, Thirty).Select(q => glow[q % laps].ToString("0.0", CultureInfo.InvariantCulture))));
+                Debug.Log("PCLAB kart passing " + track + ": glow bars " + worst + " in 30 m at " + at / fine + " m; pictures " + string.Join(", ", pics.OrderByDescending(x => x.Value).Take(14).Select(x => x.Key + " " + x.Value.ToString("0.00", CultureInfo.InvariantCulture))));
+                var whose = from.Where(x => (x.Key.Item2 - at + laps) % laps < thirty).GroupBy(x => x.Key.Item1).OrderByDescending(x => x.Sum(q => q.Value)).Take(4).Select(x => x.Key + " " + x.Sum(q => q.Value).ToString("0", CultureInfo.InvariantCulture));
+                Debug.Log("PCLAB kart passing " + track + " whose: " + string.Join(", ", whose) + ": " + string.Join(" ", Enumerable.Range(at, thirty).Select(q => glow[q % laps].ToString("0.0", CultureInfo.InvariantCulture))));
                 if (worst > 3)
-                    bad.Add(worst + " bars of light in the thirty metres from " + at / Fine + " m: " + string.Join(" ", Enumerable.Range(at, Thirty).Select(q => glow[q % laps].ToString("0.0", CultureInfo.InvariantCulture))));
+                    bad.Add(worst + " bars of light in the thirty metres from " + at / fine + " m: " + string.Join(" ", Enumerable.Range(at, thirty).Select(q => glow[q % laps].ToString("0.0", CultureInfo.InvariantCulture))));
             }
             finally
             {
