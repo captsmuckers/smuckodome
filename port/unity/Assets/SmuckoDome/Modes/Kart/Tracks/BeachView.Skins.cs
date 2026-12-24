@@ -240,7 +240,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             int i = x / 64, j = y / 64;
             float g = 0.8f + 0.14f * (Wn(x, y, 256, 9, 91) - 0.5f) - 0.3f * Step(0.7f, 0.9f, Wn(x, y, 256, 5, 92));
             if (x % 64 < 1 || y % 64 < 1) g *= 0.6f;
-            return ((i + j) % 2 == 0 ? new Color(0.42f, 0.55f, 0.46f) : new Color(0.76f, 0.72f, 0.58f)) * g;
+            return ((i + j) % 2 == 0 ? new Color(0.55f, 0.6f, 0.5f) : new Color(0.66f, 0.66f, 0.55f)) * g;
         });
 
         static Texture2D ThatchPic() => Paint("thatch", 256, 256, (x, y) =>

@@ -199,8 +199,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         Material? _paneM, _lampM;
-        Material PaneM => _paneM ??= Mats.Glowing(new Color(0.9f, 0.6f, 0.25f), new Color(1.9f, 1.05f, 0.36f), "cove_pane");
-        Material LampM => _lampM ??= Mats.Glowing(new Color(1f, 0.72f, 0.35f), new Color(3.4f, 1.9f, 0.7f), "cove_lamp");
+        Material PaneM => _paneM ??= Mats.Glowing(new Color(0.6f, 0.4f, 0.18f), new Color(0.6f, 0.34f, 0.12f), "cove_pane"   /* (rows of them stand right by the road) */);
+        Material LampM => _lampM ??= Mats.Glowing(new Color(1f, 0.72f, 0.35f), new Color(1.3f, 0.75f, 0.28f), "cove_lamp");
 
         /// <summary>A ship's lantern on `m`'s own ground: an iron cage round a flame.</summary>
         static void Lantern(WildMesh m, RockMesh glow, Vector3 at, float r = 0.2f)

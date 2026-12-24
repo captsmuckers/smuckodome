@@ -130,6 +130,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        /// <summary>(tests) a picture's pixels as they go into its texture: name, width, Color[] or Color32[].</summary>
+        public static Action<string, int, Array>? Seen;
+        /// <summary>(tests) every picture is painted anew by whoever wants it next.</summary>
+        public static void Anew()
+        {
+            _kept.Clear();
+            Dropped?.Invoke();
+        }
+
         /// <summary>Pictures still being painted.</summary>
         public static int Wet => _wet.Count;
 
@@ -150,6 +159,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var px = sheet.Take();
                     if (t == null)
                         return;
+                    Seen?.Invoke(name, t.width, px);
                     if (px is Color32[] small)
                         t.SetPixels32(small);
                     else
