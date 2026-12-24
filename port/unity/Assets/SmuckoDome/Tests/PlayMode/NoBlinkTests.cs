@@ -87,7 +87,6 @@ namespace SmuckoDome.Tests.PlayMode
             ("Modes/Kart/Tracks/SpaceView.Halls.cs", "0.12f * Mathf.Sin(t * 19f)", "a mesh made once: t is the place along it"),
             ("Modes/Kart/Tracks/SpaceView.Hazards.cs", "1f + 0.02f * Mathf.Sin(now * 6f)", "a puddle's edge moves by two hundredths"),
             ("Modes/Kart/Tracks/SpeedwayView.Live.cs", "++_tick % 5 != 0", "how often the board is looked at"),
-            ("Modes/Kart/Tracks/VolcanoView.Hazards.cs", "Mathf.Repeat(time * 0.45f", "a puff's way up, over two seconds"),
             ("Modes/Kart/Tracks/WildMesh.cs", "Mathf.PingPong(u, 1f)", "a mesh made once"),
             ("Modes/Kart/Tracks/WorksMotion.cs", "GdMath.FPosMod(", "where a crane or a belt is on its round"),
             ("Modes/Kart/Tracks/BeachView.Hazards.cs", "0.1f * Mathf.Sin(now * 6f + k)", "a crab's place"),
@@ -97,11 +96,8 @@ namespace SmuckoDome.Tests.PlayMode
             ("Modes/Kart/Tracks/HarbourView.Crew.cs", "Mathf.PingPong(u, span)", "a gunner walks to and fro"),
             ("Modes/Kart/Tracks/HarbourView.Crew.cs", "0.35 * Math.Sin(now * 5 + h.K)", "a parrot's way through the air"),
             ("Modes/Kart/Tracks/HarbourView.Hazards.cs", "float spin = 190f", "which way a loose cannon turns this time"),
-            ("Modes/Kart/Tracks/JungleView.Beasts.cs", "Mathf.Sin(now * 9f + ph) : -78f", "a bird's wings"),
             ("Modes/Kart/Tracks/JungleView.Beasts.cs", "1.3 * Math.Sin(now * 5.0 + ph)", "a bat's place"),
             ("Modes/Kart/Tracks/JungleView.Beasts.cs", "0.5 * Math.Sin(now * 7.0 + ph)", "how high a bat flies"),
-            ("Modes/Kart/Tracks/JungleView.Beasts.cs", "Mathf.Sin(now * 6f + ph) : -80f", "a bat's wings"),
-            ("Modes/Kart/Tracks/JungleView.Places.cs", "48f * Mathf.Sin(now * 7.5f", "a butterfly's wings"),
             ("Modes/Kart/Tracks/SnowView.People.cs", "y = Lie(at) + 3.4", "a sledge bounces down its run"),
             ("Modes/Kart/Tracks/SpaceView.Life.cs", "Mathf.PingPong(now * 1.1f", "somebody walks to and fro"),
             ("Modes/Kart/Tracks/SpaceView.Life.cs", "Mathf.PingPong(way, len)", "somebody walks to and fro"),
@@ -114,6 +110,9 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>The lively half of a choice made near by: not used, or not shown, when Flashing.Reduced (each file is checked to ask for it).</summary>
         static readonly (string File, string Piece)[] LivelyOnly =
         {
+            ("Modes/Kart/KartRaceScreen.cs", "0.08f * Mathf.Sin(Time.unscaledTime * 7f)"),   // (the item in the slot pulses)
+            ("Modes/Kart/Tracks/NeonView.Halls.cs", "((int)Math.Floor(beat) + k) % 4 < 2"),   // (the club's floor on the beat)
+            ("Modes/Kart/Tracks/ParkView.Beasts.cs", "0.15f * Mathf.Sin(now * 13f)"),   // (the dragon's fire)
             ("App/Casino/HumidorLook.cs", "float k = calm ?"),
             ("App/Casino/CasinoKit.cs", "Mathf.Repeat(Time.time / 1.2f - i / 3f, 1f)"),
             ("App/Casino/PinballTable.Client.cs", "Bulbs[k] = attract"),
@@ -166,7 +165,7 @@ namespace SmuckoDome.Tests.PlayMode
         static string Look(string line, bool crowd = false)
         {
             string s = line.Trim();
-            if (s.StartsWith("//", StringComparison.Ordinal) || s.Contains("Flashing.Reduced"))
+            if (s.StartsWith("//", StringComparison.Ordinal) || s.Contains("Flashing.Reduced") || crowd && s.Contains("Calm.On"))   // (Modes/Kart asks by way of its own Calm)
                 return "";
             int c = s.IndexOf("   //", StringComparison.Ordinal);
             if (c >= 0)
@@ -237,7 +236,7 @@ namespace SmuckoDome.Tests.PlayMode
                     int half = Array.FindIndex(LivelyOnly, a => a.File == file && line.Contains(a.Piece));
                     if (ok >= 0)
                         used.Add(ok);
-                    else if (half >= 0 && File.ReadAllText(path).Contains("Flashing.Reduced"))
+                    else if (half >= 0 && (File.ReadAllText(path) is var all && (all.Contains("Flashing.Reduced") || file.StartsWith("Modes/Kart/", StringComparison.Ordinal) && all.Contains("Calm.On"))))
                         lively.Add(half);
                     else
                         bad.Add(file + ":" + n + " " + why + ": " + line.Trim());
