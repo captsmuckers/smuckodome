@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Economy;
+using SmuckoDome.Game.World;
 using UnityEngine;
 using UnityEngine.UIElements;
 using S = SmuckoDome.Game.UI.UiStyle;
@@ -38,9 +39,12 @@ namespace SmuckoDome.Game.UI
         public readonly List<string> ShownPops = new List<string>();
         /// <summary>The chip row's win flash (seconds left), big or not; the card's bump.</summary>
         public double Flash, Bump;
+        CalmLamp _lit;
+        /// <summary>How lit the chip row is, 0..1.</summary>
+        public float Lit;
         public bool FlashBig;
 
-        /// <summary>wallet_hud.gd:40-44 result: a bet's result from the casino: the chip row flashes on a win.</summary>
+        /// <summary>wallet_hud.gd:40-44 result: a bet's result from the casino: the chip row lights up softly on a win.</summary>
         public void Result(long net, bool big)
         {
             if (net > 0)
@@ -86,6 +90,7 @@ namespace SmuckoDome.Game.UI
             foreach (var p in Pops)
                 p.T += dt;
             Pops.RemoveAll(p => p.T >= 1.6);
+            Lit = _lit.Step(Flash > 0.0, (float)dt);
             Flash = Math.Max(0.0, Flash - dt);
             Bump = Math.Max(0.0, Bump - dt * 3.0);
         }
@@ -172,9 +177,8 @@ namespace SmuckoDome.Game.UI
                 kv.Value.Pop.style.opacity = last != null ? (float)Math.Max(0.0, 1.0 - last.T / 1.6) : 0f;
                 if (kv.Key == "chips")
                 {
-                    float a = (float)Math.Clamp(c.Flash, 0.0, 1.0) * (0.55f + 0.45f * Mathf.Sin((float)clock * 25f));
-                    var fc = c.FlashBig ? Color.Lerp(S.Yellow, new Color(1, 0.55f, 0.85f), 0.5f + 0.5f * Mathf.Sin((float)clock * 12f)) : S.Yellow;
-                    kv.Value.Row.style.backgroundColor = c.Flash > 0 ? new Color(fc.r, fc.g, fc.b, a) : new Color(0, 0, 0, 0);
+                    // (one soft fade up and away, never a blink: CalmLamp)
+                    kv.Value.Row.style.backgroundColor = new Color(S.Yellow.r, S.Yellow.g, S.Yellow.b, (c.FlashBig ? 0.7f : 0.5f) * c.Lit);
                 }
             }
             bool bz = rows.Contains("buzz");

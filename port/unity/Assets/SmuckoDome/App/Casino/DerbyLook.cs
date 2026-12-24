@@ -26,7 +26,7 @@ namespace SmuckoDome.App.Lobby
         readonly float[] _d = new float[D.N], _tip = new float[D.N], _out = new float[D.N], _amp = new float[D.N];
         Transform? _doors;
         readonly Material[] _lamps = new Material[2];
-        Light? _flash;
+        float _lampK;
         float _open, _home = 1f;
         double _ct = -1.0;
         bool _racing;
@@ -169,14 +169,6 @@ namespace SmuckoDome.App.Lobby
             b.Bulbs(bulbs, new Vec3(0, -1, 0), 0.018f, CasinoKit.Amber);
             b.Done();
             CasinoRoom.PointLight(transform, L.At(new Vec3(LineX + 0.15f, Y + top - 0.16f, tz)), new Rgba(1f, 0.82f, 0.58f), 1.2f, 1.5f);
-            var g = new GameObject("photo flash");
-            g.transform.SetParent(transform, false);
-            g.transform.localPosition = DerbyTable.FlashPos().ToUnity();
-            _flash = g.AddComponent<Light>();
-            _flash.type = LightType.Point;
-            _flash.range = 5f;
-            _flash.shadows = LightShadows.None;
-            _flash.enabled = false;
         }
 
         void Snails()
@@ -279,10 +271,9 @@ namespace SmuckoDome.App.Lobby
                 _home = Mathf.Min(1f, _home + dt / 0.7f);
             _open = Mathf.MoveTowards(_open, on ? 1f : 0f, dt / (on ? 0.22f : 0.8f));
             _doors!.localRotation = Bld.EulerDeg(new Vec3(0, 0, -Mathf.SmoothStep(0f, 1f, _open) * 86f));
-            _lamps[0].SetColor("_EmissionColor", new Color(1f, 0.10f, 0.06f) * Mathf.Lerp(3.2f, 0.05f, _open));
-            _lamps[1].SetColor("_EmissionColor", new Color(0.12f, 1f, 0.25f) * Mathf.Lerp(0.05f, 3.2f, _open));
-            if (_flash!.enabled = _t.FlashE > 0.01)
-                _flash.intensity = (float)_t.FlashE;
+            _lampK = Mathf.MoveTowards(_lampK, on ? 1f : 0f, dt / 0.8f);   // (red to green in one slow fade)
+            _lamps[0].SetColor("_EmissionColor", new Color(1f, 0.10f, 0.06f) * Mathf.Lerp(2.4f, 0.05f, _lampK));
+            _lamps[1].SetColor("_EmissionColor", new Color(0.12f, 1f, 0.25f) * Mathf.Lerp(0.05f, 2.4f, _lampK));
             float track = Mathf.Abs(CasinoRoom.TrackX1 - CasinoRoom.TrackX0);
             for (int i = 0; i < D.N; i++)
             {

@@ -86,7 +86,9 @@ namespace SmuckoDome.App.Lobby
         readonly TickBetween[] _way = new TickBetween[PS.MaxBalls];
         readonly TickBetween[] _angle = new TickBetween[2];
         readonly float[] _down = new float[3];
-        float _pull, _flash;
+        float _pull;
+        CalmLamp _flash;
+        readonly CalmLamp[] _calm = new CalmLamp[LampN];
         WText? _dmd, _hint, _pay, _hs;
         string _hintFor = "";
 
@@ -653,14 +655,13 @@ namespace SmuckoDome.App.Lobby
 
         void Lamps(float dt)
         {
-            // (they come and go like bulbs, not like switches; the flashers glow up over a tenth of a second and fade)
-            _flash = Mathf.MoveTowards(_flash, Mathf.Clamp01((float)_t.FlashLight / 6f), dt * (_t.FlashLight / 6.0 > _flash ? 8f : 1.2f));
+            // (CalmLamp: a lamp the game blinks is steadily lit here, and every one fades up and away slowly)
+            float flash = 0.5f * _flash.Step(_t.FlashLight > 0.5, dt);
             bool changed = false;
             for (int i = 0; i < Dots; i++)
             {
-                float want = i < LampN ? (_t.LampLit[i] ? 1f : 0f) : i < LampN + BulbN ? (_t.Bulbs[i - LampN] ? 1f : 0.10f) : _flash;
                 float was = _on[i];
-                _on[i] = dt <= 0f ? want : Mathf.MoveTowards(was, want, dt * (want > was ? 22f : 9f));
+                _on[i] = i < LampN ? _calm[i].Step(_t.LampLit[i], dt) : i < LampN + BulbN ? 0.75f : flash;
                 if (_on[i] != was || dt <= 0f)
                 {
                     _now[i] = _col[i] * (_on[i] * _on[i]);

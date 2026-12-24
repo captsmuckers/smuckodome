@@ -1089,13 +1089,12 @@ namespace SmuckoDome.Modes.LunchWars
             }
             _en.Text.text = m.EnText;
             _en.Set(m.EnFrac, EnergyC);
-            float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 8f);
             for (int k = 0; k < 4; k++)
             {
                 var a = m.Abilities[k];
                 var v = _ab[k];
                 v.Sq.style.visibility = a.Shown ? Visibility.Visible : Visibility.Hidden;
-                v.Plus.style.opacity = a.Plus ? pulse : 0f;
+                v.Plus.style.opacity = a.Plus ? 1f : 0f;
                 v.Pips.text = a.Shown ? a.Pips : "";
                 if (!a.Shown)
                     continue;

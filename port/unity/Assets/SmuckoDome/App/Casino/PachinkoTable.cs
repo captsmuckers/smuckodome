@@ -642,7 +642,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The view's cabinet offset along z while it shakes (pachinko.gd:811).</summary>
-        public double ShakeZ(int i) => Math.Sin(Shake[i] * 60.0) * 0.02 * Shake[i] / 0.35;
+        public double ShakeZ(int i) => Math.Sin(Shake[i] / 0.35 * Math.PI) * 0.012;
 
         /// <summary>pachinko.gd:792-837 _draw_cabs / _draw_leds: the sign, the tulips, the knob LED (POWER 68%, FEVER / TILT /
         /// TRAY) and IN USE on someone else's ball keypad.</summary>
