@@ -98,6 +98,7 @@ namespace SmuckoDome.Game
         public Roster(INetFacade net)
         {
             _net = net;
+            SilentFor = id => _net is FishNetFacade f ? f.SilentFor(id) : 0.0;
         }
 
         /// <summary>The roster's messages; call on every process before connecting (with every other Register).</summary>
@@ -205,6 +206,11 @@ namespace SmuckoDome.Game
             }
             AddPlayer(id, pname, m.Bot && AllowBots);
         }
+
+        /// <summary>Server: how long nothing has come from a player (seconds; tests set it).</summary>
+        public Func<int, double> SilentFor;
+        /// <summary>Server: nothing has come from them for a while: their game crashed or their line is down, and only their body still stands here.</summary>
+        public bool OutOfTouch(int id) => SilentFor(id) > 3.0;
 
         /// <summary>Server: kick.gd's ban check at register (name, peer -&gt; why not, "" = they may join).</summary>
         public Func<string, int, string>? BanReason;

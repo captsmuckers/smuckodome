@@ -262,6 +262,11 @@ namespace SmuckoDome.Net
         /// <summary>Server: the address a connected peer comes from ("" when unknown). For telling people apart, never for the log.</summary>
         public string AddressOf(int pid) => _role != Role.Client && _conns.ContainsKey(pid) ? _nm.TransportManager.Transport.GetConnectionAddress(pid - 2) : "";
 
+        /// <summary>Server: how long nothing at all has come from a peer (seconds of our own ticks, so a stall of ours doesn't count). A running game
+        /// says something every second (FishNet's ping) even with its player idle; one that crashed is dropped only after 60 s.</summary>
+        public double SilentFor(int pid) =>
+            _role != Role.Client && _conns.TryGetValue(pid, out var c) ? c.PacketTick.LocalTickDifference(_nm.TimeManager) / (double)NetNode.TickRate : 0.0;
+
         /// <summary>Server: drop a peer (net.gd:255-258 disconnect_peer).</summary>
         public void Disconnect(int pid)
         {

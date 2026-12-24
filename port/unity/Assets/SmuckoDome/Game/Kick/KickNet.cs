@@ -180,13 +180,20 @@ namespace SmuckoDome.Game.Kick
             return b.Length == 4 ? a.ToString() : BitConverter.ToString(b, 0, 8);
         }
 
-        /// <summary>kick.gd:72-92 remove (server): drop a player with a reason they will see, and ban them.</summary>
+        /// <summary>kick.gd:72-92 remove (server): drop a player with a reason they will see, and ban them (not somebody who isn't there any more).</summary>
         public void Remove(int pid, string msg, string why)
         {
             if (!_net.IsServer || !_ro.Players.TryGetValue(pid, out var e))
                 return;
             string nm = e.Name;
-            Ban(pid);
+            if (_ro.OutOfTouch(pid))
+            {
+                // (their game crashed, and what's cleared away is the body it left: they'll be back in a minute, and welcome)
+                why = "removed: lost the connection";
+                msg = "You lost the connection to the host. You can join again right away.";
+            }
+            else
+                Ban(pid);
             _ro.LogLine(GdFormat.F("%s was removed (%s).", nm, why));
             _s.Announce(GdFormat.F("%s was %s", nm, why));
             if (_vote != null && _vote.Target == pid)

@@ -110,6 +110,35 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>Bob's game crashed and his body stands about; the host clears it away. That's no ban: he's back at once.</summary>
+        [UnityTest]
+        public IEnumerator ACrashedPlayersBodyIsClearedAwayWithoutABan()
+        {
+            ushort port = LabPort.At(3);
+            using var srv = SessionPeer.Server(port, dedicated: false, modes: new ModeRegistry());
+            srv.Session.ServerLoadMode("lobby");
+            var k = srv.Session.Kick;
+            k.HomeOf = pid => pid == 1 ? "" : "198.51.100.7";
+            using var bob = Join("Bob", port);
+            yield return NetHandshakeTests.Until(() => PidOf(srv, "Bob") != 0 && srv.Session.Wallets.Wallets.Count == 2, 10, "Bob");
+            int b = PidOf(srv, "Bob");
+            yield return srv.WaitTicks(4.0);
+            Assert.Less(srv.Roster.SilentFor(b), 2.5, "he does nothing, but his game is there");
+            bob.S.Node.Root.SetActive(false);   // (nothing leaves it any more, and nobody hangs up)
+            yield return srv.WaitTicks(4.0);
+            Assert.IsTrue(srv.Roster.Players.ContainsKey(b), "his body still stands here");
+            Assert.IsTrue(k.KickBy(1, b));
+            Assert.AreEqual(0, k.Bans.Count, "nothing is held against him: " + string.Join(" ", k.Bans.Keys));
+            yield return NetHandshakeTests.Until(() => !srv.Roster.Players.ContainsKey(b), 10, "cleared away");
+            using var again = Join("Bob", port);
+            yield return NetHandshakeTests.Until(() => again.R.Rejected != "" || PidOf(srv, "Bob") != 0, 10, "an answer");
+            Assert.AreEqual("", again.R.Rejected);
+            // awake, he's kicked like anybody
+            yield return srv.WaitTicks(0.5);
+            Assert.IsTrue(k.KickBy(1, PidOf(srv, "Bob")));
+            Assert.IsTrue(k.Bans.ContainsKey("name:bob"));
+        }
+
         [UnityTest]
         public IEnumerator VoteKick()
         {
