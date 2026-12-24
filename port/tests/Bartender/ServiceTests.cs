@@ -378,6 +378,8 @@ namespace SmuckoDome.Core.Tests.Bartender
             public readonly HashSet<string> Broken = new HashSet<string>();
             public readonly List<string> Started = new List<string>();
             public int Stopped;
+            /// <summary>Something that happens while that process is being started, or being ended.</summary>
+            public Action<string> WhileStarting = _ => { }, WhileStopping = _ => { };
             public FakeProcs(FakeHttp h) { Http = h; }
             sealed class P : IRunningProcess
             {
@@ -391,7 +393,8 @@ namespace SmuckoDome.Core.Tests.Bartender
                 Started.Add(spec.Name + ":" + string.Join(" ", spec.Args));
                 bool broken = Broken.Contains(spec.Name);
                 if (!broken) Http.Up.Add(spec.Port);
-                return new P { Name = spec.Name, HasExited = broken, OnStop = () => { Stopped++; Http.Up.Remove(spec.Port); } };
+                WhileStarting(spec.Name);
+                return new P { Name = spec.Name, HasExited = broken, OnStop = () => { WhileStopping(spec.Name); Stopped++; Http.Up.Remove(spec.Port); } };
             }
         }
 
@@ -443,6 +446,33 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.EndsWith("persona.json", h.PersonaSource);
             h.Stop();
             Assert.AreEqual(3, procs.Stopped);
+        }
+
+        /// <summary>The game quits while her helpers are being started, at the first, second or third: whatever was started is ended, nothing stays on the PC.</summary>
+        [Test]
+        public void QuittingWhileTheyStartLeavesNoneRunning([Values(1, 2, 3)] int at)
+        {
+            using var d = new TempDir();
+            var (h, procs, _) = Make(d, "RTX 4080:16376:12000");
+            procs.WhileStarting = _ => { if (procs.Started.Count == at) h.Stop(); };
+            try { h.StartAsync().Wait(); }
+            catch (AggregateException e) when (e.InnerException is OperationCanceledException) { }   // (a clean cancel)
+            Assert.AreEqual(at, procs.Started.Count, "nothing new is started");
+            Assert.AreEqual(at, procs.Stopped, "and all of them are ended");
+        }
+
+        /// <summary>One can't be ended, and meanwhile somebody else stops them too: the others are ended all the same.</summary>
+        [Test]
+        public void OneThatWontEndDoesNotKeepTheOthersRunning()
+        {
+            using var d = new TempDir();
+            var (h, procs, log) = Make(d, "RTX 4080:16376:12000");
+            h.StartAsync().Wait();
+            int n = 0;
+            procs.WhileStopping = _ => { if (n++ == 0) { h.Stop(); throw new InvalidOperationException("it won't"); } };
+            h.Stop();
+            Assert.AreEqual(2, procs.Stopped);
+            Assert.IsTrue(log.Any(l => l.Contains("could not be ended")), string.Join("\n", log));
         }
 
         [Test]

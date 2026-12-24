@@ -71,6 +71,33 @@ namespace SmuckoDome.Tests.PlayMode
             rtt.Dispose();
         }
 
+        /// <summary>The host stood still for two seconds, and the answers to its last pings waited there: nobody's line got longer by it.</summary>
+        [Test]
+        public void AStallOfTheHostIsNobodysDelay()
+        {
+            using var srv = SessionPeer.Server(LabPort.At(8));
+            double now = 100;
+            using var rtt = new RttTracker { Clock = () => now };
+            rtt.Attach(srv.Net);
+            var pong = typeof(RttTracker).GetMethod("OnPong", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            int n = 0;
+            void Ping(double wait)
+            {
+                now += 0.6;
+                rtt.ServerTick();
+                n++;
+                for (double t = 0; wait < 1 && t + 1.0 / 60 < wait; t += 1.0 / 60) { now += 1.0 / 60; rtt.ServerTick(); wait -= 1.0 / 60; }
+                now += wait;
+                pong.Invoke(rtt, new object[] { 5, new ShotPongMsg { N = n } });
+            }
+            for (int i = 0; i < 5; i++) Ping(0.06);
+            Assert.AreEqual(0.06, rtt.Of(5), 0.02);
+            Ping(2.0);
+            Assert.AreEqual(0.06, rtt.Of(5), 0.02, "after the stall");
+            for (int i = 0; i < 20; i++) Ping(0.2);
+            Assert.AreEqual(0.2, rtt.Of(5), 0.03, "a line that really gets longer counts");
+        }
+
         static int Files(WalletNet w)
         {
             string d = Path.Combine(w.Platform.Root, "wallets" + w.Store.LabTag());
@@ -158,6 +185,27 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsTrue(disk.Owned.Contains("ballcap") && disk.Owned.Contains("hardhat"), string.Join(" ", disk.Owned));
         }
 
+        /// <summary>Back after a crash, with the same wallet: the body from before goes at once, not after a minute; two that are both there stay.</summary>
+        [UnityTest]
+        public IEnumerator WhoeverIsBackAfterACrashIsThereOnce()
+        {
+            ushort port = LabPort.At(9);
+            using var srv = SessionPeer.Server(port);
+            var W = srv.Session.Wallets.Wallets;
+            using var one = Join("Crash", port);
+            yield return Until(() => In(srv, one) && W.ContainsKey(one.Net.MyId), "in");
+            using var two = Join("Crash", port);   // (one computer: the same wallet)
+            yield return Until(() => In(srv, two) && W.ContainsKey(two.Net.MyId), "in twice");
+            yield return srv.WaitTicks(2.0);
+            Assert.AreEqual(2, srv.Roster.Players.Count, "both are there");
+            int a = one.Net.MyId, b = two.Net.MyId;
+            srv.Roster.SilentFor = pid => pid == a ? 10 : 0;   // (now the first one's game is dead)
+            using var three = Join("Crash", port);
+            yield return Until(() => In(srv, three) && !srv.Roster.Players.ContainsKey(a), "the dead one goes");
+            Assert.IsTrue(srv.Roster.Players.ContainsKey(b));
+            Assert.AreEqual(0, srv.Session.Kick.Bans.Count);
+        }
+
         [UnityTest]
         public IEnumerator ANameIsOneLineAndNoMarkup()
         {
@@ -171,6 +219,9 @@ namespace SmuckoDome.Tests.PlayMode
             string n = srv.Roster.Players[big.Net.MyId].Name;
             Assert.IsTrue(n.IndexOfAny(new[] { '<', '>', '\n', '‮' }) < 0, "its name: " + n);
             Assert.AreEqual("Zoë & Co.", srv.Roster.Players[plain.Net.MyId].Name, "an honest one stays as typed");
+            using var emoji = Join("fifteen_letters😀", port);
+            yield return Until(() => In(srv, emoji), "in");
+            Assert.AreEqual("fifteen_letters", srv.Roster.Players[emoji.Net.MyId].Name, "no half of an emoji");
             srv.Roster.Version = "1.2.3";
             srv.Roster.RoomPass = "sesame";
             using var old = Join("old", port, null, r => { r.LocalName = new string('n', 900); r.Version = "9\n" + new string('v', 900); });
@@ -187,7 +238,8 @@ namespace SmuckoDome.Tests.PlayMode
             using var one = Join("One", port, null, r => r.LocalBot = true);
             yield return Until(() => In(srv, one), "in");
             Assert.IsFalse(srv.Roster.Players[one.Net.MyId].Bot, "a player like any other");
-            StringAssert.Contains("127.0.0.1", srv.Net.AddressOf(one.Net.MyId), "(where a connection comes from can be told: KickNet.Home)");
+            Assert.IsTrue(System.Net.IPAddress.TryParse(srv.Net.AddressOf(one.Net.MyId), out var from) && System.Net.IPAddress.IsLoopback(from),
+                "(where a connection comes from can be told, as an address with nothing behind it: KickNet.Home)");
             srv.Roster.AllowBots = true;
             using var two = Join("Two", port, null, r => r.LocalBot = true);
             using var three = Join("Three", port);
@@ -229,7 +281,9 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("203.0.113.7", KickNet.Home("::ffff:203.0.113.7"));
             Assert.AreEqual(KickNet.Home("2001:db8:1:2:aaaa::1"), KickNet.Home("2001:db8:1:2:bbbb::9"), "one home, another day");
             Assert.AreNotEqual(KickNet.Home("2001:db8:1:2::1"), KickNet.Home("2001:db8:1:3::1"));
-            foreach (var none in new[] { "127.0.0.1", "::1", "::ffff:127.0.0.1", "", "somewhere" })
+            Assert.AreEqual("172.32.0.1", KickNet.Home("172.32.0.1"));
+            Assert.AreEqual("192.169.0.1", KickNet.Home("192.169.0.1"));
+            foreach (var none in new[] { "127.0.0.1", "::1", "::ffff:127.0.0.1", "", "somewhere", "10.1.2.3", "172.17.0.1", "172.31.0.9", "192.168.1.20", "::ffff:192.168.1.20", "fd00::5", "fe80::1%3" })
                 Assert.AreEqual("", KickNet.Home(none), none);
         }
 
@@ -248,7 +302,7 @@ namespace SmuckoDome.Tests.PlayMode
             var W = srv.Session.Wallets.Wallets;
             var all = new List<SessionPeer>();
             // name: who they say they are; machine: whose computer (its wallet); from: their home. In, or refused?
-            IEnumerator Try(string name, string machine, string from, bool ok, string what)
+            IEnumerator Try(string name, string machine, string from, bool ok, string what, string why = "You were removed from this server. You can rejoin in 5 minutes")
             {
                 next = from;
                 var c = Join(machine, port, null, r => r.LocalName = name);
@@ -259,7 +313,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(ok, c.Roster.Rejected == "", what + ": " + c.Roster.Rejected);
                 if (!ok)
                 {
-                    StringAssert.StartsWith("You were removed from this server. You can rejoin in 5 minutes", c.Roster.Rejected);
+                    StringAssert.StartsWith(why, c.Roster.Rejected);
                     Assert.AreEqual(was + 1, k.Refused.Count);
                     yield return Until(() => !In(srv, c), what + ": gone");
                 }
@@ -276,7 +330,7 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return Try("Ann", "pc2", "198.51.100.2", true, "somebody else");
                 yield return Kick(all[0]);
                 yield return Try("rude", "pc3", "198.51.100.3", false, "the name");
-                yield return Try("Nice", "pc4", "198.51.100.1", false, "the home, another name and computer");
+                yield return Try("Nice", "pc4", "198.51.100.1", false, "the home, another name and computer", "Somebody on your network was removed a moment ago. You can join in 90 seconds.");
                 yield return Try("Nice", "pc1", "198.51.100.4", false, "the computer, another name and network");
                 yield return Try("Cat", "pc5", "198.51.100.5", true, "a friend from elsewhere");
 
@@ -294,8 +348,23 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return Kick(all[all.Count - 1]);
                 yield return Try("Nel", "pc9", "", true, "another by tunnel");
 
+                // the sister was here before and isn't now, and it's the brother who is kicked: she may come all the same
                 now += KickNet.BanTime + 1;
+                yield return Try("Bro", "pc7", "198.51.100.6", true, "the brother, five minutes later");
+                var bro = all[all.Count - 1];
+                var sis = all.FindLast(c => c != bro && In(srv, c) && home[c.Net.MyId] == "198.51.100.6")!;
+                int sp = sis.Net.MyId;
+                sis.Node.Stop();
+                yield return Until(() => !srv.Roster.Players.ContainsKey(sp), "the sister goes");
+                yield return Kick(bro);
+                yield return Try("Sis", "pc6", "198.51.100.6", true, "the sister, a moment after her brother's kick");
+
+                // somebody never seen from the kicked one's home waits a minute and a half, not five
                 yield return Try("Rude", "pc1", "198.51.100.1", true, "five minutes later");
+                yield return Kick(all[all.Count - 1]);
+                now += KickNet.HomeBanTime + 1;
+                yield return Try("Mum", "pc10", "198.51.100.1", true, "from the same home, later");
+                yield return Try("Rude", "pc11", "198.51.100.9", false, "and the name is still shut", "You were removed from this server. You can rejoin in 4 minutes");
             }
             finally
             {

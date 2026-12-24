@@ -25,7 +25,8 @@ namespace SmuckoDome.Game.Entities
         public readonly Vec3[] Dots = new Vec3[DotN];
         public Vec3 Ring, GhostAt, GhostSize;
         public bool GhostShown, ArcShown, GhostRed;
-        double _t, _flash;
+        double _flash;
+        SmuckoDome.Game.World.CalmLamp _refused;
         Pose _ghostWant;
         Transform? _ghost, _foot, _ring;
         readonly Transform?[] _dots = new Transform?[DotN];
@@ -97,7 +98,7 @@ namespace SmuckoDome.Game.Entities
             return t;
         }
 
-        /// <summary>hand_fx.gd:86-87 flash: a tap on red: the ghost pulses for a moment.</summary>
+        /// <summary>hand_fx.gd:86-87 flash: a tap on red: the ghost turns more solid for a while.</summary>
         public void Flash() => _flash = 0.25;
 
         /// <summary>hand_fx.gd:99-120 show_hand.</summary>
@@ -148,7 +149,6 @@ namespace SmuckoDome.Game.Entities
         /// <summary>hand_fx.gd:123-156 _process (labs step it by hand).</summary>
         public void Step(double dt)
         {
-            _t += dt;
             var h = H;
             if (h == null)
                 return;
@@ -160,14 +160,9 @@ namespace SmuckoDome.Game.Entities
                     _ghost.SetPositionAndRotation(_ghostWant.position, _ghostWant.rotation);
                 else
                     _ghost.SetPositionAndRotation(Vector3.Lerp(_ghost.position, _ghostWant.position, a), Quaternion.Slerp(_ghost.rotation, _ghostWant.rotation, a));
-                SetAlpha(_green!, 0.28f + Mathf.Sin((float)_t * 6f) * 0.07f);
-                SetAlpha(_red!, 0.5f + Mathf.Sin((float)_t * 6f) * 0.08f);
-                if (_flash > 0.0)
-                {
-                    _flash = Math.Max(0.0, _flash - dt);
-                    SetAlpha(_red!, 0.85f);
-                    _ghost.localScale = Sz(h.BoxSize) * (float)(1.0 + _flash * 0.4);
-                }
+                SetAlpha(_green!, 0.3f);
+                SetAlpha(_red!, 0.5f + 0.25f * _refused.Step(_flash > 0.0, (float)dt));   // (steady; a tap on red makes it more solid for a while)
+                _flash = Math.Max(0.0, _flash - dt);
             }
             if (!h.HasArc)
                 return;
@@ -191,7 +186,7 @@ namespace SmuckoDome.Game.Entities
             if (_ring != null)
             {
                 _ring.position = Ring.ToUnity();
-                float k = 0.8f + 0.2f * Mathf.Sin((float)_t * 8f);
+                const float k = 0.95f;
                 _ring.localScale = new Vector3(0.84f * k, 0.01f, 0.84f * k);   // (Godot's torus: outer radius 0.42)
                 var c = new Color(1.0f, 0.85f - h.ArcC * 0.5f, 0.2f, 0.8f);
                 _ringMat!.color = c;

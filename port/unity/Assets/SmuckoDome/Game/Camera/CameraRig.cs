@@ -89,6 +89,7 @@ namespace SmuckoDome.Game.Camera
         bool _hasPivot;
         readonly CameraFollow _follow = new CameraFollow();
         readonly List<int> _excl = new List<int>();
+        float _under = float.PositiveInfinity;
         Vec3 _camPos;
         Quat _camRot = Quat.Identity;
         Input.GameControls? _controls;
@@ -119,13 +120,38 @@ namespace SmuckoDome.Game.Camera
             ExtraFov = 0.0;
             Pull = 0.0;
             _follow.Reset();
+            _under = float.PositiveInfinity;
             DistMaxNow = mode.CamDistMax;
             FocusOffset = Vec3.Zero;
             Distance = (float)mode.CamDist;
             PitchDeg = (float)mode.CamPitch;
             Yaw = (float)mode.CamYaw;
             _hasPivot = false;
+            _arm = default;
         }
+
+        /// <summary>
+        /// How long the arm may be now: in at once when something is in its way, out again over a moment. Until 2026-12-23 it was back
+        /// out in the next picture: with bees crossing it in the Elevator the view leapt ten metres to and fro eight times in half a second,
+        /// and the whole picture flashed. At the start, and when what's followed is suddenly elsewhere (a respawn), it has its length at once.
+        /// </summary>
+        public struct ArmEase
+        {
+            /// <summary>Out again, m/s; metres from one picture to the next that count as being sent elsewhere.</summary>
+            public const float Out = 9f, Sent = 6f;
+            float _was;
+            bool _any;
+
+            public float Step(float free, float went, double dt)
+            {
+                if (_any && went < Sent && free > _was)
+                    free = Math.Min(free, _was + (float)dt * Out);
+                _any = true;
+                return _was = free;
+            }
+        }
+
+        ArmEase _arm;
 
         /// <summary>Indoors, with the arm out at least 2 m: slide the camera sideways (along its own right, level) off a
         /// wall closer than <see cref="SideClear"/>; between two walls closer than that, to the middle; at most a third of
@@ -291,7 +317,7 @@ namespace SmuckoDome.Game.Camera
                 var bp = me.DrawnPosition;
                 focus = bp + Vec3.UnitY * (float)(0.9 + CameraMath.UpRaise * up);
                 _excl.Add(me.Eid);
-                var veh = me.Vehicle;
+                var veh = me is PlayerBody pb ? pb.RidingIn : me.Vehicle;   // (as this machine knows it: Vehicle is the server's)
                 _follow.Step(bp, pc, Profiles.MoveOf(mode.MoveProfile).Walk, veh == null, dt);
                 focus += _follow.Lead + Vec3.UnitY * (float)(-_follow.Drop);
                 if (veh != null)
@@ -325,6 +351,7 @@ namespace SmuckoDome.Game.Camera
             }
             else
                 _pivot = Vec3.Lerp(_pivot, focus, (float)(1.0 - Math.Exp(-pc.Follow * dt)));
+            float went = Vec3.Distance(focus, _focusWas);
             _focusWas = focus;
             Ears = _pivot.ToUnity();
             if (Session.Physics is SessionPhysics sp)
@@ -336,7 +363,7 @@ namespace SmuckoDome.Game.Camera
                 if (ll > 0.01f)
                 {
                     var ld = lag / ll;
-                    float free = sp.SphereCast(focus, ld, 0.25f, ll + 0.15f, 1u, _excl, skipPuppets: true) - 0.15f;
+                    float free = sp.SphereCast(focus, ld, 0.25f, ll + 0.15f, 1u, _excl, skipPuppets: true, skipSmallMovers: true) - 0.15f;
                     if (free < ll)
                         _pivot = focus + ld * Math.Max(0f, free);
                 }
@@ -364,7 +391,15 @@ namespace SmuckoDome.Game.Camera
             var bz = Vec3.Transform(Vec3.UnitZ, basis);
             float len = (float)want;
             if (phys != null)
-                len = Math.Max(0f, phys.SphereCast(armOrigin, bz, 0.25f, (float)want + 0.15f, 1u, _excl, skipPuppets: true) - 0.15f);   // SpringArm3D margin 0.15
+                len = Math.Max(0f, phys.SphereCast(armOrigin, bz, 0.25f, (float)want + 0.15f, 1u, _excl, skipPuppets: true, skipSmallMovers: true) - 0.15f);   // SpringArm3D margin 0.15
+            len = _arm.Step(len, went, dt);
+            // (in at once, out again over a moment: driving out from under it the view would leap back)
+            float open = mode.CamArm(armOrigin, bz, len);
+            _under = open < len ? open : _under + (float)dt * 9f;
+            if (_under < len)
+                len = _under;
+            else
+                _under = float.PositiveInfinity;
             if (inRoom)
                 len = Math.Min(len, RoomExit(armOrigin, bz, camRoom, RoomMargin));
             ArmLength = Math.Min(len, (float)want);
@@ -378,6 +413,9 @@ namespace SmuckoDome.Game.Camera
             if (race || _nearFar)
                 Cam.nearClipPlane = race ? NearNow() : NearLeast;
             _nearFar = race;
+            foreach (var kv in Session.PlayersByPeer)
+                if (kv.Value is PlayerBody b && b != null && b.Valid)
+                    LensClear.Check(b, Cam.transform.position);
         }
 
         const float NearLeast = 0.05f;

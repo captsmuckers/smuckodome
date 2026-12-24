@@ -242,7 +242,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void CrowdFrame(float now, float blast)
         {
             foreach (var (t, ph) in _crowd)
-                t.localPosition = Vector3.up * (0.05f + 0.16f * blast) * Mathf.Abs(Mathf.Sin(now * (3.2f + 2.5f * blast) + ph));
+                t.localPosition = Vector3.up * (0.05f + 0.16f * blast) * Mathf.Abs(Mathf.Sin(Beat(t, now, 3.2f + 2.5f * blast) + ph));
         }
 
         /// <summary>A warning by the straight, a picture and no words: a yellow triangle on an iron post, an erupting mountain

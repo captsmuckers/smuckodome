@@ -205,7 +205,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             double s0 = Lap(14, 0.8), s1 = Lap(20, 0.2), len = s1 - s0, s = s0 + (now * 8.5 + b.K * len / 6.0) % len;
                             double lat = -(12.5 + 2.2 * Math.Sin(now * 1.3 + mine) * (alarm ? 0.1 : 1.0));
                             var p = By(s, lat);
-                            Shown(b.Body, ShortcutDist(p) > 4.5 && RoadDist(p) > 7.5);
+                            float seen = Calm.Level(b.Body, ShortcutDist(p) > 4.5 && RoadDist(p) > 7.5 ? 1f : 0f);
+                            Shown(b.Body, seen > 0.02f);
+                            b.Body.localScale = Vector3.one * Mathf.Max(0.02f, seen);
                             b.Body.localPosition = L(p);
                             b.Body.localRotation = Along(Going(s)) * Quaternion.Euler(12, -26f * Mathf.Cos(now * 1.3f + mine) * (alarm ? 0f : 1f), -14f * Mathf.Cos(now * 1.3f + mine) * (alarm ? 0f : 1f));
                         }
@@ -247,7 +249,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             b.Body.localRotation = Along(Going(b.Y)) * Quaternion.Euler(12f * Mathf.Sin(now * 9f), 0, 0);
                         }
                         else
-                            b.Body.localRotation = Along(b.Face) * Quaternion.Euler(16f + 7f * Mathf.Sin(now * 17f), 8f * Mathf.Sin(now * 1.1f), 0);
+                            b.Body.localRotation = Along(b.Face) * Quaternion.Euler(16f + 7f * Mathf.Sin(now * (Calm.On ? 8.5f : 17f)), 8f * Mathf.Sin(now * 1.1f), 0);
                         break;
                     case "ice_fisher":
                     {
@@ -256,9 +258,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var away = Vec2.Normalize(b.Home - T.AtLap(LapNear(b.Home)));
                         var p = b.Home + away * (6f * b.Busy);
                         bool runs = b.Busy > 0.02f && b.Busy < 0.99f;
-                        b.Body.localPosition = U(p, 0.04 + (runs ? 0.14 * Math.Abs(Math.Sin(now * 13.0)) : 0.0));
+                        b.Body.localPosition = U(p, 0.04 + (runs ? 0.14 * Math.Abs(Math.Sin(now * (Calm.On ? 6.5 : 13.0))) : 0.0));
                         b.Body.localRotation = Along(runs ? (scared ? away : -away) : b.Busy > 0.5f ? -away : b.Face) * Quaternion.Euler(runs ? 12f : 0f, runs ? 0f : 5f * Mathf.Sin(now * 0.5f + mine), 0);
-                        Shown(b.Part, b.Busy < 0.05f);
+                        Shown(b.Part, b.Busy < (b.Part!.gameObject.activeSelf ? 0.4f : 0.02f));   // (not in and out at the edge)
                         break;
                     }
                     case "raven":
@@ -269,7 +271,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         b.Body.localPosition = o + new Vector3(Mathf.Cos(a) * r, (float)up * (7f + b.K % 4) + 0.3f * Mathf.Sin(now * 2f + mine) * (float)up, Mathf.Sin(a) * r);
                         b.Body.localRotation = up > 0.02 ? Quaternion.Euler(0, -a * 57.3f, -16f) : Along(b.Face) * Quaternion.Euler(0, 25f * Mathf.Sin(now * 0.6f + mine), 0);
                         b.Part!.localScale = up > 0.02 ? new Vector3(1f, 1f, 1f) : new Vector3(0.28f, 1f, 1.5f);
-                        b.Part.localRotation = Quaternion.Euler(0, 0, up > 0.02 ? 24f * Mathf.Sin(now * 11f + mine) : 0f);
+                        b.Part.localRotation = Quaternion.Euler(0, 0, up > 0.02 ? 24f * Mathf.Sin(now * (Calm.On ? 5.5f : 11f) + mine) : 0f);
                         break;
                     }
                 }

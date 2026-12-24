@@ -147,8 +147,7 @@ namespace SmuckoDome.Modes.Sentai
             Tint = new Rgba(Tint.R + (want.R - Tint.R) * k, Tint.G + (want.G - Tint.G) * k, Tint.B + (want.B - Tint.B) * k, Tint.A + (want.A - Tint.A) * k);
         }
 
-        // ---- section 7 item #2: the texts as rimmed HUD labels (SentaiMode.HudPanels); Draw keeps the tint, the impact
-        // frame and the flash.
+        // ---- section 7 item #2: the texts as rimmed HUD labels (SentaiMode.HudPanels); Draw keeps the tint.
         public bool Playing => St != null && Ph == "play";
         public string PhaseText(int i) => Playing ? Phases[i] : "";
         public string CityLine() => Playing ? GdFormat.F("CITY DOWN  %d%% / %d%%", (long)Math.Round(St!.Ct * 100.0), (long)Math.Round(St.Tg * 100.0)) : "";
@@ -162,7 +161,7 @@ namespace SmuckoDome.Modes.Sentai
             return string.Join("\n", o);
         }
 
-        /// <summary>ui.gd _draw, as IMGUI: the tint, the impact frame, the flash (the texts: HudPanels).</summary>
+        /// <summary>ui.gd _draw, as IMGUI: the tint (the texts: HudPanels).</summary>
         public void Draw()
         {
             float w = Screen.width, h = Screen.height;
@@ -174,16 +173,7 @@ namespace SmuckoDome.Modes.Sentai
                 GUI.DrawTexture(new Rect(0, 0, w * 0.08f, h), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(w * 0.92f, 0, w * 0.08f, h), Texture2D.whiteTexture);
             }
-            if (Impacts.Count > 0 && Impacts[Impacts.Count - 1].Age < ImpactFrame)
-            {
-                GUI.color = new Color(0.02f, 0.02f, 0.05f, 0.55f);
-                GUI.DrawTexture(new Rect(0, 0, w, h), Texture2D.whiteTexture);
-            }
-            if (Flash.A > 0.0)
-            {
-                GUI.color = new Color(Flash.C.R, Flash.C.G, Flash.C.B, (float)Flash.A);
-                GUI.DrawTexture(new Rect(0, 0, w, h), Texture2D.whiteTexture);
-            }
+            // (the impact frames and the flashes over the whole screen are only counted, never drawn: the owner's safety rule)
             GUI.color = old;
         }
     }
@@ -430,7 +420,7 @@ namespace SmuckoDome.Modes.Sentai
                 }
                 if (cl.H.TryGetValue(kv.Key, out var hd) && play)
                 {
-                    Suit(p, SR.Pal[hd.Sq % 2][hd.Ci], hd.Armed, hd.Max, hd.Charge);
+                    Suit(p, SR.Pal[hd.Sq % 2][hd.Ci], hd.Armed, hd.Max, hd.Charge, hd.Inv);
                     HeroAnim(p, hd, h, dt);
                 }
                 else
@@ -545,7 +535,7 @@ namespace SmuckoDome.Modes.Sentai
                 var f = p.Forward;   // (Godot -vis.global_basis.z: the body walks along its -Z, the model's snout faces -Z: no half turn)
                 yaw = Math.Atan2(-f.X, -f.Z);
                 if (k.Air)
-                    tilt = Math.Sin(AnimT * 9.0) * 0.6 - 0.4;
+                    tilt = Math.Sin(AnimT * 2.5) * 0.4 - 0.4;
             }
             else if (st == 1)
                 scl = 1.0 + (SR.GiantScale - 1.0) * Smooth(0.0, SR.GrowAnim, km.GT);
@@ -612,7 +602,7 @@ namespace SmuckoDome.Modes.Sentai
             _beams.TryGetValue(pid, out var b);
             if (from == null)
             {
-                if (b != null) UnityEngine.Object.Destroy(b.gameObject);
+                if (b != null) SentaiFx.FadeBeam(b);
                 _beams.Remove(pid);
                 return;
             }
@@ -623,7 +613,7 @@ namespace SmuckoDome.Modes.Sentai
             }
             b.position = from.Value.ToUnity();
             SentaiLook.SetRot(b, -0.12, yaw, 0);
-            b.localScale = Vector3.one * (float)((0.9 + 0.15 * Math.Sin(AnimT * 40.0)) * Math.Max(scl / 6.5, 0.8));
+            b.localScale = Vector3.one * (float)(Math.Max(scl / 6.5, 0.8));
         }
 
         /// <summary>view.gd:424-464 _draw_robot.</summary>
@@ -687,7 +677,7 @@ namespace SmuckoDome.Modes.Sentai
             _busts.TryGetValue(i, out var b);
             if (robot == null || bust < SR.BustWind)
             {
-                if (b != null) UnityEngine.Object.Destroy(b.gameObject);
+                if (b != null) SentaiFx.FadeBeam(b);
                 _busts.Remove(i);
                 return;
             }
@@ -701,7 +691,7 @@ namespace SmuckoDome.Modes.Sentai
             b.position = em.position;
             b.rotation = Quaternion.Euler(0, robot.rotation.eulerAngles.y, 0);
             double u = GdMath.Clamp((bust - SR.BustWind) / SR.BustT, 0.0, 1.0);
-            double w = (0.6 + 0.5 * Math.Sin(Math.Min(u * 4.0, 1.0) * Math.PI * 0.5) - 0.5 * Smooth(0.8, 1.0, u)) * (1.0 + 0.08 * Math.Sin(AnimT * 50.0));
+            double w = (0.6 + 0.5 * Math.Sin(Math.Min(u * 4.0, 1.0) * Math.PI * 0.5) - 0.5 * Smooth(0.8, 1.0, u));
             b.localScale = new Vector3((float)w, (float)w, 1f);
         }
 
@@ -791,7 +781,7 @@ namespace SmuckoDome.Modes.Sentai
 
         /// <summary>view.gd:582-632 _suit: helmet, belt and aura in the hero's colour; the aura spins with the special
         /// armed (bigger at MAX) and grows with a HEAVY charge.</summary>
-        void Suit(PlayerBody p, Rgba c, bool armed, bool mx, double chg)
+        void Suit(PlayerBody p, Rgba c, bool armed, bool mx, double chg, bool inv)
         {
             int pid = p.PeerId;
             string key = GdFormat.F("%.3f,%.3f,%.3f", (double)c.R, (double)c.G, (double)c.B);
@@ -808,20 +798,26 @@ namespace SmuckoDome.Modes.Sentai
                 _suited[pid] = cur;
             }
             var au = cur.Aura;
-            au.gameObject.SetActive(armed || chg >= 0.0);
+            au.gameObject.SetActive(armed || inv || chg >= 0.0);   // (invulnerable: the ring stands still at the feet)
             if (chg >= 0.0)
             {
-                au.localRotation = Quaternion.Euler(0, -(float)(AnimT * (10.0 + 14.0 * chg)) * Mathf.Rad2Deg, 0);
-                au.localScale = Vector3.one * (float)(0.55 + 0.9 * chg + (chg >= 1.0 ? 0.15 * Math.Sin(AnimT * 30.0) : 0.0));
+                au.localRotation = Quaternion.Euler(0, -(float)(AnimT * 1.5) * Mathf.Rad2Deg, 0);
+                au.localScale = Vector3.one * (float)(0.55 + 0.9 * chg);
             }
             else if (armed)
             {
-                au.localRotation = Quaternion.Euler(0, -(float)(AnimT * 6.0) * Mathf.Rad2Deg, 0);
-                au.localScale = Vector3.one * (float)((mx ? 1.5 : 1.0) + 0.08 * Math.Sin(AnimT * 12.0));
+                au.localRotation = Quaternion.Euler(0, -(float)(AnimT * 1.0) * Mathf.Rad2Deg, 0);
+                au.localScale = Vector3.one * (float)(mx ? 1.5 : 1.0);
+            }
+            else if (inv)
+            {
+                au.localRotation = Quaternion.identity;
+                au.localScale = Vector3.one * 0.8f;
             }
         }
 
-        /// <summary>view.gd:637-657 _hero_anim: the move animation (TODO-L2: the Kenney clips) and the invulnerable flicker.</summary>
+        /// <summary>view.gd:637-657 _hero_anim: the move animation (TODO-L2: the Kenney clips) ; an invulnerable hero stays
+        /// drawn, with the ring at the feet (Suit): it doesn't flicker.</summary>
         void HeroAnim(PlayerBody p, SentaiHeroRow hd, bool hidden, double dt)
         {
             int pid = p.PeerId;
@@ -832,12 +828,11 @@ namespace SmuckoDome.Modes.Sentai
             _mvSeen[pid] = st;
             if (hidden)
                 return;
-            bool flick = hd.Inv && (int)(AnimT * 30.0) % 3 == 0;
             for (int c = 0; c < p.transform.childCount; c++)
             {
                 var ch = p.transform.GetChild(c);
                 if (SmuckoDome.Game.Entities.Looks.IsBodyLook(ch))
-                    ch.gameObject.SetActive(!flick);
+                    ch.gameObject.SetActive(true);
             }
         }
 
@@ -864,9 +859,9 @@ namespace SmuckoDome.Modes.Sentai
         {
             if (!(_m.Game.Rig is SmuckoDome.Game.Camera.CameraRig rig))
                 return;
-            float j = (float)(Math.Min(Shake, 0.12) * (CamMode > 0 ? 4.0 : 2.0));
-            rig.ExtraFov = -FovKick;
-            rig.FocusOffset = new Vec3(UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f)) * j;
+            // (Shake and FovKick are kept as numbers for the labs; the picture itself stands still: no trembling, no punches)
+            rig.ExtraFov = 0.0;
+            rig.FocusOffset = Vec3.Zero;
         }
 
         public void Cleanup()

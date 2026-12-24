@@ -37,7 +37,8 @@ namespace SmuckoDome.App.Yard
             Lane(t);
             Throws(t);
             // Signpost at the spawn: which way to everything
-            World.Board(t, "TOY RACK  >\nHOOPS + BOWLING  >\n<  GARAGE + KARTS\n<  CORNHOLE + CANS", new Vec3(2.6f, 0, 1.2f), 0.0, 26);
+            if (World.Draws)
+                YardBoards.Signpost(t, new Vec3(2.6f, 0, 1.2f));
             // lobby.gd:156-165 _hard_walls: a 45 m player-only wall along the fence line (balloons top out at 8 m)
             m.WallIn(new Vec3(Y.X0, -2.0f, Y.Z0), new Vec3(Y.X1, 0, Y.Z1));
         }

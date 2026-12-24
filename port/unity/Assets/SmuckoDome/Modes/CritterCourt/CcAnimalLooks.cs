@@ -289,7 +289,7 @@ namespace SmuckoDome.Modes.CritterCourt
             {
                 if (part == null) continue;
                 double side = pos.X < 0f ? -1.0 : 1.0;
-                part.localRotation = GdSpace.EulerDegToUnity(rot + new Vec3(0, 0, (float)GdMath.RadToDeg(side * Math.Sin(t * 38.0) * 0.6)));
+                part.localRotation = GdSpace.EulerDegToUnity(rot + new Vec3(0, 0, (float)GdMath.RadToDeg(side * Math.Sin(t * 6.0) * 0.6)));
             }
             int i = 0;
             foreach (var (part, pos, rot) in look.Tags["leg"])

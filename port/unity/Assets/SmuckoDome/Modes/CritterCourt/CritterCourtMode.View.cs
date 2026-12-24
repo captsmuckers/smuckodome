@@ -37,7 +37,7 @@ namespace SmuckoDome.Modes.CritterCourt
 
     /// <summary>
     /// cc_ui.gd (card P4-CC-18): the widgets fed from your unpacked state: MAG rocket pips (gold ones first, the first one
-    /// dimmed while reloading), the refill bar, a red flash when you run dry, the last-life cone, and the YOU'RE A
+    /// dimmed while reloading), the refill bar, a red tint that fades when you run dry, the last-life cone, and the YOU'RE A
     /// &lt;ANIMAL&gt; banner for BANNER_T when you turn (IMGUI placeholder for the Control's _draw).
     /// </summary>
     public sealed class CcUi
@@ -102,8 +102,8 @@ namespace SmuckoDome.Modes.CritterCourt
             if (Human)
             {
                 float pw = 26, ph = 46, gap = 10, tw = Mag * pw + (Mag - 1) * gap, x0 = w * 0.5f - tw * 0.5f, y0 = h - 160;
-                bool flash = DryT > 0.0 && (T * 10.0) % 1.0 < 0.5;
-                GUI.color = flash ? new Color(1f, 0.3f, 0.25f, 0.45f) : new Color(0, 0, 0, 0.45f);
+                // (empty: it turns red once and fades back; it used to blink ten times a second, 2026-12-23)
+                GUI.color = Color.Lerp(new Color(0, 0, 0, 0.45f), new Color(0.6f, 0.14f, 0.1f, 0.45f), (float)(DryT / 0.9));
                 GUI.DrawTexture(new Rect(x0 - 12, y0 - 10, tw + 24, ph + 30), Texture2D.whiteTexture);
                 for (int i = 0; i < Mag; i++)
                 {
@@ -132,7 +132,7 @@ namespace SmuckoDome.Modes.CritterCourt
 
     /// <summary>
     /// game.gd client visuals (cards P4-CC-15 rockets / booms / turn spins, CC-16 court: golds, the Pen platform, edge and
-    /// warning ring, the Pen arrow, the reticle, the camera turn; CC-17 people: launchers, cones, the protection flash, the
+    /// warning ring, the Pen arrow, the reticle, the camera turn; CC-17 people: launchers, cones, the protection ring, the
     /// animal looks with their ticket and status, Animals.animate; CC-18 the fx rpcs, the widgets, prompt_for). The host
     /// ticks it with its server tick (Godot's _process at --fixed-fps), a client every rendered frame. Meshes only where
     /// something draws; the state the labs read (ArrowTarget, EdgeOn, Ui, the flying rockets, spins) always.
@@ -150,7 +150,7 @@ namespace SmuckoDome.Modes.CritterCourt
 
         sealed class Spin
         {
-            public int Pid, Kind, Last = -1;
+            public int Pid, Kind;
             public double T;
             public GameObject Node = null!;
             public string Text = "?";
@@ -178,6 +178,42 @@ namespace SmuckoDome.Modes.CritterCourt
         public bool EdgeOn, WarnOn;
         public Vec3? ReticleAt;
         GameObject? _arrow, _edge, _warn, _reticle;
+        float _warnShown;
+        readonly Dictionary<int, GameObject> _safe = new Dictionary<int, GameObject>();
+        static Mesh? _ringMesh;
+        static Material? _ringMat, _warnMat;
+
+        /// <summary>Who can't be hit yet: a flat gold ring round their feet, there all the time.</summary>
+        static GameObject SafeRing(Transform player)
+        {
+            if (_ringMesh == null)
+            {
+                const int N = 32;
+                var v = new Vector3[N * 2];
+                var n = new Vector3[N * 2];
+                var t = new int[N * 6];
+                for (int i = 0; i < N; i++)
+                {
+                    float a = i * Mathf.PI * 2f / N;
+                    v[i * 2] = new Vector3(Mathf.Cos(a) * 0.62f, 0, Mathf.Sin(a) * 0.62f);
+                    v[i * 2 + 1] = new Vector3(Mathf.Cos(a) * 0.76f, 0, Mathf.Sin(a) * 0.76f);
+                    n[i * 2] = n[i * 2 + 1] = Vector3.up;
+                    int j = (i + 1) % N;
+                    new[] { i * 2, j * 2, i * 2 + 1, i * 2 + 1, j * 2, j * 2 + 1 }.CopyTo(t, i * 6);
+                }
+                _ringMesh = new Mesh { name = "cc safe ring", vertices = v, normals = n, triangles = t };
+            }
+            if (_ringMat == null)
+                _ringMat = SmuckoDome.Game.World.Mats.Unlit(new Color(1f, 0.84f, 0.4f, 0.8f), "cc safe ring", true);
+            var g = new GameObject("cc_safe");
+            g.transform.SetParent(player, false);
+            g.transform.localPosition = new Vector3(0, (float)(PlayerBody.BodyH * -0.5) + 0.04f, 0);
+            g.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+            var r = g.AddComponent<MeshRenderer>();
+            r.sharedMaterial = _ringMat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return g;
+        }
         string _yawKey = "";
         double _clockCl;
         public string LastSpin = "";
@@ -374,7 +410,7 @@ namespace SmuckoDome.Modes.CritterCourt
             _timed.RemoveAll(t => t == null || !t.Step((float)dt));
             UpdateGolds();
             UpdatePeople(dt);
-            UpdatePenVisual();
+            UpdatePenVisual(dt);
             UpdatePenGoal();
             UpdateReticle();
             AimCamera();
@@ -382,7 +418,7 @@ namespace SmuckoDome.Modes.CritterCourt
             Ui.Tick(dt);
         }
 
-        /// <summary>game.gd:2383-2412 _tick_spins: the roulette over a turned player's head, then the animal.</summary>
+        /// <summary>game.gd:2383-2412 _tick_spins: a question mark over a turned player's head, then the animal.</summary>
         void TickSpins(double dt)
         {
             var keep = new List<Spin>();
@@ -395,12 +431,7 @@ namespace SmuckoDome.Modes.CritterCourt
                     s.Node.transform.position = (p.DrawnPosition + new Vec3(0, 1.5f, 0)).ToUnity();
                 if (s.T < 0.9)
                 {
-                    int step = (int)(s.T * 14.0);
-                    if (step != s.Last)
-                    {
-                        s.Last = step;
-                        s.Text = CcAnimals.StatsOf((step * 3 + s.Pid) % 8).Name + "?";
-                    }
+                    // ("?" stands there until it is decided: eight names raced by here, fourteen a second, 2026-12-23)
                 }
                 else if (s.T < 2.2)
                 {
@@ -443,7 +474,7 @@ namespace SmuckoDome.Modes.CritterCourt
 
         static bool HidesBody(CcPack st) => st.Form != 0 && !st.Beat && st.InPen;
 
-        /// <summary>game.gd:2917-2987 _update_people: launchers on humans, cones, the protection flash; animal looks instead of
+        /// <summary>game.gd:2917-2987 _update_people: launchers on humans, cones, the protection ring; animal looks instead of
         /// bodies, with their ticket ("1 UP") and status line.</summary>
         void UpdatePeople(double dt)
         {
@@ -476,7 +507,13 @@ namespace SmuckoDome.Modes.CritterCourt
                 }
                 else if (cone != null)
                     cone.SetActive(false);
-                bool bodyOn = !animal && !(st.Protected && now % 0.2f < 0.1f);
+                bool bodyOn = !animal;   // (who can't be hit stands in a ring of light: the body used to blink five times a second, 2026-12-23)
+                bool ringOn = st.Protected && !animal;
+                _safe.TryGetValue(pid, out var safe);
+                if (ringOn && safe == null && Draws)
+                    _safe[pid] = safe = SafeRing(p.transform);
+                if (safe != null)
+                    safe.SetActive(ringOn);
                 for (int i = 0; i < p.transform.childCount; i++)
                 {
                     var ch = p.transform.GetChild(i);
@@ -522,7 +559,7 @@ namespace SmuckoDome.Modes.CritterCourt
                 cur.Lz = drawn.Z;
                 CcAnimalLooks.Animate(cur.Look, now + pid, spd);
                 int act = st.Act;
-                cur.Look.Root.localScale = (act & 1) != 0 ? new Vector3(1.15f, 0.8f, 1.15f) : (act & 2) != 0 ? new Vector3(1, 0.92f + 0.05f * Mathf.Sin(now * 30f), 1.1f) : Vector3.one;
+                cur.Look.Root.localScale = (act & 1) != 0 ? new Vector3(1.15f, 0.8f, 1.15f) : (act & 2) != 0 ? new Vector3(1, 0.88f, 1.1f) : Vector3.one;   // (2, winding up: crouched and still)
                 foreach (var (sh, _, _) in cur.Look.Tags["shell"])
                     if (sh != null) sh.localScale = Vector3.one * ((act & 1) != 0 ? 1.35f : 1.0f);
                 cur.Ticket.SetActive(st.Ticket);
@@ -539,21 +576,31 @@ namespace SmuckoDome.Modes.CritterCourt
                 SetPenRadius(CR.PenR(S));
         }
 
-        /// <summary>game.gd:2594-2646 _update_pen_visual: the warning ring (blinking while the Pen is about to shrink) and the
+        /// <summary>game.gd:2594-2646 _update_pen_visual: the warning (it comes up once, stays while the Pen is about to shrink and fades) and the
         /// edge; the platform itself follows the state (OnState / SetPenRadius).</summary>
-        void UpdatePenVisual()
+        void UpdatePenVisual(double dt)
         {
             double r = Game.IsServer ? CR.PenR(S) : ClPenR;
             HostPen();
             var pen = CR.Pen + new Vec3(0, (float)CR.PenY + 0.03f, 0);
             if (_warn == null)
-                _warn = Prim(PrimitiveType.Cylinder, pen, new Vector3(1, 0.005f, 1), new Rgba(1f, 0.25f, 0.15f, 0.7f));
+            {
+                _warn = Prim(PrimitiveType.Cylinder, pen + new Vec3(0, 0.022f, 0), new Vector3(1, 0.005f, 1), new Rgba(1f, 0.25f, 0.15f, 0.7f));   // (over the yellow disc: whoever stands on it is who it is for)
+                if (_warn.GetComponentInChildren<MeshRenderer>() is MeshRenderer own)
+                {
+                    own.sharedMaterial = _warnMat = _warnMat != null ? _warnMat : SmuckoDome.Game.World.Mats.Lit(new Color(1f, 0.25f, 0.15f, 0.5f), "cc warning");   // (its own, see-through: it fades)
+                    own.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
             if (_edge == null)
                 _edge = Prim(PrimitiveType.Cylinder, pen + new Vec3(0, 0.01f, 0), new Vector3(1, 0.005f, 1), new Rgba(1f, 0.85f, 0.3f, 0.8f));
             _warn.transform.localScale = new Vector3((float)(r * 2.0), 1, (float)(r * 2.0));
             _edge.transform.localScale = new Vector3((float)(r * 2.0), 1, (float)(r * 2.0));
-            WarnOn = ClWarn && (_clockCl % 0.3) < 0.18;
-            _warn.SetActive(WarnOn);
+            WarnOn = ClWarn;   // (it blinked three times a second, 2026-12-23)
+            _warnShown = Mathf.MoveTowards(_warnShown, WarnOn ? 1f : 0f, (float)dt * (WarnOn ? 5f : 1.2f));   // (up in 0.2 s: in a stalemate the rules warn for only 0.4 s, every 3 s)
+            _warn.SetActive(_warnShown > 0f);
+            if (_warnShown > 0f && _warnMat != null)
+                _warnMat.SetColor("_BaseColor", new Color(1f, 0.25f, 0.15f, 0.5f * _warnShown));
         }
 
         /// <summary>game.gd:2441-2474 _update_pen_goal: in the Pen as an animal, the arrow floats over the nearest enemy animal

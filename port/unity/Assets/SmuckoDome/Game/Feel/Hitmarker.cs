@@ -32,6 +32,10 @@ namespace SmuckoDome.Game.Feel
         (double T, int Kind, string State)? _mk;
         readonly List<(Vec3 From, double T)> _arcs = new List<(Vec3, double)>();
         double _pulse = -10.0;
+        World.CalmLamp _mark;
+        float _markA;
+        int _markKind;
+        static int Rank(int kind) => kind == HeadKill ? 3 : kind == Kill ? 2 : kind == Head ? 1 : 0;
         public Func<double> Now = () => Time.realtimeSinceStartupAsDouble;
 
         /// <summary>hitmarker.gd window_for(rtt): the round trip plus MARGIN and one server tick.</summary>
@@ -133,21 +137,30 @@ namespace SmuckoDome.Game.Feel
                 return;
             float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f;
             double now = Now();
+            bool calm = Flashing.Reduced;
             if (TicksOn)
             {
-                float g = (float)Math.Max(4.0, SpreadPx) + (now - _pulse < 0.08 ? 3f : 0f);
+                float g = (float)Math.Max(4.0, SpreadPx) + (!calm && now - _pulse < 0.08 ? 3f : 0f);
                 var col = Dim ? new Color(1, 1, 1, 0.35f) : new Color(1, 1, 1, 0.85f);
                 Rect(cx - 1, cy - g - 7, 2, 7, col);
                 Rect(cx - 1, cy + g, 2, 7, col);
                 Rect(cx - g - 7, cy - 1, 7, 2, col);
                 Rect(cx + g, cy - 1, 7, 2, col);
             }
-            if (_mk != null && now - _mk.Value.T < 0.28)
+            // (Reduce flashing: hits in a row are one steady mark: it comes up in a moment, stays, and fades; while it's up its kind only rises,
+            // so the colour doesn't hop from shot to shot)
+            bool on = _mk != null && now - _mk.Value.T < 0.28;
+            if (Event.current.type == EventType.Repaint)
+                _markA = _mark.Step(on, Time.unscaledDeltaTime);
+            if (_mark.V <= 0f)
+                _markKind = Hit;
+            if (on)
+                _markKind = Rank(_mk!.Value.Kind) > Rank(_markKind) ? _mk.Value.Kind : _markKind;
+            if (calm ? _markA > 0f : on)
             {
-                var (_, kind, state) = _mk.Value;
+                int kind = calm ? _markKind : _mk!.Value.Kind;
                 var c = kind == Head || kind == HeadKill ? new Color(1f, 0.8f, 0.2f) : kind == Kill ? new Color(1f, 0.25f, 0.2f) : Color.white;
-                if (state == "pred")
-                    c.a = 0.45f;
+                c.a = calm ? 0.8f * _markA : _mk!.Value.State == "pred" ? 0.45f : 1f;
                 float s = kind == Kill || kind == HeadKill ? 10f : 7f;
                 for (int i = 2; i < s; i++)
                 {

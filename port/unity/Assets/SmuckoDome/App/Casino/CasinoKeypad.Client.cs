@@ -58,7 +58,7 @@ namespace SmuckoDome.App.Lobby
                 var mt = Screen.GetComponent<Renderer>().material;
                 mt.color = new Color(0.03f, 0.05f, 0.04f);
                 if (mt.HasProperty("_Smoothness"))
-                    mt.SetFloat("_Smoothness", 0.75f);
+                    mt.SetFloat("_Smoothness", 0.35f);   // (at 0.75 the room's lamps mirrored in it and washed the numbers out)
             }
             if (Bld.Draws)
             {
@@ -107,7 +107,7 @@ namespace SmuckoDome.App.Lobby
             foreach (char ch in LedText)
                 if (ch == '\n')
                     lines++;
-            _led.transform.localScale = Vector3.one * Math.Min(Math.Min(1f, _fit / Math.Max(0.001f, longest * em)), 1.6f / lines);
+            _led.transform.localScale = Vector3.one * Math.Min(Math.Min(1f, _fit / Math.Max(0.001f, longest * em)), (lines > 2 ? 1.25f : 1.6f) / lines);   // (three lines stood out over the top: poker's YOUR TURN)
         }
 
         /// <summary>keypad.gd:213-216 _flash_now.</summary>

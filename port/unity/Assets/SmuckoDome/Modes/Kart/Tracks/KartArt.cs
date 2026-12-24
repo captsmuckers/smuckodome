@@ -41,29 +41,57 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
             float Shape(ReadOnlySpan<float> p)
             {
-                float d = float.MaxValue;
+                float d = float.MaxValue;   // (squared: one root at the end)
                 bool inside = false;
                 int n = p.Length / 2;
                 for (int i = 0, j = n - 1; i < n; j = i++)
                 {
                     float ax = p[j * 2], ay = p[j * 2 + 1], bx = p[i * 2], by = p[i * 2 + 1];
-                    d = Mathf.Min(d, Line(ax, ay, bx, by, 0f));
+                    float vx = bx - ax, vy = by - ay, t = Mathf.Clamp01(((X - ax) * vx + (Y - ay) * vy) / (vx * vx + vy * vy));
+                    float dx = X - ax - vx * t, dy = Y - ay - vy * t, dd = dx * dx + dy * dy;
+                    if (dd < d)
+                        d = dd;
                     if ((ay > Y) != (by > Y) && X < (bx - ax) * (Y - ay) / (by - ay) + ax)
                         inside = !inside;
                 }
+                d = Mathf.Sqrt(d);
                 return inside ? -d : d;
             }
             public float Star(float x, float y, float r, int points = 5, float inner = 0.45f, float turn = 0f)
             {
+                // (well outside its points, or well inside its notches, only that matters: further off than any soft edge)
+                float far = Mathf.Sqrt((X - x) * (X - x) + (Y - y) * (Y - y)), out_ = far - Mathf.Max(r, r * inner), in_ = Mathf.Min(r, r * inner) * Mathf.Cos(Mathf.PI / points) - far;
+                if (out_ > Soft * 2f)
+                    return out_;
+                if (in_ > Soft * 2f)
+                    return -in_;
+                var way = Ways(points, turn);
                 Span<float> p = stackalloc float[points * 4];
                 for (int i = 0; i < points * 2; i++)
                 {
-                    float a = Mathf.PI * i / points + turn + Mathf.PI * 0.5f, q = i % 2 == 0 ? r : r * inner;
-                    p[i * 2] = x + Mathf.Cos(a) * q;
-                    p[i * 2 + 1] = y + Mathf.Sin(a) * q;
+                    float q = i % 2 == 0 ? r : r * inner;
+                    p[i * 2] = x + way[i * 2] * q;
+                    p[i * 2 + 1] = y + way[i * 2 + 1] * q;
                 }
                 return Shape(p);
             }
+            /// <summary>Which way a star's corners lie: the same for every point of a picture.</summary>
+            static float[] Ways(int points, float turn)
+            {
+                if (_ways != null && _waysOf == (points, turn))
+                    return _ways;
+                var w = new float[points * 4];
+                for (int i = 0; i < points * 2; i++)
+                {
+                    float a = Mathf.PI * i / points + turn + Mathf.PI * 0.5f;
+                    w[i * 2] = Mathf.Cos(a);
+                    w[i * 2 + 1] = Mathf.Sin(a);
+                }
+                _waysOf = (points, turn);
+                return _ways = w;
+            }
+            [ThreadStatic] static float[]? _ways;
+            [ThreadStatic] static (int, float) _waysOf;
             /// <summary>The chequered flag, cells of size s from (x0, y0).</summary>
             public Color Chequer(float s, float x0, float y0, Color a, Color b)
                 => ((Mathf.FloorToInt((X - x0) / s) + Mathf.FloorToInt((Y - y0) / s)) & 1) == 0 ? a : b;

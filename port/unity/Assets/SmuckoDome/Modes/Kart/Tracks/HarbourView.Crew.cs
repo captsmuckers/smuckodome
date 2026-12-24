@@ -398,6 +398,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 t.localRotation = Quaternion.Euler(x, y, z);
         }
 
+        static float Sq(float d) => d * d;
+
         void CrewFrame(double t, float now)
         {
             _karts.Clear();
@@ -411,7 +413,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float ph = h.K * 1.7f;
                 if (eye != null && (h.Slot == "drunk" || h.Slot == "smuggler" || h.Slot == "ghost_crew" || h.Slot == "rat" || h.Slot == "redcoat" || h.Slot == "ship_crew" || h.Slot == "captain"))
                 {   // (nobody that's a dot is drawn)
-                    bool seen = (Root.TransformPoint(h.Body.parent == Root ? h.Body.localPosition : Root.InverseTransformPoint(h.Body.position)) - eye.transform.position).sqrMagnitude < (h.Slot == "captain" ? 120f * 120f : 85f * 85f);
+                    bool seen = (Root.TransformPoint(h.Body.parent == Root ? h.Body.localPosition : Root.InverseTransformPoint(h.Body.position)) - eye.transform.position).sqrMagnitude < Sq((h.Slot == "captain" ? 120f : 85f) + (h.Body.gameObject.activeSelf ? 8f : 0f));   // (gone a good way farther off than it came: not in and out at the edge)
                     Shown(h.Body, seen);
                     if (!seen && h.Slot != "smuggler" && h.Slot != "redcoat" && h.Slot != "rat")
                         continue;
@@ -467,7 +469,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         double out_ = ManorMotion.Out(gun, t, 0.9, 2.2), len = sh.S1 - sh.S0;
                         float dir = h.At.X * 1f < 20f ? -1f : 1f, z = Mathf.Repeat(h.At.X + dir * (float)(KaboomMotion.Into(gun, t) < 0.0 ? 0.0 : (gun.Cycle(t) + ManorMotion.Smooth(0.6, 5.5, KaboomMotion.Into(gun, t))) * 9.0), (float)len - 12f) + 6f;
                         var p = Q(sh.S0 + z, h.At.Y, 4.0);
-                        h.Body.localPosition = U(p, HarbourTrack.GunDeckY + 6.6 + 1.12 + 0.05 * Math.Abs(Math.Sin(now * 15 + ph)) * out_);
+                        h.Body.localPosition = U(p, HarbourTrack.GunDeckY + 6.6 + 1.12 + 0.05 * Math.Abs(Math.Sin(now * (Calm.On ? 7.5 : 15) + ph)) * out_);
                         h.Body.localRotation = Along(Going(sh.S0 + z) * dir);
                         break;
                     }
@@ -512,7 +514,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     case "captain":
                         // shouting across the water, sword going
                         h.Body.localRotation = h.Face * Quaternion.Euler(8f * Mathf.Sin(now * 3f + ph), 10f * Mathf.Sin(now * 1.3f + ph), 0);
-                        Swing(h.ArmR, -115f + 40f * Mathf.Sin(now * (fire > 0.2f ? 9f : 4.2f) + ph), 14f * Mathf.Sin(now * 3f));
+                        Swing(h.ArmR, -115f + 40f * Mathf.Sin(Beat(h.Body, now, fire > 0.2f ? 9f : 4.2f) + ph), 14f * Mathf.Sin(now * 3f));
                         Swing(h.ArmL, -40f - 40f * Mathf.Max(0f, Mathf.Sin(now * 2.2f + ph + 2f)), 0f, -20f);
                         break;
                     case "gull": Gull(h, now, fire); break;
@@ -542,12 +544,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // four little flocks wheeling: over the fish market, both ships' masts, the bay; at the first gun they all go up, screaming
             var mid = (h.K % 4) switch { 0 => U(V(-6, 72), 11), 1 => U(V(-56, 76), 27), 2 => U(V(-60, 160), 34), _ => U(V(-20, -30), 15) };
             h.Busy = Mathf.MoveTowards(h.Busy, fire > 0.05f ? 1f : 0f, Time.deltaTime * (fire > 0.05f ? 0.9f : 0.12f));
-            float r = (6f + 9f * Hs(h.K, 1, 9751)) * (1f + 1.8f * h.Busy), sp = (0.35f + 0.25f * Hs(h.K, 2, 9751)) * (1f + 0.5f * h.Busy), a = now * sp * (h.K % 2 == 0 ? 1f : -1f) + h.K * 2.4f;
+            float r = (6f + 9f * Hs(h.K, 1, 9751)) * (1f + 1.8f * h.Busy), sp = (0.35f + 0.25f * Hs(h.K, 2, 9751)) * (1f + 0.5f * h.Busy), a = Beat(h.Body, now, sp) * (h.K % 2 == 0 ? 1f : -1f) + h.K * 2.4f;
             Vector3 P(float b) => mid + new Vector3(Mathf.Cos(b) * r, 3f * Mathf.Sin(b * 1.7f + h.K) + 5f * Hs(h.K, 3, 9751) + 16f * h.Busy, Mathf.Sin(b) * r * 0.8f);
             Vector3 p = P(a), q = P(a + (h.K % 2 == 0 ? 0.03f : -0.03f));
             h.Body.localPosition = p;
             h.Body.localRotation = Quaternion.LookRotation(q - p, Vector3.up) * Quaternion.Euler(0, 0, h.K % 2 == 0 ? 22f : -22f);
-            float flap = Mathf.Sin(now * (h.Busy > 0.3f ? 15f : 7f) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
+            float flap = Mathf.Sin(Beat(h.Body, now, h.Busy > 0.3f ? (Calm.On ? 12f : 15f) : 7f, 1) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }
@@ -570,7 +572,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var way = h.Body.localPosition - was;
             if (f > 0.05f && way.sqrMagnitude > 1e-6f)
                 h.Body.localRotation = Quaternion.Slerp(h.Body.localRotation, Quaternion.LookRotation(way, Vector3.up), 0.25f);
-            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * 24f + h.K) : -78f;
+            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * (Calm.On ? 6f : 24f) + h.K) : -78f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }

@@ -632,8 +632,8 @@ namespace SmuckoDome.Modes.BucketBrigade
                 var lp = node.transform.localPosition;
                 node.transform.localPosition = new Vector3(lp.x, (float)(0.04 + h * 0.5), lp.z);
                 double wb = ClWob[k];
-                node.transform.localRotation = Quat.CreateFromYawPitchRoll(0f, (float)(Math.Sin(tm * 17.0) * wb * 7.0 * Math.PI / 180.0),
-                    (float)(Math.Cos(tm * 13.0) * wb * 7.0 * Math.PI / 180.0)).ToUnity();
+                node.transform.localRotation = Quat.CreateFromYawPitchRoll(0f, (float)(Math.Sin(tm * 2.2) * wb * 7.0 * Math.PI / 180.0),
+                    (float)(Math.Cos(tm * 1.7) * wb * 7.0 * Math.PI / 180.0)).ToUnity();
                 var g = Gauge[k];
                 if (g != null)
                 {

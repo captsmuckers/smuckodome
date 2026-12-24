@@ -215,6 +215,7 @@ namespace SmuckoDome.App.Yard
         /// <summary>The balls in flight, drawn on the same arc as the server's (toys.gd _process).</summary>
         public void DrawTick(double dt)
         {
+            YardLayout.Gear?.Frame(Mode.Game, (float)dt);
             if (_blobs.Count == 0)
                 return;
             foreach (var id in new List<int>(_blobs.Keys))

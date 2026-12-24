@@ -44,7 +44,7 @@ namespace SmuckoDome.Modes.Elevator
                 How = new[]
                 {
                     "It tips toward the weight and you slide downhill: crowd a side to tip a rival off, {slap} to shove them over the edge.",
-                    "Step off cracked and glowing tiles, {jump} the low beam, stay out of the middle when the trap door shakes.",
+                    "Step off cracked and glowing tiles, {jump} the low beam, stay out of the middle when the trap door shakes or sinks.",
                     "Out? {grab} a pie, {slap} throws it: 2 hits on riders and you're back on (once). Aim at a DOOM button and {grab} to send a hijink down.",
                     "Ends when one rider is left. Still a crowd at G: SUDDEN DEATH, the floor falls apart until one is left.",
                 },
@@ -486,6 +486,7 @@ namespace SmuckoDome.Modes.Elevator
 
         public override void ServerTick(double dt)
         {
+            Rl.Still = SmuckoDome.Game.Feel.Flashing.Reduced;   // (the host's setting: the platform is one for all. Off: it rattles as it speeds up, and what's about to go shakes)
             base.ServerTick(dt);
             if (Lab.StartsWith("elev", StringComparison.Ordinal) && !_labStarted)
             {

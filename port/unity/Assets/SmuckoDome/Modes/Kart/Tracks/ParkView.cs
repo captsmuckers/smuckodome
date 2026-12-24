@@ -123,6 +123,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             mesh.SetUVs(0, uv);
             mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
+            SmuckoDome.Game.World.MeshCheck.Heal(mesh);
             _sky = RockMesh.Put(Root, "sky", mesh, m, false)?.transform;
         }
 

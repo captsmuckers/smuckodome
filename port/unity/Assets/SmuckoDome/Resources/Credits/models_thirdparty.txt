@@ -8,4 +8,4 @@ Casino and bar models in the Unity build (Creative Commons Attribution 4.0, CC B
 
 Dartboard (LILITH'S and the Rec Room): "Dartboard" by Poly Haven (polyhaven.com), Creative Commons Zero (CC0).
 The yard's barrels, chairs, crates, lamps, tools and other odds and ends (barrel_stove, boombox, plastic_monobloc_chair_01, wooden_picnic_table, metal_tool_chest and more): Poly Haven (polyhaven.com), Creative Commons Zero (CC0).
-Lettering in the lounge: Noto Serif Display Bold, Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1.
+Lettering in the lounge and on the big playing cards: Noto Serif Display Bold, Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1.

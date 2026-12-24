@@ -240,6 +240,8 @@ namespace SmuckoDome.Core.Net
 
         /// <summary>Ticks that found the queue empty and repeated the last input.</summary>
         public int Starved { get; private set; }
+        /// <summary>How many ticks in a row up to now had only the last input again (0: this tick's is new).</summary>
+        public int Stale { get; private set; }
         /// <summary>Inputs dropped because the queue was too long.</summary>
         public int Overflowed { get; private set; }
         /// <summary>The sequence of the input applied last (echoed to the owner in OwnStateMsg).</summary>
@@ -279,9 +281,13 @@ namespace SmuckoDome.Core.Net
             {
                 f = _last;
                 if (_any)
+                {
                     Starved++;
+                    Stale++;
+                }
                 return _any;
             }
+            Stale = 0;
             f = _q[0];
             _q.RemoveAt(0);
             _last = f;

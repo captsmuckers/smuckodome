@@ -26,6 +26,8 @@ namespace SmuckoDome.BartenderCli
             readonly double _k;
             public int Calls;
             public long Chars;
+            /// <summary>Seconds in the model, all calls (unscaled).</summary>
+            public double Seconds;
             /// <summary>Every line call as "body TAB answer" (--calls=file), to replay a prompt with a change.</summary>
             readonly TextWriter? _dump;
             public Scaled(ILlm llm, double k, TextWriter? dump) { _llm = llm; _k = k; _dump = dump; }
@@ -33,8 +35,12 @@ namespace SmuckoDome.BartenderCli
             {
                 Calls++;
                 if (stream)
-                    Chars += bodyJson.Length;
+                {
+                    int bias = bodyJson.IndexOf("\"logit_bias\"", StringComparison.Ordinal);   // (not read by the model)
+                    Chars += bias < 0 ? bodyJson.Length : bias;
+                }
                 var r = await _llm.ChatAsync(bodyJson, stream, ct).ConfigureAwait(false);
+                Seconds += r.TotalS;
                 if (stream)
                     _dump?.WriteLine(bodyJson.Replace("\n", " ") + "\t" + r.Text.Replace("\n", " "));
                 return new LlmResult(r.Text, r.TtftS * _k, r.TotalS * _k);
@@ -53,7 +59,7 @@ namespace SmuckoDome.BartenderCli
             using var tsv = outPath == "" ? null : new StreamWriter(outPath) { AutoFlush = true };
 
             BartenderBrain? brain = null;
-            string name = "", last = "";
+            string name = "", last = "", who = "Vinny";
             long chips = 0, tab = 0;
             int n = 0, moved = 0, stuck = 0, on = 0, lost = 0, retries = 0, turns = 0, fallbacks = 0;
             var subjects = new List<Regex>();
@@ -62,11 +68,13 @@ namespace SmuckoDome.BartenderCli
                 string l = raw.Trim();
                 if (l == "" || l[0] == '#')
                     continue;
-                if (l.StartsWith("== ", StringComparison.Ordinal))
+                if (l.StartsWith("== ", StringComparison.Ordinal) || l.StartsWith("=+ ", StringComparison.Ordinal))
                 {
                     name = l.Substring(3);
                     n++;
-                    brain = new BartenderBrain(llm, persona, new GodotRng(seed * 1000 + n));
+                    if (l[1] == '=' || brain == null)
+                        brain = new BartenderBrain(llm, persona, new GodotRng(seed * 1000 + n));
+                    who = l[1] == '+' ? name : "Vinny";
                     subjects.Clear();
                     (last, chips, tab) = ("", 400, 0);
                     if (only == "" || name.Contains(only))
@@ -81,7 +89,7 @@ namespace SmuckoDome.BartenderCli
                     subjects.Add(new Regex(@"\b(?:" + text + @")\b", RegexOptions.IgnoreCase));
                     continue;
                 }
-                var r = brain!.RespondAsync("Vinny", text, new BarState { Chips = chips, LastOrder = last, Tab = tab }, CancellationToken.None).Result;
+                var r = brain!.RespondAsync(who, text, new BarState { Chips = chips, LastOrder = last, Tab = tab }, CancellationToken.None).Result;
                 string drinks = "";
                 foreach (int d in Ordered(r, text, last))
                 {
@@ -117,7 +125,7 @@ namespace SmuckoDome.BartenderCli
                 tsv?.WriteLine(string.Join("\t", name, l[0], text, r.Action, r.Mood, drinks, r.Say, verdict, r.Retries, string.Join("; ", r.RetryWhy), r.Fallback, string.Join(" | ", r.Rejected)));
             }
             Console.WriteLine("\nTALKS " + n + ", turns " + turns + "; moved on " + moved + ", stuck " + stuck + " (" + Pct(stuck, moved) + "); still on it " + on + ", no word of it " + lost
-                + " (" + Pct(lost, on) + "); retries " + retries + ", scripted " + fallbacks + "; LLM calls " + llm.Calls + ", line prompt " + llm.Chars / Math.Max(1, llm.Calls - turns) + " chars");
+                + " (" + Pct(lost, on) + "); retries " + retries + ", scripted " + fallbacks + "; LLM calls " + llm.Calls + ", line prompt " + llm.Chars / Math.Max(1, llm.Calls - turns) + " chars, " + (llm.Seconds / Math.Max(1, turns)).ToString("0.00", CultureInfo.InvariantCulture) + " s a reply");
             return 0;
         }
 

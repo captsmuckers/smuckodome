@@ -187,7 +187,8 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>A llama-server /v1/chat/completions body: JSON-schema constrained, thinking off, prompt cache on,
         /// a fixed slot per call kind so each prefix stays cached.</summary>
-        public static string ChatBody(string system, string user, GdDict<string, object?> schema, double temperature, int maxTokens, bool stream, int slot)
+        public static string ChatBody(string system, string user, GdDict<string, object?> schema, double temperature, int maxTokens, bool stream, int slot,
+            IReadOnlyList<KeyValuePair<string, double>>? bias = null)
         {
             var body = new GdDict<string, object?>
             {
@@ -209,6 +210,13 @@ namespace SmuckoDome.Core.Bartender
                 ["chat_template_kwargs"] = new GdDict<string, object?> { ["enable_thinking"] = false },
                 ["stream"] = stream,
             };
+            if (bias != null && bias.Count > 0)
+            {
+                var l = new List<object?>();
+                foreach (var kv in bias)
+                    l.Add(new List<object?> { kv.Key, System.Math.Round(kv.Value, 2) });
+                body["logit_bias"] = l;   // (llama-server: how likely a token is; the model never reads it)
+            }
             return Json.Write(body);
         }
     }

@@ -29,8 +29,40 @@ namespace SmuckoDome.Game.World
             if (!Build.Draws || string.IsNullOrEmpty(name))
                 return null;
             if (!_cache.TryGetValue(name, out var p))
+            {
                 _cache[name] = p = Resources.Load<GameObject>(ResourceDir + name);
+                Flames(p);
+            }
             return p;
+        }
+
+        /// <summary>The packs' candle flames: their shaders' own speed is kept, and with Reduce flashing they burn slowly (<see cref="FlameSpeeds"/>).</summary>
+        static void Flames(GameObject? p)
+        {
+            if (p == null)
+                return;
+            foreach (var r in p.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null)
+                        continue;
+                    string prop = m.HasProperty("_FlickerSpeed") ? "_FlickerSpeed" : m.HasProperty("_FlickerSeed") && m.HasProperty("_Speed") ? "_Speed" : "";
+                    if (prop != "" && !_flames.Exists(f => f.M == m))
+                        _flames.Add((m, prop, m.GetFloat(prop), prop == "_Speed" ? 0.6f : 1f));
+                }
+            FlameSpeeds();
+        }
+
+        /// <summary>(material, its speed's name, the pack's speed, the calm one at most)</summary>
+        static readonly List<(Material M, string Prop, float Own, float Calm)> _flames = new List<(Material, string, float, float)>();
+
+        static Models() => UI.UserSettings.Changed += FlameSpeeds;
+
+        static void FlameSpeeds()
+        {
+            foreach (var (m, prop, own, calm) in _flames)
+                if (m != null)
+                    m.SetFloat(prop, Feel.Flashing.Reduced ? Mathf.Min(own, calm) : own);
         }
 
         /// <summary>models.gd fit_scale: the scale that fits bounds size b into fit (axes &lt;= 0 are free); uniform (the

@@ -8,6 +8,10 @@ namespace SmuckoDome.Core.Modes.BigRick
     // spitting, human snacks thrown into the mouth.
     public static partial class RickRules
     {
+        /// <summary>True in the game (the owner's safety rule: nothing trembles): somebody in his hand hangs still. False: the
+        /// GDScript's shaking, which the golden tests compare.</summary>
+        public static bool Still;
+
         static string Upper(RickWorld w, int pid) => PNameOf(w.R, pid).ToUpperInvariant();
 
         /// <summary>game.gd:2829-2840 _grab_player.</summary>
@@ -49,7 +53,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             double k = GdMath.Clamp(h.T / h.TT, 0.0, 1.0);
             Vector3 hand = RickRig.Hand(s);
             Vector3 at = hand.Lerp(MouthPos(s) + RickRig.Forward(s) * 0.8f, GdMath.SmoothStep(0.75, 1.0, k));
-            p.Pos = at + GdVec.Up * 0.1f + new Vector3((float)Math.Sin(s.Now * 17.0), 0, (float)Math.Cos(s.Now * 13.0)) * 0.08f * (h.Wr > 0 ? 1f : 0f);
+            p.Pos = at + GdVec.Up * 0.1f + new Vector3((float)Math.Sin(s.Now * 17.0), 0, (float)Math.Cos(s.Now * 13.0)) * 0.08f * (h.Wr > 0 && !Still ? 1f : 0f);
             if (h.Hits >= RescueHits)
                 DropHeld(w, true);
             else if (k >= 1.0)

@@ -362,7 +362,7 @@ namespace SmuckoDome.Game.Entities
             if (SitClips() != null && _seated)
             {
                 var pb = Rig != null ? Rig.GetComponentInParent<PlayerBody>() : null;
-                if (pb == null || pb.SeatedIn == null)
+                if (pb == null || pb.RidingIn == null)
                     want = 1f;
             }
             float dt = Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f;
@@ -440,7 +440,7 @@ namespace SmuckoDome.Game.Entities
                 {
                     if (_rider == null)
                         _rider = Rig.GetComponentInParent<PlayerBody>();
-                    if (_rider == null || _rider.SeatedIn == null)
+                    if (_rider == null || _rider.RidingIn == null)
                         w *= Mathf.InverseLerp(0.35f, 0.65f, Rig.Holder.up.y);
                 }
                 want = Mathf.Max(0f, hip.position.y - _kHips.position.y) * w;

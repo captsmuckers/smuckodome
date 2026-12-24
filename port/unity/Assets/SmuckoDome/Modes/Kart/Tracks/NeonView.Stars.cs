@@ -172,9 +172,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _shoe[k].localPosition = sole;
                 _shoe[k].localRotation = Quaternion.LookRotation(south) * Quaternion.Euler(Mathf.Clamp(lift * 9f, 0f, 38f), 0, 0);
                 bool lit = _steps.Cycle(t) % 2 == k && st == KartHazardState.Active;
-                Shown(_tread[k], lit);
-                _tread[k].localPosition = U(p);
-                _tread[k].localScale = new Vector3(1f, 1f, 1f);
+                float there = Calm.Level(_tread[k], lit ? 1f : 0f);
+                Shown(_tread[k], there > 0.02f);
+                if (lit)
+                    _tread[k].localPosition = U(p);
+                _tread[k].localScale = new Vector3(there, 1f, there);
             }
             // the arms: one out along the beat, the other to her hat; on every other step, a kiss
             float cyc = Mathf.Repeat((float)(t / 8.0), 1f) * 8f;
@@ -204,7 +206,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Shown(_heart, fly > 0f && fly < 1f);
             _heart.localPosition = hips + Vector3.up * (10f - 3f * fly) + south * (6f + 22f * fly) + east * 2f * Mathf.Sin(fly * 9f);
             _heart.localRotation = Quaternion.LookRotation(south);
-            _heart.localScale = Vector3.one * (0.6f + 1.4f * Mathf.Clamp01(fly));
+            _heart.localScale = Vector3.one * (Calm.On ? Mathf.Max(0.01f, 2f * Mathf.Sin(Mathf.Clamp01(fly) * Mathf.PI)) : 0.6f + 1.4f * Mathf.Clamp01(fly));
         }
 
         // ------------------------------------------------------------------ the dragon

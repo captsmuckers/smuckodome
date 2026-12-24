@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -24,6 +25,7 @@ namespace SmuckoDome.Editor
         static void Dusk(GameObject g)
         {
             Directory.CreateDirectory(GenDir + "yard");
+            var made = new Dictionary<string, Material>();   // (a tree's three versions share their materials: one copy for them all)
             foreach (var r in g.GetComponentsInChildren<Renderer>(true))
             {
                 var ms = r.sharedMaterials;
@@ -32,17 +34,26 @@ namespace SmuckoDome.Editor
                     if (ms[i] == null)
                         continue;
                     var path = GenDir + "yard/" + ms[i].name + "_dusk.mat";
-                    AssetDatabase.DeleteAsset(path);
-                    var m = new Material(ms[i]) { name = ms[i].name + "_dusk" };
+                    if (made.TryGetValue(path, out var had))
+                    {
+                        ms[i] = had;
+                        continue;
+                    }
+                    bool fresh = AssetDatabase.LoadAssetAtPath<Material>(path) == null;   // (another tree's too: kept, or its copy would be gone)
+                    var m = fresh ? new Material(ms[i]) { name = ms[i].name + "_dusk" } : AssetDatabase.LoadAssetAtPath<Material>(path);
+                    m.CopyPropertiesFromMaterial(ms[i]);
                     foreach (var c in new[] { "_TopColor", "_BottomColor", "_Top_Color", "_Bottom_Color" })
                         if (m.HasProperty(c))
                         {
                             var k = m.GetColor(c);
                             float v = k.grayscale;
-                            m.SetColor(c, Color.Lerp(new Color(v, v, v, k.a), k, 0.6f) * new Color(0.3f, 0.36f, 0.42f, 1f));
+                            m.SetColor(c, Color.Lerp(new Color(v, v, v, k.a), k, 0.6f) * new Color(0.42f, 0.5f, 0.55f, 1f));
                         }
-                    AssetDatabase.CreateAsset(m, path);
-                    ms[i] = m;
+                    if (fresh)
+                        AssetDatabase.CreateAsset(m, path);
+                    else
+                        EditorUtility.SetDirty(m);
+                    ms[i] = made[path] = m;
                 }
                 r.sharedMaterials = ms;
             }

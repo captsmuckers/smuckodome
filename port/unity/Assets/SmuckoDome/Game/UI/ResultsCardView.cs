@@ -604,7 +604,7 @@ namespace SmuckoDome.Game.UI
                 lbl.text = "+" + n;
                 lbl.style.color = n < row.Pay ? S.Ink : PayInk;
                 coin.style.translate = new Translate(0, -bounce);
-                setLand(land, 0.6, 5, 3.5f, 6f, 22f, 3.0);
+                setLand(land, Feel.Flashing.Reduced ? 1.4 : 0.6, 5, 3.5f, 6f, 22f, Feel.Flashing.Reduced ? 0.8 : 3.0);
             });
         }
 
@@ -1037,6 +1037,9 @@ namespace SmuckoDome.Game.UI
             _cards.AddRange(loosePieces);
         }
 
+        /// <summary>The ribbon's letters: 50, smaller for a long word, so that ribbon and ends stay on the card (560 at least).</summary>
+        public static int HeadSize(string head) => head.Length <= 12 ? 50 : Mathf.Max(30, 50 * 12 / head.Length);
+
         /// <summary>:681-743 Header: the game's name + its format chip, the big result ribbon growing in, the sub chip.</summary>
         VisualElement Header()
         {
@@ -1081,6 +1084,7 @@ namespace SmuckoDome.Game.UI
             var tailsAndBox = new VisualElement { pickingMode = PickingMode.Ignore };
             tailsAndBox.style.flexDirection = FlexDirection.Row;
             tailsAndBox.style.alignItems = Align.Center;
+            tailsAndBox.style.flexShrink = 0;   // (squeezed, its end lay over the last letters: MATCH ENDED EAR_Y)
             tailsAndBox.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
             var dark = col * 0.75f;
             dark.a = 1f;
@@ -1103,7 +1107,8 @@ namespace SmuckoDome.Game.UI
             var hb = S.Pad(S.Box(new VisualElement { name = "head_box" }, col, 10, 4, 6), 35, 2);
             hb.style.height = 66;
             hb.style.justifyContent = Justify.Center;
-            var hl = Txt(d.Head, 50, Color.white, 10, "head");
+            hb.style.flexShrink = 0;
+            var hl = Txt(d.Head, HeadSize(d.Head), Color.white, 10, "head");
             hl.style.position = Position.Relative;
             hb.Add(hl);
             tailsAndBox.Add(hb);
@@ -1207,7 +1212,7 @@ namespace SmuckoDome.Game.UI
                         n.text = "+" + v;
                         n.style.color = land > 0.0 ? PayInk : S.Ink;
                         coinE.style.translate = new Translate(0, -bounce);
-                        setLand(land, 0.7, 6, 4f, 5f, 30f, 2.0);
+                        setLand(land, Feel.Flashing.Reduced ? 1.4 : 0.7, 6, 4f, 5f, 30f, Feel.Flashing.Reduced ? 0.8 : 2.0);
                     });
                     x = 250 + 16;
                 }

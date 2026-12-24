@@ -460,7 +460,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             deep.SetTexture("_EmissionMap", deep.GetTexture("_BaseMap"));
             var clear = Mats.Lit(new Color(0.75f, 0.97f, 1f, 0.42f), "snow_pane");
             clear.SetTexture("_BaseMap", IcePic());
-            var crust = new RockMesh();
             clear.SetFloat("_Smoothness", 0.96f);
             var things = new WildMesh();
             int n = _hall.C.Count;
@@ -490,7 +489,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 // (it stands across the wall itself: its head, or its bow, out in the hall, the rest of it still in the ice)
                 things.At = Matrix4x4.TRS(U(Out(im, q == 1 ? 2.2 : 2.1), N.Land.ProfAt(_hall.S[im]) + (q == 1 ? 0.8 : 0.0)),
                     Along(Going(_hall.S[im]) * (q == 2 ? -1f : 1f)) * Quaternion.Euler(q == 1 ? 6f : 0f, (q == 2 ? 1f : -1f) * (q == 1 ? 24f : 62f), q == 1 ? 9f : 3f), Vector3.one * (q == 1 ? 1.12f : 1.6f));
-                Crusted(crust, i0, i1, w, q);
+                Crusted(i0, i1, w, q);
                 if (q == 1)
                     Longship(things);
                 else
@@ -500,7 +499,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Put(Root, "frozen", things, Bright(2.8f), false);
             Window(pane);
             pane.Commit(Root, "panes", clear, false);
-            crust.Commit(Root, "crust", _ice, false);
         }
 
         /// <summary>Clear ice where the wall's own isn't: the same facets, so it's all one face, and seen through only just.</summary>
@@ -521,8 +519,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
         }
 
+        readonly List<(Transform T, Vector3 Mid, float R)> _shards = new List<(Transform, Vector3, float)>();
+
+        void ShardFrame()
+        {
+            foreach (var (t, mid, r) in _shards)
+            {
+                float k = Mathf.Max(0.001f, SoftPuff.Near(Root.TransformPoint(t.localPosition + mid), r));
+                if (Mathf.Abs(t.localScale.x - k) > 0.001f)
+                    t.localScale = Vector3.one * k;
+            }
+        }
+
         /// <summary>Where it comes out of the wall: shards and lumps of ice grown over it, thickest at its foot.</summary>
-        void Crusted(RockMesh m, int i0, int i1, (float F, float Half, float High, float Deep) w, int q)
+        void Crusted(int i0, int i1, (float F, float Half, float High, float Deep) w, int q)
         {
             for (int k = 0; k < (q == 1 ? 74 : 46); k++)
             {
@@ -533,10 +543,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 bool foot = k % 3 != 0;
                 float r = foot ? (q == 1 ? 0.7f + 1.5f * Hs(k, q + 9, 8411) : 0.5f + 0.8f * Hs(k, q + 9, 8411)) : 0.5f + 0.6f * Hs(k, q + 9, 8411);
                 double y = N.Land.ProfAt(_hall.S[i]);
+                var m = new RockMesh();
+                float high = foot ? 1.4f + r * (0.8f + 1.6f * Hs(k, q + 17, 8411)) : 1.2f + 2.6f * r;
+                Vector3 at = foot ? U(p + into * (0.4f + 2.4f * Hs(k, q + 13, 8411)), y - 1.0) : U(p + into * (0.5f + 1.2f * up), y + w.High * (0.62f + 0.3f * up));
                 if (foot)
-                    m.Butte(U(p + into * (0.4f + 2.4f * Hs(k, q + 13, 8411)), y - 1.0), r, r * 0.8f, 1.4f + r * (0.8f + 1.6f * Hs(k, q + 17, 8411)), k * 53f, k, 5 + k % 3, 0.35f);
+                    m.Butte(Vector3.zero, r, r * 0.8f, high, k * 53f, k, 5 + k % 3, 0.35f);
                 else   // (icicles off its brow)
-                    m.Spike(U(p + into * (0.5f + 1.2f * up), y + w.High * (0.62f + 0.3f * up)), 0.16f + 0.12f * r, 1.2f + 2.6f * r, k, 6);
+                    m.Spike(Vector3.zero, 0.16f + 0.12f * r, high, k, 6);
+                // (each by itself: the camera swings through them behind a kart by the wall, so they shrink away before the lens: ShardFrame)
+                if (m.Commit(Root, "crust", _ice, false) is GameObject g)
+                {
+                    g.transform.localPosition = at;
+                    _shards.Add((g.transform, Vector3.up * (foot ? high * 0.5f : -high * 0.5f), Mathf.Max(r, high * 0.5f)));
+                }
             }
         }
 

@@ -38,6 +38,34 @@ namespace SmuckoDome.App.Lobby
             return Math.Abs(d.X) < CasinoRoom.StageSize.X * 0.5f && Math.Abs(d.Z) < CasinoRoom.StageSize.Z * 0.5f && d.Y > 0.2f && d.Y < 2.5f;
         }
 
+        /// <summary>A zinc bucket full of tomatoes for whoever sings (over the plain cylinder's collider).</summary>
+        void BucketLook(Vec3 at)
+        {
+            if (!Bld.Draws)
+                return;
+            var k = new KitBuilder(Root, at, default, "tomato bucket");
+            k.Turn(CasinoKit.Steel, new[] { new Vector2(0.215f, 0f), new Vector2(0.222f, 0.012f), new Vector2(0.226f, 0.05f), new Vector2(0.250f, 0.21f), new Vector2(0.257f, 0.215f), new Vector2(0.257f, 0.235f), new Vector2(0.253f, 0.24f), new Vector2(0.283f, 0.435f), new Vector2(0.297f, 0.440f), new Vector2(0.297f, 0.458f), new Vector2(0.283f, 0.462f), new Vector2(0.272f, 0.455f), new Vector2(0.262f, 0.38f), new Vector2(0f, 0.36f) }, default, default, 36);
+            foreach (float s in new[] { -1f, 1f })
+                k.Box(CasinoKit.Steel, new Vec3(0.022f, 0.06f, 0.05f), new Vec3(s * 0.289f, 0.405f, 0), 0.006f);
+            var hang = new List<Vec3>();
+            for (int i = 0; i <= 14; i++)
+            {
+                float a = Mathf.PI * i / 14f;
+                hang.Add(new Vec3(Mathf.Cos(a) * 0.300f, 0.405f - Mathf.Sin(a) * 0.17f, 0.02f + Mathf.Sin(a) * 0.245f));
+            }
+            k.Bar(CasinoKit.Steel, hang, 0.011f, 0.011f, false, 8);
+            var ripe = new[] { CasinoKit.Lacquer(new Rgba(0.62f, 0.05f, 0.03f)), CasinoKit.Lacquer(new Rgba(0.70f, 0.11f, 0.03f)), CasinoKit.Lacquer(new Rgba(0.54f, 0.03f, 0.03f)) };
+            var stalk = CasinoKit.Lacquer(new Rgba(0.07f, 0.22f, 0.05f));
+            var rng = new System.Random(5);
+            for (int i = 0; i < 13; i++)
+            {
+                float a = i * 2.399f, d = i == 0 ? 0f : 0.058f * Mathf.Sqrt(i), r = 0.060f + 0.012f * (float)rng.NextDouble(), y = 0.445f + (i < 5 ? 0.055f : 0f) + 0.012f * (float)rng.NextDouble();
+                k.Ball(ripe[i % 3], r, new Vec3(Mathf.Cos(a) * d, y, Mathf.Sin(a) * d), 0.86f, 18);
+                k.Rod(stalk, 0.006f, 0.022f, new Vec3(Mathf.Cos(a) * d, y + r * 0.86f + 0.004f, Mathf.Sin(a) * d), new Vec3(14f, 0, -12f), 0.001f, 6);
+            }
+            k.Done();
+        }
+
         /// <summary>stage.gd:28-40 build: a step up, the tomato bucket, the spotlight (where something draws).</summary>
         public override void Build()
         {
@@ -45,8 +73,11 @@ namespace SmuckoDome.App.Lobby
             var sz = CasinoRoom.StageSize;
             // stage.gd:30 echo_zone: voices on the stage get a hall echo (the lobby mode owns it)
             Casino.Mode.EchoZone(L.At(st + new Vec3(0, 1.5f, 0)), new Vec3(sz.X, 3.0f, sz.Z), 0.7);
-            Bld.Box(Root, new Vec3(2.0f, 0.2f, 0.5f), L.At(st + new Vec3(0, 0.1f, sz.Z * 0.5f + 0.25f)), new Rgba(0.22f, 0.2f, 0.26f));
-            Bld.Cyl(Root, 0.3, 0.5, L.At(st + new Vec3(sz.X * 0.5f + 0.6f, 0.25f, sz.Z * 0.5f + 0.4f)), new Rgba(0.75f, 0.75f, 0.8f));
+            Bld.Box(Root, new Vec3(2.0f, 0.2f, 0.5f), L.At(st + new Vec3(0, 0.1f, sz.Z * 0.5f + 0.25f)), new Rgba(0.22f, 0.2f, 0.26f)).Unseen();
+            CasinoRoom.StageStep(Root, L.At(st + new Vec3(0, 0, sz.Z * 0.5f + 0.25f)));
+            var bucket = L.At(st + new Vec3(sz.X * 0.5f + 0.6f, 0, sz.Z * 0.5f + 0.4f));
+            Bld.Cyl(Root, 0.3, 0.5, bucket + new Vec3(0, 0.25f, 0), new Rgba(0.75f, 0.75f, 0.8f)).Unseen();
+            BucketLook(bucket);
             if (Bld.Draws && !Casino.Game.Roster.Dedicated)
             {
                 var go = new GameObject("StageSpot");
@@ -139,7 +170,24 @@ namespace SmuckoDome.App.Lobby
         {
             On = m.On;
             if (Spot != null)
-                Spot.intensity = m.On ? 6f : 0f;
+                CalmSpot.On(Spot, m.On ? 6f : 0f);
         }
+    }
+
+    /// <summary>Brings a lamp to its level: like a switch, or with Reduce flashing over 1.2 seconds.</summary>
+    sealed class CalmSpot : UnityEngine.MonoBehaviour
+    {
+        UnityEngine.Light _l = null!;
+        float _want, _rate;
+
+        public static void On(UnityEngine.Light l, float want)
+        {
+            var c = l.TryGetComponent<CalmSpot>(out var had) ? had : l.gameObject.AddComponent<CalmSpot>();
+            c._l = l;
+            c._want = want;
+            c._rate = UnityEngine.Mathf.Max(0.01f, UnityEngine.Mathf.Abs(want - l.intensity)) / (SmuckoDome.Game.Feel.Flashing.Reduced ? 1.2f : 0.05f);
+        }
+
+        void Update() => _l.intensity = UnityEngine.Mathf.MoveTowards(_l.intensity, _want, _rate * UnityEngine.Time.deltaTime);
     }
 }

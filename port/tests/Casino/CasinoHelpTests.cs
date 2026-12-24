@@ -12,7 +12,7 @@ namespace SmuckoDome.Core.Tests.Casino
         {
             var c = Help.Card(item.In.Str("tid"));
             return new { id = c.Id, title = c.Title, team = c.Team, goal = c.Goal, how = c.How, tip = c.Tip };
-        });
+        }, names: Renamed.Casino);
 
         [Test]
         public void Data() => Golden.Run("casino", "help_data", item => new
@@ -20,6 +20,6 @@ namespace SmuckoDome.Core.Tests.Casino
             casino = new { title = Help.Casino.Name, goal = Help.Casino.Goal, how = Help.Casino.How, tip = Help.Casino.Tip },
             foot = Help.Foot,
             table_ids = Help.Tables.Keys(),
-        });
+        }, names: Renamed.Casino);
     }
 }

@@ -28,18 +28,36 @@ namespace SmuckoDome.Core.Tests.Net
         }
 
         [Test]
-        public void TheHostsReaderRefusesThem()
+        public void TheHostsReaderTakesThemAsNothingAndReadsOn()
         {
             foreach (double v in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
             {
                 var w = new NetWriter();
                 w.Float((float)v);
-                Assert.Throws<InvalidOperationException>(() => new NetReader(w.ToSegment(), finite: true).Float());
+                w.Int(7);
+                var r = new NetReader(w.ToSegment(), finite: true);
+                Assert.AreEqual(0f, r.Float());
+                Assert.AreEqual(7, r.Int(), "the rest counts");
+                Assert.AreEqual(1, r.NotNumbers);
                 Assert.AreEqual((float)v, new NetReader(w.ToSegment()).Float(), "a client's own reader takes the host's as before");
                 w.Reset();
                 w.Var(v);
-                Assert.Throws<InvalidOperationException>(() => new NetReader(w.ToSegment(), finite: true).Var());
+                Assert.AreEqual(0.0, new NetReader(w.ToSegment(), finite: true).Var());
                 Assert.AreEqual(v, new NetReader(w.ToSegment()).Var());
+            }
+            // one odd aim: that tick has none, and the stick, the buttons and the two inputs it repeats still count
+            var odd = new InputMsg { Count = 3 };
+            for (int i = 0; i < 3; i++)
+                odd.Frames[i] = new InputFrame { Seq = (uint)(9 - i), Move = Vector2.UnitX, Raw = Vector2.UnitX, Aim = i == 0 ? new Vector3(float.NaN) : -Vector3.UnitZ, Held = Buttons.Jump, CamOrigin = GdVec.Inf };
+            var o = new NetWriter();
+            odd.Write(o);
+            var read = new InputMsg();
+            read.Read(new NetReader(o.ToSegment(), finite: true));
+            for (int i = 0; i < 3; i++)
+            {
+                var f = InputSanitize.FromWire(read.Frames[i]);
+                Assert.AreEqual((9u - (uint)i, Vector2.UnitX, Buttons.Jump), (f.Seq, f.Move, f.Held));
+                Assert.AreEqual(i == 0 ? Vector3.Zero : -Vector3.UnitZ, f.Aim);
             }
             // an input without a camera (infinitely far in memory) sends none, so it isn't one of them
             var m = new InputMsg { Count = 1 };

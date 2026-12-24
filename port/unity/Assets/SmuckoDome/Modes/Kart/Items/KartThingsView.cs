@@ -301,15 +301,16 @@ namespace SmuckoDome.Modes.Kart.Items
                 KartKit.Tint(Piece(l, KartKit.Flame, KartKit.Light, at, Vector3.one), new Color(0.95f, 0.2f, 0.015f));
                 KartKit.Tint(Piece(l, KartKit.Flame, KartKit.Light, at, Vector3.one), new Color(0.8f, 0.5f, 0.06f));
             }
-            FxTable.PlayU("fire", l.T.position + Vector3.up * 0.2f, 1.4f, "kart");
+            if (!Calm.On)
+                FxTable.PlayU("fire", l.T.position + Vector3.up * 0.2f, 1.4f, "kart");
         }
 
         void FrameFire(KartThing t, Look l, float dt)
         {
-            float k = Mathf.Min(1f, (float)t.Age * 5f) * Mathf.Clamp01((float)(t.Life - t.Age) * 2.5f);
+            float k = Mathf.Min(1f, (float)t.Age * (Calm.On ? 2f : 5f)) * Mathf.Clamp01((float)(t.Life - t.Age) * (Calm.On ? 2f : 2.5f));
             for (int i = 0; i < Tongues; i++)
             {
-                float q = _v.Clock * (7f + i % 4) + i * 1.9f + l.Seed, h = (0.95f + 0.45f * Mathf.Sin(q) + 0.25f * Mathf.Sin(q * 2.3f)) * (1.5f - i * 0.05f) * k;
+                float q = _v.Clock * (Calm.On ? 1.1f + 0.1f * (i % 4) : 7f + i % 4) + i * 1.9f + l.Seed, h = (Calm.On ? 1f + 0.12f * Mathf.Sin(q) : 0.95f + 0.45f * Mathf.Sin(q) + 0.25f * Mathf.Sin(q * 2.3f)) * (1.5f - i * 0.05f) * k;
                 float w = (1.5f + 0.2f * Mathf.Sin(q * 1.3f)) * k;
                 var a = l.Parts[2 + i * 2].transform;
                 var b = l.Parts[3 + i * 2].transform;
@@ -336,9 +337,9 @@ namespace SmuckoDome.Modes.Kart.Items
 
         void FrameMine(KartThing t, Look l, float dt)
         {
-            bool on = Mathf.Repeat((float)t.Age, 0.5f) < 0.2f;
-            KartKit.Tint(l.Parts[0], on ? new Color(4f, 0.15f, 0.1f) : new Color(0.3f, 0.02f, 0.02f));
-            KartKit.Tint(l.Parts[1], on ? new Color(1.5f, 0.06f, 0.04f) : new Color(0.25f, 0.01f, 0.01f));
+            float on = Calm.On ? Calm.Level(l, 1f) : Mathf.Repeat((float)t.Age, 0.5f) < 0.2f ? 1f : 0f;   // (it blinks; calm: it comes on and stays on)
+            KartKit.Tint(l.Parts[0], (Calm.On ? new Color(2.2f, 0.1f, 0.07f) * on : on > 0.5f ? new Color(4f, 0.15f, 0.1f) : new Color(0.3f, 0.02f, 0.02f)));
+            KartKit.Tint(l.Parts[1], (Calm.On ? new Color(0.9f, 0.04f, 0.03f) * on : on > 0.5f ? new Color(1.5f, 0.06f, 0.04f) : new Color(0.25f, 0.01f, 0.01f)));
         }
 
         void MakeDecoy(KartThing t, Look l)
@@ -360,7 +361,7 @@ namespace SmuckoDome.Modes.Kart.Items
             float s = _v.Clock * 1.9f + l.Seed;
             l.Turn!.localRotation = Quaternion.Euler(Mathf.Sin(s * 0.7f) * 4f, Mathf.Sin(s * 0.5f) * 25f, Mathf.Sin(s) * 8f);
             float q = Mathf.Repeat((float)t.Age, 1.5f);   // its lamp stutters
-            float k = q < 0.07f || (q > 0.13f && q < 0.19f) || (q > 0.24f && q < 0.28f) ? 0.08f : 1f;
+            float k = Calm.On ? 0.5f : q < 0.07f || (q > 0.13f && q < 0.19f) || (q > 0.24f && q < 0.28f) ? 0.08f : 1f;   // (its lamp is half as bright as a real hook's, steadily: that and the chain that hangs from nothing give it away)
             var c = KartWeaponArt.Of(t.Class);
             KartKit.Tint(l.Parts[0], c * (1.25f * k));
             KartKit.Tint(l.Parts[1], c * (0.85f * k));
@@ -386,13 +387,14 @@ namespace SmuckoDome.Modes.Kart.Items
             float hop = age < 0.5f ? Mathf.Sin(age * 2f * Mathf.PI) * 1.6f : 0f;   // it bounces off the wreck
             l.Turn!.localPosition = Vector3.up * (0.75f + hop + 0.12f * Mathf.Sin(_v.Clock * 4f + l.Seed));
             l.Turn.localRotation = Quaternion.Euler(age < 0.5f ? age * 1440f : 0f, _v.Clock * 150f, 0f);
-            bool show = left > 2f || Mathf.Repeat(left, 0.3f) < 0.2f;   // (about to go: it flickers)
+            float show = Calm.On ? Mathf.Clamp01(left / 2f) : left > 2f || Mathf.Repeat(left, 0.3f) < 0.2f ? 1f : 0f;   // (about to go: over its last two seconds it shrinks and dims away)
             var c = KartWeaponArt.Of(t.Class);
-            float k = (0.8f + 0.2f * Mathf.Sin(_v.Clock * 10f)) * (show ? 1f : 0.2f);
+            float k = Calm.On ? 0.8f * show * Calm.Level(l, 1f) : (0.8f + 0.2f * Mathf.Sin(_v.Clock * 10f)) * (show > 0.5f ? 1f : 0.2f);
             KartKit.Tint(l.Parts[0], c * (1.9f * k));
             KartKit.Tint(l.Parts[1], c * (0.6f * k));
             KartKit.Tint(l.Parts[2], c * (0.8f * k));
-            l.Turn.gameObject.SetActive(show);
+            l.Turn.gameObject.SetActive(Calm.On || show > 0.5f);
+            l.Turn.localScale = Vector3.one * (Calm.On ? 0.3f + 0.7f * show : 1f);
         }
     }
 }

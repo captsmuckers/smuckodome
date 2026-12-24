@@ -13,15 +13,15 @@ namespace SmuckoDome.App.Yard
         {
             for (int i = 0; i < 3; i++)
                 g.Spawn("prop", new Vec3(-4 + i * 0.9f, 0.5f, 12), 0f, Loose(new GdDict<string, object?> { ["name"] = "Trash Can",
-                    ["parts"] = new List<object?> { Shape("cyl", 0.35, 0.9, 0.4, 0.45, 0.4) }, ["mass"] = 6.0, ["fragility"] = 0.0, ["model"] = "furniture/trashcan" }));
+                    ["parts"] = new List<object?> { Shape("cyl", 0.35, 0.9, 0.4, 0.45, 0.4) }, ["mass"] = 6.0, ["fragility"] = 0.0, ["model"] = i == 1 ? "yard/trash_can_rust" : "yard/trash_can" }));
             g.Spawn("prop", new Vec3(3, 1, 2), 0f, Loose(new GdDict<string, object?> { ["parts"] = new List<object?> { Shape("sphere", 0.45, 0, 1, 0.3, 0.3) },
-                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0 }));
+                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0, ["gear"] = "ball_red" }));
             g.Spawn("prop", new Vec3(-3, 1, 2), 0f, Loose(new GdDict<string, object?> { ["parts"] = new List<object?> { Shape("sphere", 0.45, 0, 0.3, 0.5, 1) },
-                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0 }));
+                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0, ["gear"] = "ball_blue" }));
             for (int i = 0; i < 6; i++)
                 g.Spawn("prop", new Vec3(16 + (i % 3) * 0.6f, 0.3f + (i / 3) * 0.55f, 4), 0f, Loose(new GdDict<string, object?> {
                     ["size"] = new List<object?> { 0.5, 0.5, 0.5 }, ["color"] = new List<object?> { 0.7, 0.55, 0.35 }, ["mass"] = 5.0, ["fragility"] = 0.0,
-                    ["model"] = "furniture/cardboardBoxClosed" }));
+                    ["gear"] = "carton" }));
             for (int i = 0; i < 3; i++)
             {
                 var body = Shape("cyl", 0.18, 0.5, 0.2, 0.4, 0.9);
@@ -31,7 +31,7 @@ namespace SmuckoDome.App.Yard
                 hat["offset"] = new List<object?> { 0.0, 0.6, 0.0 };
                 hat["nocol"] = true;
                 g.Spawn("prop", new Vec3(-8 + i * 1.5f, 0.4f, 15), 0f, Loose(new GdDict<string, object?> {
-                    ["parts"] = new List<object?> { body, head, hat }, ["mass"] = 3.0, ["fragility"] = 0.0 }));
+                    ["parts"] = new List<object?> { body, head, hat }, ["mass"] = 3.0, ["fragility"] = 0.0, ["gear"] = "dummy" }));
             }
         }
 

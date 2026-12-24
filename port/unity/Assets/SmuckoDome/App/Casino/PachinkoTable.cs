@@ -28,7 +28,7 @@ namespace SmuckoDome.App.Lobby
     /// lands. The cabinets, the pins, the steel balls and the deck's looks are the PC's view card; the state they read is
     /// <see cref="Balls"/> / <see cref="Drawn"/>, <see cref="CabRows"/>, <see cref="CabSign"/>, <see cref="Shake"/>.
     /// </summary>
-    public sealed class PachinkoTable : CasinoTable
+    public sealed partial class PachinkoTable : CasinoTable
     {
         public const string Tid = "pachinko";
         public override string Id => Tid;
@@ -36,7 +36,6 @@ namespace SmuckoDome.App.Lobby
         // pachinko.gd:110-113 the control deck (cabinet space)
         public static readonly Vec3 Deck = new Vec3(0.62f, 0.74f, 0.0f);
         public const float DeckTilt = 40.0f, DeckW = 1.2f, DeckD = 0.4f;
-        public static readonly Rgba[] CabCols = { new Rgba(1, 0.5f, 0.7f), new Rgba(0.5f, 0.8f, 1), new Rgba(1, 0.85f, 0.4f) };
         static readonly string[] PocketNames = { "out", "tulip", "start", "out" };
 
         public sealed class Cab
@@ -72,6 +71,7 @@ namespace SmuckoDome.App.Lobby
         int _warm;
         readonly List<(int Cab, int Pocket, int Lu, int Lv, int Sd, double At)> _out = new List<(int, int, int, int, int, double)>();
         string _cabsSent = "";
+        bool _ran;
         /// <summary>Labs: every ball code sent ("_c_balls"), so a lab can re-run each client sim without a client.</summary>
         public readonly List<long> SentCodes = new List<long>();
 
@@ -120,8 +120,8 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ build (every peer)
 
-        /// <summary>pachinko.gd:381-415 build: per cabinet its state, its collider and its deck. The cabinet body, board, pins,
-        /// pockets, rail and balls are the PC's view (a placeholder body here).</summary>
+        /// <summary>pachinko.gd:381-415 build: per cabinet its state, its collider and its deck. The cabinet, pins, pockets, rail and balls are
+        /// <see cref="PachinkoView"/>'s.</summary>
         public override void Build()
         {
             P.Pins();
@@ -129,18 +129,7 @@ namespace SmuckoDome.App.Lobby
             {
                 Cabs.Add(new Cab());
                 Bld.Collider(Root, new Vec3(0.7f, 2.6f, 1.3f), CabPos(i) + new Vec3(0, 1.3f, 0));
-                if (Bld.Draws)
-                {
-                    Bld.Box(Root, new Vec3(0.7f, 2.6f, 1.3f), CabPos(i) + new Vec3(0, 1.3f, 0), CabCols[i].Darkened(0.3), default, false);
-                    Bld.Box(Root, new Vec3(0.03f, 1.72f, 1.0f), CabPos(i) + new Vec3((float)P.BoardX - 0.03f, 1.5f, 0), new Rgba(0.97f, 0.95f, 0.9f), default, false);
-                    // pachinko.gd:458-467: "5" under each tulip and FEVER under the START pocket, on the board
-                    float bx = (float)P.BoardX + 0.03f;
-                    foreach (var tp in P.Tulips)
-                        Bld.LabelText(Root, "5", CabPos(i) + new Vec3(bx, tp.Y - 0.1f, tp.X), 40, new Rgba(1, 0.8f, 0.9f), false, 0.0022, 14, null, 90.0);
-                    Bld.LabelText(Root, "FEVER", CabPos(i) + new Vec3(bx, P.Start.Y - 0.1f, P.Start.X), 32, new Rgba(0.6f, 1, 0.7f), false, 0.0018, 14, null, 90.0);
-                    // pachinko.gd:389-393: the sign on top of the cabinet (DrawCabs fills it from CabSign)
-                    _signT[i] = Bld.LabelText(Root, CabSign[i], CabPos(i) + new Vec3(0.4f, 2.45f, 0), 24, new Rgba(1, 0.9f, 0.5f), false, 0.004, 14, null, 90.0);
-                }
+                BuildCabinet(i);   // (PachinkoLook.cs)
                 BuildDeck(i);
             }
         }
@@ -181,7 +170,6 @@ namespace SmuckoDome.App.Lobby
             });
             if (!Bld.Draws)
                 return;
-            Bld.Box(Root, new Vec3(0.38f, 0.6f, DeckW - 0.04f), CabPos(i) + new Vec3(0.58f, 0.3f, 0), CabCols[i].Darkened(0.4), default, false);
             new KitBuilder(Root).Desk(DeckC(i), n, d, DeckW, DeckD).Done();
             // pachinko.gd:185-194: POWER printed over the - / + buttons
             var pw = Bld.LabelText(Root, "POWER", OnDeck(i, -0.14f, 0.083f) + n * 0.003f, 40, new Rgba(0.6f, 0.8f, 1.0f), false, 0.02 / 40.0, 6,
@@ -446,6 +434,13 @@ namespace SmuckoDome.App.Lobby
                     }
                 }
             }
+            // (FEVER and TILT run on without a ball being fired: every second that changes goes out. Until 2026-12-23 a screen said TILT 10 till the next shot.)
+            bool runs = false;
+            foreach (var c in Cabs)
+                runs |= c.Fever > 0.0 || c.Tilt > 0.0;
+            if (runs || _ran)
+                Sync();
+            _ran = runs;
             _sendT -= dt;
             if (_out.Count > 0 && _sendT <= 0.0)
             {
@@ -551,7 +546,7 @@ namespace SmuckoDome.App.Lobby
         public readonly List<long[]> CabRows = new List<long[]>();
         public readonly List<double> CabPower = new List<double>();
         /// <summary>Client: the sign on top of each cabinet (TILT 7 / FEVER 12! / PEGGY'S), its tulips wide (FEVER) and lit (not tilted).</summary>
-        public readonly string[] CabSign = { "PEGGY'S", "PEGGY'S", "PEGGY'S" };
+        public readonly string[] CabSign = { "STEEL RAIN", "STEEL RAIN", "STEEL RAIN" };
         public readonly bool[] TulipWide = new bool[P.N], TulipLit = { true, true, true };
         /// <summary>Client: a nudge shakes the cabinet (seconds left; <see cref="ShakeZ"/> is its offset along z).</summary>
         public readonly double[] Shake = new double[P.N];
@@ -647,7 +642,10 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The view's cabinet offset along z while it shakes (pachinko.gd:811).</summary>
-        public double ShakeZ(int i) => Math.Sin(Shake[i] * 60.0) * 0.02 * Shake[i] / 0.35;
+        public double ShakeZ(int i) => ShakeAt(Shake[i]);
+
+        /// <summary>The cabinet's way off its place with s seconds of a nudge left: a rattle (Reduce flashing: one push and back).</summary>
+        public static double ShakeAt(double s) => SmuckoDome.Game.Feel.Flashing.Reduced ? Math.Sin(s / 0.35 * Math.PI) * 0.012 : Math.Sin(s * 60.0) * 0.02 * s / 0.35;
 
         /// <summary>pachinko.gd:792-837 _draw_cabs / _draw_leds: the sign, the tulips, the knob LED (POWER 68%, FEVER / TILT /
         /// TRAY) and IN USE on someone else's ball keypad.</summary>
@@ -656,7 +654,7 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < Math.Min(CabRows.Count, P.N); i++)
             {
                 var c = CabRows[i];
-                CabSign[i] = c[1] > 0 ? "TILT " + c[1] : (c[0] > 0 ? "FEVER " + c[0] + "!" : "PEGGY'S");
+                CabSign[i] = c[1] > 0 ? "TILT " + c[1] : (c[0] > 0 ? "FEVER " + c[0] + "!" : "STEEL RAIN");
                 if (_signT[i] is WText st)
                     st.Text = CabSign[i];
                 TulipWide[i] = c[0] > 0;
@@ -705,7 +703,7 @@ namespace SmuckoDome.App.Lobby
             if (i < 0 || i >= P.N)
                 return null;
             var o = CabPos(i);
-            var pos = o + new Vec3(2.6f, 2.4f, 0.0f);
+            var pos = o + new Vec3(3.15f, 2.08f, 0.0f);   // (from 2.6 the top of the field was out of sight while you aimed at FIRE)
             return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(o + new Vec3(0.4f, 1.355f, 0.0f) - pos), Look = true, Key = i.ToString() };
         }
 

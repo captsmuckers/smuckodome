@@ -16,7 +16,8 @@ namespace SmuckoDome.Game.UI
     /// - the VOTED row (most votes first) and the ALL GAMES grid of tiles (picture, count badge, name, tag, YOUR VOTE,
     ///   voter chips), beside the details panel (name, tag, TOWER WARS type pick, goal, how to play, who voted, VOTE).
     /// Tiles are greyed outside their player range; your vote is yellow; the shown card has a thick outline.
-    /// Level pictures aren't imported yet: a tile shows Godot's own fallback, a blue block (yellow for Random).
+    /// Pictures: Resources/UI/Games/&lt;game id&gt;.jpg, cut from real screenshots (tools/vote_pictures); a game without one shows Godot's own
+    /// fallback, a blue block (yellow for Random).
     /// </summary>
     public sealed class VoteMenu
     {
@@ -93,20 +94,26 @@ namespace SmuckoDome.Game.UI
             Root.Add(body);
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "grid_scroll", horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             scroll.style.flexGrow = 1;
+            _scroll = scroll;
+            scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => FitTiles());
             body.Add(scroll);
             _votedBox = new VisualElement { name = "voted_box" };
             _votedBox.Add(S.Text("VOTED  ·  most votes first", 16, S.Yellow));
             _votedBox.Add(_votedGrid = Flow("voted_grid"));
             scroll.Add(_votedBox);
             scroll.Add(_allHead = S.Text("ALL GAMES", 16, S.Cream, true, "all_head"));
+            _allHead.style.height = HeadH;
+            _allHead.style.flexShrink = 0;
             scroll.Add(_grid = Flow("grid"));
 
             var det = S.Card(S.Cream, 14, 4, "details");
-            det.style.width = 380;
+            det.style.width = 356;
+            det.style.flexShrink = 0;   // (the cards share what is left)
             body.Add(det);
             var dpic = new VisualElement();
             dpic.style.height = 150;
-            dpic.style.backgroundColor = Pic("");
+            _dPic = dpic;
+            Show(dpic, "");
             det.Add(dpic);
             det.Add(_dName = S.Text("", 26, S.Ink, true, "d_name"));
             det.Add(_dTag = S.Text("", 13, S.Blue, true, "d_tag"));
@@ -119,10 +126,18 @@ namespace SmuckoDome.Game.UI
                 _dTypes.Add(tb);
             }
             det.Add(_dGoal = S.Text("", 16, S.Ink, true, "d_goal"));
-            det.Add(_dHow = S.Text("", 13, S.Muted, false, "d_how"));
+            // (in a short, wide window the how-to is longer than its place: it scrolls)
+            var how = new ScrollView(ScrollViewMode.Vertical) { name = "how_scroll", horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            how.Add(_dHow = S.Text("", 13, S.Muted, false, "d_how"));
+            det.Add(how);
             det.Add(_dVotes = S.Text("", 14, S.Green, true, "d_votes"));
             foreach (var l in new[] { _dName, _dGoal, _dHow, _dVotes })
                 l.style.whiteSpace = WhiteSpace.Normal;
+            _dName.style.marginTop = 10;
+            _dTag.style.marginTop = 2;
+            _dGoal.style.marginTop = 8;
+            _dHow.style.marginTop = 6;
+            _dVotes.style.marginBottom = 6;
             det.Add(_dVote = S.Btn("VOTE", S.Green, S.Cream, () =>
             {
                 if (M == null || M.Shown == "") return;
@@ -138,9 +153,8 @@ namespace SmuckoDome.Game.UI
             foreach (var e in det.Children())
                 e.style.flexShrink = 0;
             dpic.style.flexShrink = 100;
-            dpic.style.minHeight = 40;
-            _dHow.style.flexShrink = 1;
-            _dHow.style.overflow = Overflow.Hidden;
+            dpic.style.minHeight = 72;
+            how.style.flexShrink = 1;
         }
 
         static VisualElement Row(float gap)
@@ -164,6 +178,46 @@ namespace SmuckoDome.Game.UI
             return g;
         }
 
+        VisualElement _dPic = null!;
+        ScrollView _scroll = null!;
+        const float HeadH = 26f, Gap = 10f, TileW = 186f, TileH = 172f, TextH = 88f;
+        float _tileW = TileW, _tileH = TileH;
+
+        /// <summary>The tiles share the room there is: as many columns and whole rows as fit at about their usual size, stretched to fill it,
+        /// so no row is cut off at the bottom whatever the window's shape.</summary>
+        void FitTiles()
+        {
+            var v = _scroll.contentViewport.layout;
+            if (!(v.width > 50f && v.height > 50f))
+                return;
+            int cols = Mathf.Max(1, Mathf.FloorToInt(v.width / (TileW + Gap))), rows = Mathf.Max(1, Mathf.RoundToInt((v.height - HeadH) / (TileH + Gap)));
+            _tileW = Mathf.Floor(v.width / cols) - Gap;
+            _tileH = Mathf.Clamp(Mathf.Floor((v.height - HeadH) / rows) - Gap, 150f, 260f);
+            foreach (var t in _tiles.Values)
+                Size(t);
+        }
+
+        void Size(Tile t)
+        {
+            t.B.style.width = _tileW;
+            t.B.style.height = _tileH;
+        }
+
+        /// <summary>The game's picture in this frame, filling it (the sides or the top and bottom fall away).</summary>
+        static void Show(VisualElement e, string id)
+        {
+            e.style.backgroundColor = Pic(id);
+            var tex = Picture(id);
+            e.style.backgroundImage = tex != null ? new StyleBackground(tex) : new StyleBackground(StyleKeyword.None);
+            e.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            e.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            e.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            e.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+        }
+
+        /// <summary>The picture for a game, or null.</summary>
+        public static Texture2D? Picture(string id) => id == "" ? null : Resources.Load<Texture2D>("UI/Games/" + id);
+
         static Color Pic(string id) => id.StartsWith("random", StringComparison.Ordinal) ? S.Yellow : S.Blue * 0.7f + new Color(0, 0, 0, 0.3f);
 
         /// <summary>A model to show (built from the yard's YardVote when the menu first opens).</summary>
@@ -176,6 +230,7 @@ namespace SmuckoDome.Game.UI
             {
                 string ff = f;
                 var c = S.Btn(text, S.Paper, S.Ink, () => { M!.SetFilter(ff); Paint(); }, 15, "chip_" + f);
+                c.style.whiteSpace = WhiteSpace.NoWrap;
                 c.focusable = false;   // (vote_menu.gd:126 FOCUS_NONE: LB / RB switch filters, the focus stays in the grid)
                 _chips.Add(c);
                 _chipBtns[f] = c;
@@ -237,8 +292,8 @@ namespace SmuckoDome.Game.UI
             string id = card.Id;
             t.B = new Button { name = "tile_" + id };
             S.Box(t.B, S.Cream, 14, 3, 4);
-            t.B.style.width = 186;
-            t.B.style.height = 178;
+            Size(t);
+            t.B.style.overflow = Overflow.Hidden;   // (the picture keeps to the card's round corners)
             t.B.style.marginRight = 10;
             t.B.style.marginBottom = 10;
             t.B.style.flexDirection = FlexDirection.Column;
@@ -256,8 +311,8 @@ namespace SmuckoDome.Game.UI
                     Press(id, true);
             });
             t.Pic = new VisualElement();
-            t.Pic.style.height = 80;
-            t.Pic.style.backgroundColor = Pic(id);
+            t.Pic.style.flexGrow = 1;   // (what the text leaves)
+            Show(t.Pic, id);
             t.Pic.pickingMode = PickingMode.Ignore;
             t.B.Add(t.Pic);
             t.Count = S.Text("", 18, Color.white, true, "count");
@@ -265,14 +320,24 @@ namespace SmuckoDome.Game.UI
             t.Count.style.position = Position.Absolute;
             t.Count.style.left = 4; t.Count.style.top = 4;
             t.Pic.Add(t.Count);
-            var n = S.Text(card.Title, 15, S.Ink, true, "title");
+            var text = new VisualElement();
+            text.style.height = TextH;
+            text.style.flexShrink = 0;
+            S.Pad(text, 9, 6);
+            t.B.Add(text);
+            var n = S.Text(card.Title, 14, S.Ink, true, "title");
             n.style.overflow = Overflow.Hidden;
-            t.B.Add(n);
+            n.style.whiteSpace = WhiteSpace.Normal;
+            n.style.flexShrink = 0;
+            text.Add(n);
             var row = Row(4);
-            t.B.Add(row);
+            row.style.marginTop = 2;
+            row.style.marginBottom = 4;
+            text.Add(row);
             t.Tag = S.Text("", 11, S.Blue, true, "tag");
             t.Tag.style.flexGrow = 1;
             t.Tag.style.overflow = Overflow.Hidden;
+            t.Tag.style.whiteSpace = WhiteSpace.NoWrap;
             row.Add(t.Tag);
             t.Mine = S.Text("YOUR VOTE", 10, S.Cream, true, "mine");
             S.Box(t.Mine, S.Ink, 7, 2, 0);
@@ -280,8 +345,8 @@ namespace SmuckoDome.Game.UI
             t.Voters = Row(3);
             t.Voters.style.flexWrap = Wrap.Wrap;
             t.Voters.style.minHeight = 18;
-            t.B.Add(t.Voters);
-            foreach (var e in new VisualElement[] { n, row, t.Tag, t.Mine, t.Voters, t.Count })
+            text.Add(t.Voters);
+            foreach (var e in new VisualElement[] { text, n, row, t.Tag, t.Mine, t.Voters, t.Count })
                 e.pickingMode = PickingMode.Ignore;
             return t;
         }
@@ -350,6 +415,7 @@ namespace SmuckoDome.Game.UI
             S.Show(_start, m.Host);
             _start.SetEnabled(!m.StartDisabled);
             var d = m.Detail(Fill);
+            Show(_dPic, m.Shown);
             _dName.text = d.Name;
             _dTag.text = d.Tag;
             _dTag.style.color = d.RandomCard ? S.Orange : d.Teams ? S.Red : S.Blue;

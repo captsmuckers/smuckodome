@@ -128,11 +128,15 @@ namespace SmuckoDome.App
             GameSession.RegisterMessages(f);
         }
 
+        /// <summary>(tests) other peers live in this process.</summary>
+        public bool AllowMultiple;
+        public const string PortTaken = "Another game is already running on this PC, so friends can't join this one. Close it and host again.";
+
         void StartServer(bool dedicated, int port = 0, string? name = null)
         {
             if (port <= 0)
                 port = Args.Port;
-            var node = NetNode.Server("srv", (ushort)port, dedicated);
+            var node = NetNode.Server("srv", (ushort)port, dedicated, AllowMultiple);
             RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = name ?? Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass, LocalLook = MyLook(),
                 AllowBots = Args.Has("bots-join") || Args.Has("quit-after") || Args.Has("lab") || Args.Has("casino-smoke") };   // (--bot clients: every tool that starts them gives the server one of these)
@@ -144,7 +148,10 @@ namespace SmuckoDome.App
             if (!node.StartServer((ushort)port))
             {
                 Debug.LogError("SmuckoDome: could not listen on port " + port);
-                Quit(1);
+                if (dedicated)
+                    Quit(1);
+                else
+                    _dropped = PortTaken;   // (back to the Server screen with it: nobody could join, and the host wouldn't know)
                 return;
             }
             string mode = Args.StartMode;
@@ -330,7 +337,7 @@ namespace SmuckoDome.App
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);
             if (KartFilm.On)
                 KartFilm.Attach(gameObject, s);   // (--kart-film: it steps the game itself, a picture at a time)
-            else if (SmuckoDome.App.Yard.YardFilm.On)
+            else if (SmuckoDome.App.Yard.YardFilm.On && node.Facade.IsServer && !SmuckoDome.App.Yard.YardFilm.Live)
                 SmuckoDome.App.Yard.YardFilm.Attach(gameObject, s);   // (--yard-film: pictures of the yard, by a script)
             else if (SmuckoDome.App.Lobby.LoungeFilm.On && !SmuckoDome.App.Lobby.LoungeFilm.Live)
                 SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-film: the same, the host's own player by a script)
@@ -340,6 +347,8 @@ namespace SmuckoDome.App
                 s.TickClock = () => node.TickPercent;   // (what's drawn between two ticks)
                 if (SmuckoDome.App.Lobby.LoungeFilm.On)
                     SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-live: only the player's hands)
+                if (SmuckoDome.App.Yard.YardFilm.On)
+                    SmuckoDome.App.Yard.YardFilm.Attach(gameObject, s);   // (--yard-film on a joined player: the game at its own pace)
             }
             if (SmuckoDome.App.Lobby.LilithDemo.On)
                 s.LocalBot = SmuckoDome.App.Lobby.LilithDemo.Input;   // (--lilith-demo: the host's own player is the scene's customer; wins over the sampler)
@@ -391,7 +400,7 @@ namespace SmuckoDome.App
             {
                 string why = _dropped;
                 _dropped = null;
-                if (Args.Join)
+                if (Args.Join || Application.isBatchMode)
                 {
                     Quit(1);   // (main.gd:345-347: a --join / --host game quits)
                     return;
@@ -442,6 +451,8 @@ namespace SmuckoDome.App
             }
             if (Args.Has("perf-log"))
                 PerfLog();
+            if (Args.Has("mesh-check"))
+                SmuckoDome.Game.World.MeshCheck.Frame();
             if (_showSettings != "" && Session != null && Session.Mode != null && GetComponent<ClientUi>() is ClientUi cui && cui.Ui != null)
             {
                 cui.Ui.Settings.Open();

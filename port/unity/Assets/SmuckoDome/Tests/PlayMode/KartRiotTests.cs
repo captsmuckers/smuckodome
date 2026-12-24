@@ -186,6 +186,40 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>The race is over: what flew, burned or lay about is gone, on the server and on a joined player's screen (there it flew on through the results).</summary>
+        [UnityTest]
+        public IEnumerator NothingFliesThroughTheResults()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "court";
+            KartRaceMode.CupState = null;
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "First", kids, LabPort.At(1));
+                yield return NetHandshakeTests.Until(() => m.Race != null && m.Race.State == "race" && cl.Session.Mode is KartRaceMode x && x.T != null && x.Own != null, 40, "racing");
+                var R = m.Race!;
+                var c = (KartRaceMode)cl.Session.Mode!;
+                R.Put("rocket", null, R.RoadAt(200.0, 0.0), t => { t.Vel = R.RoadAt(203.0, 0.0) - R.RoadAt(200.0, 0.0); t.Life = 60.0; });
+                R.Put("police", null, R.RoadAt(300.0, 0.0), t => { t.S = 300.0; t.Life = 60.0; });
+                R.Put("smoke", null, R.RoadAt(120.0, 0.0), t => t.Life = 60.0);
+                R.Put("oil", null, R.RoadAt(130.0, 0.0));
+                yield return NetHandshakeTests.Until(() => c.SeenThings.Count >= 4, 5, "all of it on my screen");
+                R.State = "done";
+                yield return NetHandshakeTests.Until(() => R.Things.Count == 0 && c.SeenThings.Count == 0, 5, "gone on both");
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                Done();
+            }
+        }
+
         /// <summary>The owner's rule for every game: a body may fall, it may not twitch. Each of them drawn for four seconds at 60 a second: nothing in it turns back and forth
         /// more often than about twice a second, and nothing jumps.</summary>
         [Test]

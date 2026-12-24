@@ -115,9 +115,12 @@ namespace SmuckoDome.App.Lobby
             root.SetParent(_m.transform, false);
             var d = L.Door;
             var ds = L.DoorSize;
-            Bld.Box(root, new Vec3(ds.X + 0.4f, 0.35f, ds.Y + 0.3f), d + new Vec3(0, 0.17f, 0), new Rgba(0.62f, 0.62f, 0.6f), default, false);
+            var slab = Bld.Box(root, new Vec3(ds.X + 0.4f, 0.35f, ds.Y + 0.3f), d + new Vec3(0, 0.17f, 0), new Rgba(0.62f, 0.62f, 0.6f), default, false);
+            var flaps = new List<GameObject>();
             foreach (float sx in new[] { -1f, 1f })
-                Bld.Box(root, new Vec3(ds.X * 0.5f - 0.05f, 0.08f, ds.Y), d + new Vec3(sx * ds.X * 0.25f, 0.55f, 0), new Rgba(0.75f, 0.2f, 0.18f), new Vec3(-14, 0, 0), false);
+                flaps.Add(Bld.Box(root, new Vec3(ds.X * 0.5f - 0.05f, 0.08f, ds.Y), d + new Vec3(sx * ds.X * 0.25f, 0.55f, 0), new Rgba(0.75f, 0.2f, 0.18f), new Vec3(-14, 0, 0), false));
+            if (Bld.Draws)
+                SmuckoDome.App.Yard.YardBoards.CellarDoors(root, d, ds.X, ds.Y, slab, flaps);
             Bld.Collider(root, new Vec3(ds.X + 0.4f, 0.3f, ds.Y + 0.3f), d + new Vec3(0, 0.15f, 0));
             var mq = d + new Vec3(0, 0, -1.3f);
             foreach (float sx in new[] { -1.6f, 1.6f })
@@ -151,6 +154,7 @@ namespace SmuckoDome.App.Lobby
             var ex = L.At(new Vec3(0, (float)L.LandingY + 1.05f, L.Half.Y - 0.115f));
             var exitRoot = new GameObject("ExitDoor").transform;   // (stays drawn while the yard is hidden)
             exitRoot.SetParent(root, false);
+            _exitDoor = exitRoot;
             B.Add(this, "exit", exitRoot, WorldButtonPose.Face(ex, new Vec3(0, 0, -1), Vec3.UnitY), new ButtonOptions
             {
                 Label = "BACK UP TO THE YARD", Glyph = "EXIT", Color = ExitCol, Size = new Vec3(1.0f, 0.07f, 0.16f), GlyphH = 0.1,

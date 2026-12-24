@@ -89,7 +89,7 @@ namespace SmuckoDome.Modes.Paintball
                 double fov = 62.0;
                 double spread = R.MySpread(C, PbOf(me!), null, false);
                 double px = Math.Tan(GdMath.DegToRad(spread)) / Math.Tan(GdMath.DegToRad(fov * 0.5)) * Screen.height * 0.5;
-                h.GapPx = GdMath.Clamp(px, 3.0, 140.0) + 3.0 + GdMath.Clamp(1.0 - (now - UiShotT) / 0.08, 0.0, 1.0) * 3.0;
+                h.GapPx = GdMath.Clamp(px, 3.0, 140.0) + 3.0 + (SmuckoDome.Game.Feel.Flashing.Reduced ? 0.0 : GdMath.Clamp(1.0 - (now - UiShotT) / 0.08, 0.0, 1.0) * 3.0);
                 h.OverEnemy = EnemyUnder(me!);
                 h.Reloading = (st.Fl & 2) != 0;
                 h.ReloadF = st.Rl;
@@ -208,7 +208,14 @@ namespace SmuckoDome.Modes.Paintball
             if (h.Alive)
             {
                 var c = new Vector2(w * 0.5f, hh * 0.5f);
-                GUI.color = h.OverEnemy ? new Color(1f, 0.25f, 0.22f) : h.Reloading ? new Color(1, 1, 1, 0.45f) : Color.white;
+                // (Reduce flashing: its colour changes slowly, sweeping over a crowd doesn't make it blink)
+                if (Event.current.type == EventType.Repaint)
+                {
+                    _overK = _over.Step(h.OverEnemy, Time.unscaledDeltaTime);
+                    _reloadK = Mathf.MoveTowards(_reloadK, h.Reloading ? 1f : 0f, Time.unscaledDeltaTime / 0.6f);
+                }
+                GUI.color = SmuckoDome.Game.Feel.Flashing.Reduced ? Color.Lerp(new Color(1, 1, 1, 1f - 0.55f * _reloadK), new Color(1f, 0.25f, 0.22f), _overK)
+                    : h.OverEnemy ? new Color(1f, 0.25f, 0.22f) : h.Reloading ? new Color(1, 1, 1, 0.45f) : Color.white;
                 float g = (float)h.GapPx;
                 GUI.DrawTexture(new Rect(c.x + g, c.y - 1.5f, 11, 3), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(c.x - g - 11, c.y - 1.5f, 11, 3), Texture2D.whiteTexture);
@@ -222,6 +229,8 @@ namespace SmuckoDome.Modes.Paintball
         }
 
         GUIStyle? _boardTxt;
+        SmuckoDome.Game.World.CalmLamp _over;
+        float _overK, _reloadK;
 
         /// <summary>pb_ui.gd:455-497 _draw_board: two team columns (name, OUTS, DOWNS, HITS, DMG), sorted by outs then
         /// damage, you highlighted, the out greyed; the map's name above. (It was a column of plain text lines over the

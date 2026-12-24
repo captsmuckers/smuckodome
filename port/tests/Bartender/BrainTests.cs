@@ -320,9 +320,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Sit down before you fall down."));
             var r = b.RespondAsync("V", "two", new BarState(), CancellationToken.None).Result;
             Assert.AreEqual("Sit down before you fall down.", r.Say);
-            // another player is a different conversation
+            // (another player hears it in the same room: not the same joke again, since 2026-12-23)
             llm.Lines.Enqueue(Line("Your luck called. It wants a divorce."));
-            Assert.AreEqual(0, b.RespondAsync("W", "one", new BarState(), CancellationToken.None).Result.Retries);
+            Assert.Greater(b.RespondAsync("W", "one", new BarState(), CancellationToken.None).Result.Retries, 0);
         }
 
         [Test]

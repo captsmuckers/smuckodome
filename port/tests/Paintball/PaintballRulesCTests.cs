@@ -133,5 +133,56 @@ namespace SmuckoDome.Core.Tests.Paintball
             }
             return new { ticks };
         });
+
+        sealed class Trigger : IPbFire
+        {
+            public int Balls;
+            public void Fire(PbBody p, PbPlayer s, GunStats wd) { Balls++; s.Cd += wd.Cd; s.Mag--; }
+        }
+
+        /// <summary>One player's marker at 60 Hz; held: is the trigger down in the newest input that has come; stale: for how many ticks it is the same.</summary>
+        static int Balls(int ticks, System.Func<int, (bool Held, int Stale)> at, bool knows = true)
+        {
+            var s = State("backyard");
+            var g = new GodotGlobalRandom(7);
+            Body(s, 5, 0, new Vector3(0, 1, 0));
+            PaintballRules.Fresh(s, 5);
+            PaintballRules.Ps(s, 5).Mag = 1000;
+            var f = new Trigger();
+            for (int t = 0; t < ticks; t++)
+            {
+                s.Clock += 1.0 / 60.0;
+                var (held, stale) = at(t);
+                PaintballRules.TickPlayers(s, 1.0 / 60.0, _ => (held ? 2 : 0, Vector2.Zero), g, f, knows ? _ => stale : null);
+            }
+            return f.Balls;
+        }
+
+        /// <summary>A tap of five ticks (0.08 s) whose release is late on the way: one ball, however late.</summary>
+        [Test]
+        public void ATapIsOneBallHoweverLateItsRelease([Values(0, 1, 2, 3, 5, 8, 15, 30)] int late)
+        {
+            Assert.AreEqual(1, Balls(80, t => (t < 5 + late, t < 5 ? 0 : t < 5 + late ? t - 4 : 0)));
+            if (late >= 5)
+                Assert.Greater(Balls(80, t => (t < 5 + late, 0), false), 1, "(what it was: the server went on firing)");
+        }
+
+        /// <summary>Held down over a line where inputs come late and in bursts: as many balls as over a clean one.</summary>
+        [Test]
+        public void HeldDownItFiresAsFastAsEver([Values(1, 2, 3)] int seed)
+        {
+            var r = new System.Random(seed);
+            int stale = 0, left = 0;
+            int clean = Balls(600, t => (true, 0));
+            int rough = Balls(600, t =>
+            {
+                if (left == 0 && r.Next(6) == 0)
+                    left = 1 + r.Next(4);   // (up to four ticks without a new input)
+                stale = left > 0 ? stale + 1 : 0;
+                left = System.Math.Max(0, left - 1);
+                return (true, stale);
+            });
+            Assert.That(rough, Is.InRange(clean - 1, clean));
+        }
     }
 }

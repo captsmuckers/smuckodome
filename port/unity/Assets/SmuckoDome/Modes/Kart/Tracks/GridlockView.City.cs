@@ -292,6 +292,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>Four shopfronts, 24 m by 4.6: lit windows with things in them, a rolled-down shutter, doors. No words.</summary>
+        // LARGE: a row of lit panes between black posts, right beside the pavement
         static (Texture2D Face, Texture2D Glow) Shopfront()
         {
             const int NX = 1024, NY = 256, C = NX / 4;
@@ -305,7 +306,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         int k = x / C;
                         float u = (x % C + 0.5f) / C, v = (y + 0.5f) / NY;
-                        var c = frames[k] * (0.9f + 0.15f * RockMesh.Hash(x / 4, y / 4, 8060));
+                        var c = (Calm.On ? Color.Lerp(frames[k], new Color(0.52f, 0.43f, 0.32f), 0.5f) * (0.9f + 0.15f * RockMesh.Hash(x / 4, y / 4, 8060)) : frames[k] * (0.9f + 0.15f * RockMesh.Hash(x / 4, y / 4, 8060)));   // (posts and glass close in tone: a row of them goes by right beside the road)
                         var g = Color.black;
                         bool door = u > 0.42f && u < 0.58f && v < 0.66f, pane = v > 0.17f && v < 0.68f && (u > 0.05f && u < 0.39f || u > 0.61f && u < 0.95f);
                         if (u < 0.02f || u > 0.98f)
@@ -315,7 +316,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         else if (door || pane)
                         {
                             float w = door ? (u - 0.42f) / 0.16f : Mathf.Repeat((u - 0.05f) * 8f, 1f);
-                            g = glows[k] * (0.55f + 0.5f * v) * (door ? 0.6f : 0.95f);
+                            g = glows[k] * (0.55f + 0.5f * v) * (door ? (Calm.On ? 0.4f : 0.6f) : (Calm.On ? 0.5f : 0.95f));
                             // things on shelves against the light: round and square, some gone
                             if (pane)
                             {
@@ -328,8 +329,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                                     g = Color.Lerp(g * 0.3f, new Color(kind, 0.35f, 1f - kind) * 0.5f, 0.5f);
                             }
                             if (w < 0.05f || w > 0.95f && door)
-                                g = Color.black;
-                            c = g * 0.5f + new Color(0.05f, 0.05f, 0.06f);
+                                g = Calm.On ? g * 0.6f : Color.black;
+                            c = g * 0.5f + (Calm.On ? new Color(0.12f, 0.11f, 0.1f) : new Color(0.05f, 0.05f, 0.06f));
                         }
                         else if (v > 0.72f && v < 0.92f)
                             c = Color.Lerp(frames[k], Color.white, 0.12f);   // (the blank board: the sign kit's place)

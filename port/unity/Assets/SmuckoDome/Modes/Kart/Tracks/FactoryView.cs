@@ -339,7 +339,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     plate.Commit(Root, "road", _plate, false);
                 }
             }
-            // its edges: hazard stripes laid along the mitred corners
+            // its edges: a yellow line, the same all the way, laid along the mitred corners
             foreach (double side in new[] { -1.0, 1.0 })
                 for (int i = 0; i < n; i++)
                 {
@@ -357,7 +357,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         if (k % 8 == 0)
                         {
-                            m?.Commit(Root, "road edge", _stripe, false);
+                            // LARGE: yellow and black stripes along the road, thirty a second
+                            m?.Commit(Root, "road edge", (Calm.On ? _edgeLine : _stripe), false);
                             m = new RockMesh();
                         }
                         float t0 = (float)k / ns, t1 = (float)(k + 1) / ns;
@@ -370,7 +371,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         if (side > 0) { m.Index(x, y, z); m.Index(x, z, w); }
                         else { m.Index(x, z, y); m.Index(x, w, z); }
                     }
-                    m?.Commit(Root, "road edge", _stripe, false);
+                    m?.Commit(Root, "road edge", (Calm.On ? _edgeLine : _stripe), false);
                 }
             // white dashes down the middle, out of doors
             var dash = new RockMesh();
@@ -381,7 +382,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Vec2 p = T.AtLap(s), q = T.AtLap(s + 1.9), d = Vec2.Normalize(q - p), r = new Vec2(-d.Y, d.X) * 0.1f;
                 dash.Quad(L(p - r, 0.075), L(p + r, 0.075), L(q + r, 0.075), L(q - r, 0.075), Vector3.up, 2f);
             }
-            dash.Commit(Root, "dashes", _white, false);
+            dash.Commit(Root, "dashes", (Calm.On ? _dash : _white), false);
             // the way through the furnace
             var sc = T.Shortcuts[0];
             var pts = new List<Vec2> { Wp[FactoryTrack.FurnaceIn] };

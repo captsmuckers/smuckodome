@@ -458,7 +458,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var q = Along(d) * Quaternion.Euler(pitch, yaw, 0);
                     way = q * Vector3.forward;
                     at = U(p, high + idle * 0.4 * Math.Sin(now * 0.9)) - way * o.HeadL;
-                    o.Head.localRotation = q * Quaternion.Euler(0, 0, (float)k.Rear * 5f * Mathf.Sin(now * 23f));
+                    o.Head.localRotation = q * Quaternion.Euler(0, 0, (float)k.Rear * 5f * Mathf.Sin(now * (Calm.On ? 3f : 23f)));
                     gape = Mathf.Max((float)k.Gape, 0.5f * _flood);
                     flick = idle;
                 }
@@ -483,7 +483,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 o.Jaw.localRotation = Quaternion.Euler(4f + 46f * gape, 0, 0);
                 float lick = Mathf.Clamp01(Mathf.Sin(now * 1.1f + o.Seed * 3f) * 4f - 2.4f) * flick;
                 o.Tongue.localScale = new Vector3(1f, 1f, Mathf.Max(0.05f, Mathf.Max(lick, 0.7f * gape)));
-                o.Tongue.localRotation = Quaternion.Euler(12f * Mathf.Sin(now * 31f) * lick - 10f * gape, 0, 0);
+                o.Tongue.localRotation = Quaternion.Euler(12f * Mathf.Sin(now * (Calm.On ? 9f : 31f)) * lick - 10f * gape, 0, 0);
                 if (!seen)
                     continue;
                 // the neck: from the body's end round to the head's, thick all the way
