@@ -179,6 +179,35 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(2, srv.Roster.Players.Count, "nobody is thrown out for it");
         }
 
+        /// <summary>One look after another: each is told to everybody, so only so many a second. Somebody who tries on forty in a row gets each.</summary>
+        [UnityTest]
+        public IEnumerator ChangingLooksWithoutEndDoesntFloodEverybody()
+        {
+            ushort port = LabPort.At(12);
+            using var srv = SessionPeer.Server(port);
+            using var ann = SessionPeer.Client("Ann");
+            using var bob = SessionPeer.Client("Bob");
+            ann.Node.StartClient("127.0.0.1", port);
+            bob.Node.StartClient("127.0.0.1", port);
+            yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2 && ann.Net.MyId != 0 && bob.Net.MyId != 0, 10, "both in");
+            yield return srv.WaitTicks(0.5);
+            var looks = Core.Players.Looks.List;
+            string A = looks[0].Id, B = looks[1].Id;
+            int told = 0;
+            srv.Roster.PlayersUpdated += () => told++;
+            for (int i = 0; i < 38; i++)
+                ann.Net.ToServer(new SetLookMsg { Look = i % 2 == 0 ? A : B }, Delivery.Reliable);
+            yield return srv.WaitTicks(1.0);
+            Assert.AreEqual(38, told, "every one of an honest burst");
+            double t0 = Time.realtimeSinceStartupAsDouble;
+            for (int i = 0; i < 1500; i++)
+                bob.Net.ToServer(new SetLookMsg { Look = i % 2 == 0 ? A : B }, Delivery.Reliable);
+            yield return srv.WaitTicks(2.0);
+            double secs = Time.realtimeSinceStartupAsDouble - t0;
+            Assert.LessOrEqual(told - 38, MessageLimits.DearKept + MessageLimits.DearRate * (secs + 1), "the roster went round");
+            Assert.AreEqual(2, srv.Roster.Players.Count);
+        }
+
         [UnityTest]
         public IEnumerator ALongMessageIsNotRead()
         {

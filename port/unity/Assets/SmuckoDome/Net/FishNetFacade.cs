@@ -353,6 +353,10 @@ namespace SmuckoDome.Net
         // fault stays with that handler. Nobody is thrown out for any of it: it could be a fault of ours, and an innocent friend.
 
         readonly Dictionary<int, SendBudget> _budget = new Dictionary<int, SendBudget>();
+        /// <summary>(tests) the reserve of the slower ones.</summary>
+        public double DearKept = MessageLimits.DearKept;
+        /// <summary>The slower ones, for what costs the host more (MessageLimits.Dear).</summary>
+        readonly Dictionary<(int Pid, ushort Id), SendBudget> _dear = new Dictionary<(int, ushort), SendBudget>();
         /// <summary>What went wrong with whose messages, and how often: logged the first time, and how often it was when they leave (a flood of bad
         /// messages must not fill the log too).</summary>
         readonly Dictionary<(int Pid, ushort Id, string What), int> _told = new Dictionary<(int, ushort, string), int>();
@@ -387,6 +391,17 @@ namespace SmuckoDome.Net
                 TooMany++;
                 Tell(pid, 0, "too many", "came on top of too many");
                 return false;
+            }
+            if (Array.IndexOf(MessageLimits.Dear, id) >= 0)
+            {
+                if (!_dear.TryGetValue((pid, id), out var d))
+                    _dear[(pid, id)] = d = new SendBudget(MessageLimits.DearRate, DearKept);
+                if (!d.Take(bytes, Clock.Elapsed.TotalSeconds))
+                {
+                    TooMany++;
+                    Tell(pid, id, "too many", "came on top of too many of its kind");
+                    return false;
+                }
             }
             return true;
         }
@@ -530,6 +545,8 @@ namespace SmuckoDome.Net
                 _seqOut.Remove(pid);
                 _seqIn.Remove(pid);
                 _budget.Remove(pid);
+                foreach (ushort dear in MessageLimits.Dear)
+                    _dear.Remove((pid, dear));
                 Sum(pid);
                 PeerDisconnected?.Invoke(pid);
             }

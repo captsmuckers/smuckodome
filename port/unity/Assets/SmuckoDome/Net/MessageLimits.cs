@@ -6,6 +6,13 @@ namespace SmuckoDome.Net
     {
         public const int Usual = 4096, Long = 24000;
 
+        /// <summary>What makes the host tell everybody, write a file or a line in the log each time: so many a second of each kind (nobody clicks
+        /// faster for long), and a reserve for a burst of clicks.</summary>
+        public const double DearRate = 5, DearKept = 40;
+
+        /// <summary>Those.</summary>
+        public static readonly ushort[] Dear = { MessageIds.SetLook, MessageIds.ShopBuy, MessageIds.ShopWear, MessageIds.KickAsk, MessageIds.PregameAsk, MessageIds.Lobby };
+
         public static int MaxBytes(ushort id)
         {
             switch (id)

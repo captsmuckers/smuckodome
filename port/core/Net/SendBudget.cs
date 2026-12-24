@@ -13,15 +13,23 @@ namespace SmuckoDome.Core.Net
         public const double Messages = 600, MessagesKept = 6000;
         public const double Bytes = 200_000, BytesKept = 2_000_000;
 
-        double _n = MessagesKept, _b = BytesKept, _at;
+        readonly double _rate, _kept;
+        double _n, _b = BytesKept, _at;
         bool _any;
+
+        public SendBudget(double messages = Messages, double kept = MessagesKept)
+        {
+            _rate = messages;
+            _kept = kept;
+            _n = kept;
+        }
 
         /// <summary>A message of this many bytes came at `now` (seconds, any clock that only goes on). False: too much, drop it.</summary>
         public bool Take(int bytes, double now)
         {
             if (_any && now > _at)
             {
-                _n = Math.Min(MessagesKept, _n + (now - _at) * Messages);
+                _n = Math.Min(_kept, _n + (now - _at) * _rate);
                 _b = Math.Min(BytesKept, _b + (now - _at) * Bytes);
             }
             _any = true;
