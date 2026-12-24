@@ -1,10 +1,12 @@
 namespace SmuckoDome.Net
 {
     /// <summary>The largest body the host takes from a client, by message. Almost everything a client sends is under 300 bytes; what can be
-    /// long is listed. (FishNet itself takes no more than 20 KB from a client.)</summary>
+    /// long is listed. FishNet itself takes about 20 KB from a client (TransportManager._maximumClientPacketSize, in whole pieces): an honest
+    /// game's own FishNet doesn't even send more, with a line in that player's log and no other sign; whoever sends more all the same is
+    /// disconnected. HonestMessagesTests has the longest of each.</summary>
     public static class MessageLimits
     {
-        public const int Usual = 4096, Long = 24000;
+        public const int Usual = 4096, Long = 20000;
 
         /// <summary>What makes the host tell everybody, write a file or a line in the log each time: so many a second of each kind (nobody clicks
         /// faster for long), and a reserve for a burst of clicks.</summary>

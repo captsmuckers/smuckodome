@@ -13,7 +13,7 @@ namespace SmuckoDome.Core.Bugs
     public static class BugRules
     {
         public const int MaxText = 2000;
-        public const int MaxRpcBytes = 24000;     // (what a client may send: the whole report as JSON bytes)
+        public const int MaxRpcBytes = 19500;     // (what a client may send: the whole report as JSON bytes. FishNet sends nothing over 20 KB, and says so only in the sender's own log)
         public const int MaxLineBytes = 32000;    // (one written line, most: fits one loopback UDP packet to the manager)
         public const double ReportGap = 30.0;
         public const double UnstuckGap = 20.0;
@@ -145,6 +145,27 @@ namespace SmuckoDome.Core.Bugs
                 line = GdJson.Stringify(rep);
             }
             return line;
+        }
+
+        /// <summary>The client's own situation as JSON for a report, short enough to be sent: at most MaxRpcBytes with the category and the text. Too long,
+        /// and the oldest half of its log and errors goes, again and again; the text the player typed is never touched.</summary>
+        public static string FitContext(GdDict<string, object?> ctx, string cat = "", string text = "")
+        {
+            int room = MaxRpcBytes - Encoding.UTF8.GetByteCount(cat) - Encoding.UTF8.GetByteCount(text);
+            string s = GdJson.Stringify(ctx);
+            if (Encoding.UTF8.GetByteCount(s) <= room)
+                return s;
+            var c = new GdDict<string, object?>(ctx);   // (the caller keeps theirs whole)
+            for (int cut = 0; cut < 8; cut++)
+            {
+                foreach (var k in new[] { "log", "errors" })
+                    if (c.Get(k, null) is List<object?> a)
+                        c[k] = a.GetRange((a.Count + 1) / 2, a.Count / 2);
+                s = GdJson.Stringify(c);
+                if (Encoding.UTF8.GetByteCount(s) <= room)
+                    return s;
+            }
+            return GdJson.Stringify(new GdDict<string, object?> { ["trimmed"] = true });
         }
 
         /// <summary>bugs.gd:298-323 the server's checks on a report (in order): ("", "") = take it, else (why, the
