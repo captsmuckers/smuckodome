@@ -316,6 +316,54 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>The one at my feet always shows something, whatever goes on elsewhere, and never more than the limit is bright.</summary>
+        [Test]
+        public void TheOneAtMyFeetIsNeverMissing()
+        {
+            Vector3 eye = new Vector3(0, 2, -4), look = Vector3.forward;
+            var feet = new Vector3(0, 0, 0);
+            Assert.AreEqual(FxView.Near, FxLimit.View(feet, eye, look));
+            Assert.AreEqual(FxView.Near, FxLimit.View(new Vector3(0, 0, -8), eye, look), "just behind me, at my feet");
+            Assert.AreEqual(FxView.Unseen, FxLimit.View(new Vector3(0, 0, -60), eye, look), "behind me");
+            Assert.AreEqual(FxView.Far, FxLimit.View(new Vector3(0, 0, 90), eye, look), "far away");
+            var lim = new FxLimit(2);
+            for (int i = 0; i < 50; i++)   // a fight far off and one behind my back
+            {
+                Assert.AreEqual(FxShow.Soft, lim.Next(FxView.Far, false, true, i * 0.01f));
+                Assert.AreEqual(FxShow.Nothing, lim.Next(FxView.Unseen, false, true, i * 0.01f));
+            }
+            Assert.AreEqual(FxShow.Full, lim.Next(FxView.Near, false, true, 0.5f), "they took nothing from the one near me");
+            Assert.AreEqual(FxShow.Soft, new FxLimit(2).Next(FxView.Near, false, false, 0f), "no room for another: something soft");
+            var bright = new List<float> { 0.5f };
+            for (int i = 0; i < 1200; i++)
+            {
+                float t = 0.51f + i / 60f;
+                var s = lim.Next(FxView.Near, false, true, t);
+                Assert.AreNotEqual(FxShow.Nothing, s, "never nothing");
+                if (s == FxShow.Full)
+                    bright.Add(t);
+            }
+            Assert.Greater(bright.Count, 10);
+            for (int i = 2; i < bright.Count; i++)
+                Assert.GreaterOrEqual(bright[i] - bright[i - 2], 1.99f, "two within two seconds");
+        }
+
+        /// <summary>The dim ring is really there, and one at a spot.</summary>
+        [Test]
+        public void TheRingIsThere()
+        {
+            int had = CalmFx.Rings;
+            var at = new Vector3(500, 0, 500);
+            CalmFx.Ring(at, 2f, Color.red);
+            CalmFx.Ring(at + Vector3.right * 0.1f, 2f, Color.red);
+            Assert.AreEqual(had + 1, CalmFx.Rings);
+            CalmFx.Ring(at + Vector3.right * 10f, 2f, Color.red);
+            Assert.AreEqual(had + 2, CalmFx.Rings);
+            foreach (var f in UnityEngine.Object.FindObjectsByType<CalmFx>(FindObjectsSortMode.None))
+                if ((f.transform.position - at).magnitude < 20f)
+                    UnityEngine.Object.DestroyImmediate(f.gameObject);
+        }
+
         [Test]
         public void APacksEffectHasNoFlash()
         {
