@@ -113,7 +113,7 @@ namespace SmuckoDome.Tests.PlayMode
                 var sparks = SentaiFx.Sparks(root, new Vec3(2, 1, 0), new Vec3(1, 0, 0), new Rgba(0.2f, 0.4f, 1));
                 var word = SentaiFx.PopWord(root, new Vec3(0, 2, 0), "COMBO!", new Rgba(1, 1, 0));
                 Assert.AreEqual(3, boom.Count);
-                Assert.AreEqual(11, sparks.Count, "ten streaks and the star");
+                Assert.AreEqual(10, sparks.Count, "ten streaks (no white star: nothing flashes)");
                 Assert.Greater(Vector3.Dot(beam.forward, new Vec3(0, 0, -1).ToUnityDir()), 0.99f, "the beam points from a to b");
                 foreach (var tw in root.GetComponentsInChildren<FxTween>())
                     tw.Step(0.45f);

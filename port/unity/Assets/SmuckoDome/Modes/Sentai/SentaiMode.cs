@@ -1,3 +1,13 @@
+// TABLED by the owner, 2026-12-23. The owner's medical safety rule: nothing visible may blink, flash or tremble.
+// Must be fixed before this game comes back (nothing of it has been seen on screen since the changes below):
+//  - taken out on 2026-12-23, check them: the flash over the whole screen and the dark frame at every big hit (SentaiUi.Draw), the
+//    camera's shake and FOV punch (CameraShake), the hero flickering 10 times a second while invulnerable (HeroAnim: the ring at
+//    the feet instead), the throbbing beams, auras and emblem (SentaiView.Beam / Buster / Suit, RobotRig, SentaiLook.GlowKaiju),
+//    the white starts of the booms, sparks and streaks (SentaiFx);
+//  - still there: the models stop dead for up to 0.4 s at every hit (Hitstop), several times a second in a brawl; the beams come
+//    on at once; hits, booms and coloured words follow each other faster than one in two seconds; the captions, the final cut-in
+//    and the assembly of the robot haven't been read for it.
+// NoBlinkTests leaves this folder out for that reason: take it back in when the game returns.
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;

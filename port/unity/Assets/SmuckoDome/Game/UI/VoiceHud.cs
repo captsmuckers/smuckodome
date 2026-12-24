@@ -87,13 +87,19 @@ namespace SmuckoDome.Game.UI
             return m;
         }
 
-        public bool OnAir => S.Shown(_badge);
+        public bool OnAir => _air;
+        bool _air;
+        World.CalmLamp _airLit;
         public string BadgeText => _badgeL.text;
 
         /// <summary>mode: the voice mode (0 proximity, 1 team, 2 both); myTeam &lt; 0 = not a team game.</summary>
         public void Set(bool transmitting, int mode, int myTeam, List<Talker> talking)
         {
-            S.Show(_badge, transmitting);
+            // (an open microphone goes on and off with every word: the badge fades and stays a while after the last one)
+            _air = transmitting;
+            float lit = _airLit.Step(transmitting, Time.unscaledDeltaTime);
+            S.Show(_badge, transmitting || lit > 0f);
+            _badge.style.opacity = transmitting ? Mathf.Max(lit, 0.3f) : lit;
             if (transmitting)
                 _badgeL.text = "ON AIR" + (myTeam >= 0 ? new[] { "", " (TEAM)", " (TEAM+NEAR)" }[Mathf.Clamp(mode, 0, 2)] : "");
             var sig = new System.Text.StringBuilder();

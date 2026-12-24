@@ -125,7 +125,7 @@ namespace SmuckoDome.App.Lobby
                 b.transform.localPosition = Vector3.zero;
                 b.transform.localRotation = Quaternion.Euler(0, k * 72f, 0) * Quaternion.Euler(0, 0, 11f) * Quaternion.Euler(90f, 0, 0);   // (its pitch: it moves air)
             }
-            hub.AddComponent<SlowTurn>().Speed = 85f;
+            hub.AddComponent<SlowTurn>().Speed = 40f;
         }
 
         // ------------------------------------------------------------------ the stage
@@ -287,7 +287,7 @@ namespace SmuckoDome.App.Lobby
             var core = Part(m, "ball core", Made("ball core", () => ArtMesh.Lathe(new[] { new Vector2(0f, -0.96f), new Vector2(0.5f, -0.82f), new Vector2(0.83f, -0.48f), new Vector2(0.96f, 0f), new Vector2(0.83f, 0.48f), new Vector2(0.5f, 0.82f), new Vector2(0f, 0.96f) }, 20, "core")), IronMat, at);
             core.transform.localScale = Vector3.one * r;
             // (dull glass: at 0.75 a mirror that faced the lamp lit up for a fifth of a second and the bloom made a flash of it. What glints are its own lit tiles.)
-            g.AddComponent<SlowTurn>().Speed = 16f;
+            g.AddComponent<SlowTurn>().Speed = 2f;   // (barely turning: its facets and flecks of light don't glitter past)
             var f = new GameObject("flecks");
             f.transform.SetParent(m, false);
             f.AddComponent<BallFlecks>().Set(g.transform, C.ToUnity(), new Vector3(L.Half.X, CeilH, L.Half.Y));
