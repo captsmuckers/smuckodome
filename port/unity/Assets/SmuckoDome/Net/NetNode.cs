@@ -75,7 +75,15 @@ namespace SmuckoDome.Net
         public static NetNode Client(string name, bool allowMultiple = false)
             => new NetNode(name, FishNetFacade.Role.Client, allowMultiple);
 
-        public bool StartServer(ushort port) => _nm.ServerManager.StartConnection(port);
+        /// <summary>False: it isn't listening (the port is taken). FishNet itself always says yes, and finds out as it goes through what the socket
+        /// reported: so that is done here and now, not in the next frame.</summary>
+        public bool StartServer(ushort port)
+        {
+            if (!_nm.ServerManager.StartConnection(port))
+                return false;
+            _tug.IterateIncoming(true);
+            return _tug.GetConnectionState(true) == FishNet.Transporting.LocalConnectionState.Started;
+        }
         public bool StartClient(string address, ushort port) => _nm.ClientManager.StartConnection(address, port);
         public bool ClientStarted => _nm.ClientManager.Started;
         public int ServerClientCount => _nm.ServerManager.Clients.Count;
