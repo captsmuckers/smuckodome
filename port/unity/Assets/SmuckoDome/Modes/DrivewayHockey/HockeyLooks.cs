@@ -642,11 +642,11 @@ namespace SmuckoDome.Modes.DrivewayHockey
                 }
             }
             _carLook.localRotation = Quaternion.Euler(0, _yaw, 0);
-            // the lights: side lights while it sleeps, dipped with the engine, full before it goes: a second and more to come up. The glass itself stays
+            // the lights: side lights while it sleeps, dipped with the engine, full before it goes: a second and more to come up. The glass itself stays about
             // under what blooms: it's looked into from the rink, and must never glare
             float want = stage == CarGoes || stage == CarWarns ? 1f : stage == CarWakes ? 0.3f : 0.04f;
             _light = Mathf.MoveTowards(_light, want, dt * 0.5f);
-            _heads?.SetColor("_EmissionColor", new Color(1f, 0.9f, 0.68f) * (0.5f + _light * 1.1f));
+            _heads?.SetColor("_EmissionColor", new Color(1f, 0.9f, 0.68f) * (0.5f + _light * 2.4f));
             _tails?.SetColor("_EmissionColor", new Color(1f, 0.03f, 0.01f) * (0.6f + _light * 2.5f));
             float off = stage == CarGoes || Mathf.Abs(z) < (float)R.CarPark - 0.1f ? 0f : Mathf.Abs(Mathf.DeltaAngle(_yaw, Ahead(z)));
             float open = _light * Mathf.InverseLerp(40f, 5f, off);   // (on the lane only while it looks down the lane)

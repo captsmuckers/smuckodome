@@ -23,7 +23,8 @@ namespace SmuckoDome.Tests.PlayMode
     {
         sealed class Seen
         {
-            public int N;
+            public int N, Shakes;
+            readonly Dictionary<int, Vec3> _by = new Dictionary<int, Vec3>();
             public double Lean, Aside, High, Low = 9, Step;
             readonly Dictionary<int, Vec3> _was = new Dictionary<int, Vec3>();
 
@@ -51,12 +52,19 @@ namespace SmuckoDome.Tests.PlayMode
                     High = Math.Max(High, off.Y);
                     Low = Math.Min(Low, off.Y);
                     if (_was.TryGetValue(p.PeerId, out var w) && Vec3.Distance(w, off) < 1.5f)
-                        Step = Math.Max(Step, Vec3.Distance(w, off));
+                    {
+                        // (a jolt to the ball moves the rider on it once; shaking is to and fro, two ticks running)
+                        var by = off - w;
+                        Step = Math.Max(Step, by.Length());
+                        if (_by.TryGetValue(p.PeerId, out var before) && by.Length() > 0.02f && before.Length() > 0.02f && Vec3.Dot(by, before) < 0f)
+                            Shakes++;
+                        _by[p.PeerId] = by;
+                    }
                     _was[p.PeerId] = off;
                 }
             }
 
-            public string Line => GdFormat.F("%d looks: leans %.2f deg at most, %.3f m beside the middle, %.2f to %.2f m up, moves %.3f m a tick on the ball", (long)N, Lean, Aside, Low, High, Step);
+            public string Line => GdFormat.F("%d looks: leans %.2f deg at most, %.3f m beside the middle, %.2f to %.2f m up, moves %.3f m a tick on the ball at most, to and fro %d times", (long)N, Lean, Aside, Low, High, Step, (long)Shakes);
         }
 
         /// <summary>A host and somebody 60 ms away who loses 3 of 100 packets each way, both rolling round: on both screens both sit on top, upright, and don't shake.</summary>
@@ -117,18 +125,23 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Less(s.Aside, 0.3, who + ": over the ball's middle");
                 Assert.Greater(s.Low, 1.1, who + ": on top");
                 Assert.Less(s.High, 1.75, who + ": and on it");
-                Assert.Less(s.Step, 0.08, who + ": no shaking against the ball");
+                Assert.Less(s.Step, 0.2, who + ": a jolt moves them a hand's breadth at most");
+                Assert.AreEqual(0, s.Shakes, who + ": no shaking");
             }
         }
 
-        /// <summary>One round of eight computer riders, the same dice: with the riders as they were (turned with the ball) and as they are, everybody goes out on the same
-        /// tick, in the same order; and in both, the rider can't be touched: what's hit is the ball.</summary>
+        /// <summary>One round of eight computer riders, the same dice, with the riders as they were (turned with the ball) and as they are. How a rider sits does
+        /// nothing to the balls: with the riders' shapes taken out both rounds are the same to the last bit, everybody out on the same tick, in the same order. With
+        /// them in, as in the game, the shapes push nothing (their body doesn't collide, either way), but PhysX sorts its contacts differently when one lies in a ball's box:
+        /// a third of a millimetre once, five seconds in, and from there two rounds go their own ways, as any two do. So: no first difference bigger than that.</summary>
         [UnityTest]
         public IEnumerator SameFallsAndSameBodiesToHit()
         {
             var told = new List<string>();
-            foreach (bool old in new[] { true, true, false })
+            var paths = new List<List<Dictionary<int, Vec3>>>();
+            for (int kind = 0; kind < 4; kind++)
             {
+                bool old = kind % 2 == 0, bare = kind < 2;
                 BumperMode.LabOverride = "bumper_pool";
                 try
                 {
@@ -139,6 +152,8 @@ namespace SmuckoDome.Tests.PlayMode
                     gs.ServerLoadMode("bumper");
                     var m = (BumperMode)gs.Mode!;
                     var line = new List<string>();
+                    var path = new List<Dictionary<int, Vec3>>();
+                    paths.Add(path);
                     int outs = 0;
                     bool head = false;
                     for (int i = 0; i < 60 * 120 && m.RoundN < 2; i++)
@@ -146,7 +161,17 @@ namespace SmuckoDome.Tests.PlayMode
                         if (old)
                             foreach (var b in m.AliveBalls())
                                 b.ModeOwnsStep = false;
+                        if (bare)
+                            foreach (var b in m.AliveBalls())
+                                if (b.Driver is PlayerBody rider)
+                                    foreach (var c in rider.GetComponentsInChildren<Collider>())
+                                        c.enabled = false;
                         gs.Tick();
+                        var now = new Dictionary<int, Vec3>();
+                        foreach (var b in m.AliveBalls())
+                            if (m.S.Balls.TryGetValue(b.Eid, out var st) && st != null)
+                                now[st.Pid] = b.Position;
+                        path.Add(now);
                         if (m.RoundN < 2)
                             for (; outs < m.S.OutOrder.Count; outs++)
                                 line.Add(i + ":" + m.S.OutOrder[outs]);
@@ -163,7 +188,7 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.AreEqual(old, head, "(riders head down: only as it was)");
                     Assert.Greater(line.Count, 2, "several fell");
                     told.Add(string.Join(" ", line));
-                    Debug.Log("PCLAB sumo_falls " + (old ? "as it was: " : "upright:   ") + told[told.Count - 1]);
+                    Debug.Log("PCLAB sumo_falls " + (old ? "as it was" : "upright") + (bare ? ", without their shapes: " : ": ") + told[told.Count - 1]);
                 }
                 finally
                 {
@@ -171,8 +196,25 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 yield return null;
             }
-            Assert.AreEqual(told[0], told[1], "(the same round twice: the measure itself holds)");
-            Assert.AreEqual(told[0], told[2], "the same riders fall on the same ticks");
+            Assert.AreEqual(told[0], told[1], "how a rider sits moves no ball: the same riders fall on the same ticks");
+            float First(int a, int b)
+            {
+                for (int i = 0; i < Math.Min(paths[a].Count, paths[b].Count); i++)
+                {
+                    float far = 0f;
+                    foreach (var kv in paths[a][i])
+                        if (paths[b][i].TryGetValue(kv.Key, out var q))
+                            far = Math.Max(far, Vec3.Distance(q, kv.Value));
+                    if (far > 0f)
+                    {
+                        Debug.Log(string.Format("PCLAB sumo_apart rounds {0} and {1} from tick {2}, by {3:G4} m", a, b, i, far));
+                        return far;
+                    }
+                }
+                return 0f;
+            }
+            Assert.AreEqual(0f, First(0, 1), "to the last bit");
+            Assert.Less(First(2, 3), 0.002f, "with their shapes in: no push, a hair's breadth of sorting");
         }
     }
 }
