@@ -17,6 +17,8 @@ namespace SmuckoDome.Modes.Sentai.Look
         public Vector3 Scale0, Scale1;
         public float Life = 0.3f, Delay, AlphaDelay, T;
         public bool Move, Grow, Fade;
+        /// <summary>The part keeps its own materials (several parts in one).</summary>
+        public bool Keep;
         public float Alpha0 = 1f;
         Renderer? _r;
         Material? _own;
@@ -34,7 +36,7 @@ namespace SmuckoDome.Modes.Sentai.Look
         /// camera sits inside is invisible from within (a lit opaque one filled the screen for its whole life).</summary>
         void Glass()
         {
-            if (_r == null || _own != null)
+            if (_r == null || _own != null || Keep)
                 return;
             var c = _r.sharedMaterial != null ? _r.sharedMaterial.color : Color.white;
             _own = SmuckoDome.Game.World.Mats.Unlit(new Color(c.r, c.g, c.b, Mathf.Min(c.a, 0.99f)), "sentai_fx");
@@ -92,18 +94,28 @@ namespace SmuckoDome.Modes.Sentai.Look
             return tw;
         }
 
-        /// <summary>look.gd:505-528 boom: a flash, a fireball in the colour, smoke (three spheres growing and fading).</summary>
+        /// <summary>A beam that ends: it thins out over most of a second instead of going out like a lamp.</summary>
+        public static void FadeBeam(Transform b)
+        {
+            var tw = Tw(b, 0.8f);
+            tw.Keep = true;
+            tw.Grow = true;
+            tw.Scale0 = b.localScale;
+            tw.Scale1 = new Vector3(0.02f, 0.02f, b.localScale.z);
+        }
+
+        /// <summary>look.gd:505-528 boom: no flash (the owner's safety rule), a fireball in the colour, smoke (three spheres growing and fading).</summary>
         public static List<Transform> Boom(Transform parent, Vec3 pos, Rgba c, double size = 1.0)
         {
             var o = new List<Transform>();
-            var cols = new[] { new Rgba(1, 1, 0.9f, 0.95f), c, Dark(c, 0.3f) };
+            var cols = new[] { new Rgba(c.R * 0.9f, c.G * 0.9f, c.B * 0.9f, 0.4f), new Rgba(c.R, c.G, c.B, 0.5f), new Rgba(c.R * 0.7f, c.G * 0.7f, c.B * 0.7f, 0.5f) };
             for (int k = 0; k < 3; k++)
             {
                 var off = new Vec3((float)Math.Sin(k * 2.1) * 0.5f, k * 0.35f, (float)Math.Cos(k * 2.1) * 0.5f) * (float)size;
                 var mi = Sph(parent, 0.5, Vec3.Zero, cols[k], name: "boom");
                 mi.position = (pos + off).ToUnity();
                 mi.localScale = Vector3.one * 0.3f * (float)size;
-                float life = 0.35f + 0.18f * k;
+                float life = 1.1f + 0.3f * k;
                 var tw = Tw(mi, life);
                 tw.Grow = true;
                 tw.Scale0 = mi.localScale;
@@ -117,7 +129,7 @@ namespace SmuckoDome.Modes.Sentai.Look
         }
 
         /// <summary>look.gd:531-547 beam: a straight box from a to b that fades (visor beam, cannon, sneeze).</summary>
-        public static Transform? Beam(Transform parent, Vec3 a, Vec3 b, Rgba c, double width = 0.5, double life = 0.35)
+        public static Transform? Beam(Transform parent, Vec3 a, Vec3 b, Rgba c, double width = 0.5, double life = 1.0)
         {
             float len = Vec3.Distance(a, b);
             if (len < 0.1f)
@@ -127,38 +139,30 @@ namespace SmuckoDome.Modes.Sentai.Look
             mi.rotation = Quaternion.LookRotation((b - a).ToUnity(), Mathf.Abs(Vec3.Normalize(b - a).Y) < 0.95f ? Vector3.up : Vector3.right);
             var tw = Tw(mi, (float)life);
             tw.Fade = true;
-            tw.Alpha0 = c.A;
+            tw.Alpha0 = c.A * 0.55f;
             return mi;
         }
 
-        /// <summary>look.gd:551-584 sparks: ten streaks flying along dir (and around it), and a white star at the hit.</summary>
+        /// <summary>look.gd:551-584 sparks: ten small streaks flying along dir (and around it); no star at the hit.</summary>
         public static List<Transform> Sparks(Transform parent, Vec3 pos, Vec3 dir, Rgba c, double size = 1.0)
         {
             var o = new List<Transform>();
             for (int k = 0; k < 10; k++)
             {
-                var col = k % 3 == 0 ? new Rgba(1, 1, 0.85f) : c;
+                var col = new Rgba(c.R, c.G, c.B, 0.7f);
                 var mi = Box(parent, new Vec3(0.06f, 0.06f, 0.5f) * (float)size, Vec3.Zero, col, name: "spark");
                 var v = Vec3.Normalize(dir * 0.8f + new Vec3(UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-0.2f, 1.2f), UnityEngine.Random.Range(-1f, 1f)));
                 mi.position = pos.ToUnity();
                 mi.rotation = Quaternion.LookRotation(v.ToUnity(), Mathf.Abs(v.Y) < 0.95f ? Vector3.up : Vector3.right);
-                var tw = Tw(mi, 0.3f);
+                var tw = Tw(mi, 0.9f);
+                tw.Alpha0 = 0.7f;
                 tw.Move = true;
                 tw.From = pos;
                 tw.To = pos + v * UnityEngine.Random.Range(1.2f, 2.4f) * (float)size;
                 tw.Fade = true;
-                tw.AlphaDelay = 0.08f;
+                tw.AlphaDelay = 0.1f;
                 o.Add(mi);
             }
-            var fl = Sph(parent, 0.4 * size, Vec3.Zero, new Rgba(1, 1, 1, 0.95f), name: "spark_star");
-            fl.position = pos.ToUnity();
-            var tf = Tw(fl, 0.15f);
-            tf.Grow = true;
-            tf.Scale0 = Vector3.one;
-            tf.Scale1 = Vector3.one * 2.2f;
-            tf.Fade = true;
-            tf.Alpha0 = 0.95f;
-            o.Add(fl);
             return o;
         }
 
@@ -184,10 +188,11 @@ namespace SmuckoDome.Modes.Sentai.Look
             var o = new List<Transform>();
             for (int k = 0; k < 3; k++)
             {
-                var mi = Box(parent, new Vec3(0.18f, 5.0f, 0.18f), Vec3.Zero, k == 0 ? new Rgba(1, 1, 1, 0.9f) : new Rgba(c.R, c.G, c.B, 0.8f), name: "streak");
+                var mi = Box(parent, new Vec3(0.18f, 5.0f, 0.18f), Vec3.Zero, new Rgba(c.R, c.G, c.B, 0.5f), name: "streak");
                 var at = pos + new Vec3((float)Math.Sin(k * 2.1) * 0.6f, 2.5f, (float)Math.Cos(k * 2.1) * 0.6f);
                 mi.position = at.ToUnity();
-                var tw = Tw(mi, 0.4f);
+                var tw = Tw(mi, 1.0f);
+                tw.Alpha0 = 0.5f;
                 tw.Move = true;
                 tw.From = at;
                 tw.To = at + new Vec3(0, 4.0f, 0);
