@@ -318,10 +318,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var e = Quaternion.LookRotation(to).eulerAngles;
                 float yaw = Mathf.Clamp(Mathf.DeltaAngle(0, e.y), -32f, 32f), pitch = Mathf.Clamp(Mathf.DeltaAngle(0, e.x), -10f, 26f);
                 _pupils[k].localRotation = Quaternion.Euler(pitch, yaw, 0);
-                float w = Mathf.Repeat(now + k * 0.03f, 6.5f), wink = k == 0 && w < 1.1f ? Mathf.Sin(w / 1.1f * Mathf.PI) : w > 3.5f && w < 3.75f ? Mathf.Sin((w - 3.5f) / 0.25f * Mathf.PI) : 0f;
+                float w = Mathf.Repeat(now + k * 0.03f, 6.5f), wink = k == 0 && w < 1.1f ? Mathf.Sin(w / 1.1f * Mathf.PI) : w > 3.5f && w < 4.6f ? Mathf.Sin((w - 3.5f) / 1.1f * Mathf.PI) : 0f;
                 _lids[k].localRotation = Quaternion.Euler(Mathf.Lerp(k == 0 ? 12f : 27f, 74f, wink), 0, 0);
             }
-            float beat = 0.55f + 0.45f * Mathf.Sin(now * 2.1f);
+            float beat = 0.6f + 0.15f * Mathf.Sin(now * 0.9f);
             _nose!.sharedMaterial.SetColor(EmitId, new Color(1f, 0f, 0.01f) * (0.12f + 0.5f * beat));
         }
 

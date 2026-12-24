@@ -86,8 +86,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return SignHigh * (1.0 - u * u);
         }
 
-        /// <summary>The town's lights in a power surge: 1 as ever; stuttering in the warning, too bright while it's on, and for the last second
-        /// (Dark) nearly out.</summary>
+        /// <summary>The town's lights in a power surge: 1 as ever; swelling through the warning, a little too bright while it's on, down to half
+        /// for the last second (Dark), and back. Each change takes a second, two seconds apart (nothing blinks: Calm.cs).</summary>
         public const double Dark = 1.0;
         public static double Power(KartHazard? e, double t)
         {
@@ -97,16 +97,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (c < 0.0)
                 return 1.0;
             if (c < e.Warn)
-            {   // (stutters that come closer together)
-                double k = c / e.Warn;
-                return Math.Sin(c * c * 9.0) > 0.75 - 0.5 * k ? 0.45 : 1.0 + 0.3 * k;
-            }
+                return 1.0 + 0.25 * Smooth(0.0, e.Warn, c);
             double a = c - e.Warn;
-            if (a < e.On - Dark)
-                return 1.6 + 0.15 * Math.Sin(a * 31.0) * Math.Sin(a * 5.0);
             if (a < e.On)
-                return 0.05;
-            return 0.05 + 0.95 * Smooth(0.0, 0.5, a - e.On);
+                return 1.25 - 0.75 * Smooth(e.On - 2.0 * Dark, e.On - Dark, a);
+            return 0.5 + 0.5 * Smooth(0.0, 1.0, a - e.On);
         }
     }
 }

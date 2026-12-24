@@ -81,6 +81,8 @@ namespace SmuckoDome.Modes.Kart
             Add(i);
         }
 
+        readonly float[] _fresh = { 1f, 1f };
+
         public void Set(KartScreenModel m, float dt)
         {
             _m = m;
@@ -94,10 +96,14 @@ namespace SmuckoDome.Modes.Kart
                     img.image = KartWeaponIcons.Of(m.Item[i]);
                     UiShow(img, img.image != null);
                     _was[i] = m.Item[i];
+                    _fresh[i] = 0f;   // (a new picture fades in)
                 }
-            _pop = Mathf.Max(0f, _pop - dt * 3.4f);
-            _a.style.scale = new Scale(Vector3.one * (1f + 0.5f * _pop * _pop + (m.Firing ? 0.06f * Mathf.Sin(_t * 60f) : 0f)));
-            _b.style.opacity = 0.9f;
+            _pop = Mathf.Max(0f, _pop - dt);
+            _a.style.scale = new Scale(Vector3.one * (1f + 0.15f * Mathf.Sin(_pop * Mathf.PI)));
+            _fresh[0] = Mathf.Min(1f, _fresh[0] + dt / Calm.Fade);
+            _fresh[1] = Mathf.Min(1f, _fresh[1] + dt / Calm.Fade);
+            _a.style.opacity = _fresh[0];
+            _b.style.opacity = 0.9f * _fresh[1];
             MarkDirtyRepaint();
         }
 
@@ -116,14 +122,14 @@ namespace SmuckoDome.Modes.Kart
         {
             string id = _m.Item[k];
             bool turning = id == "" && _m.Roll[k] >= 0;
-            var ring = turning ? KartWeaponArt.Of((KartClass)_m.Roll[k]) : id != "" ? Kind(id) : new Color(0.45f, 0.42f, 0.55f, 0.55f);
+            var ring = turning ? new Color(0.85f, 0.7f, 0.35f) : id != "" ? Kind(id) : new Color(0.45f, 0.42f, 0.55f, 0.55f);
             KartInk.Dot(p, at + new Vector2(3f, 5f), r + 5f, KartInk.Drop);
             KartInk.Dot(p, at, r + 4f, KartInk.Rim);
             KartInk.Dot(p, at, r - 5f, new Color(0.13f, 0.11f, 0.2f, id == "" && !turning ? 0.55f : 0.9f));
             KartInk.Arc(p, at, r - 1.5f, 0f, 360f, 6f, id == "" && !turning ? ring : Color.Lerp(ring, KartInk.Rim, 0.35f));
             if (turning)
                 for (int i = 0; i < 3; i++)
-                    KartInk.Arc(p, at, r - 1.5f, _t * 620f + i * 120f, _t * 620f + i * 120f + 62f, 6f, Color.Lerp(ring, Color.white, 0.35f));
+                    KartInk.Arc(p, at, r - 1.5f, _t * 60f + i * 120f, _t * 60f + i * 120f + 62f, 6f, Color.Lerp(ring, Color.white, 0.35f));
             else if (id != "")
                 KartInk.Arc(p, at, r - 1.5f, 205f, 275f, 6f, Color.Lerp(ring, Color.white, 0.45f));   // (a shine)
             if (k == 0 && id != "")
@@ -180,8 +186,8 @@ namespace SmuckoDome.Modes.Kart
                 (_lap, _laps) = (lap, laps);
                 MarkDirtyRepaint();
             }
-            _punch = Mathf.Max(0f, _punch - dt * 2.4f);
-            style.scale = new Scale(Vector3.one * (1f + 0.35f * _punch * _punch));
+            _punch = Mathf.Max(0f, _punch - dt);
+            style.scale = new Scale(Vector3.one * (1f + 0.12f * Mathf.Sin(_punch * Mathf.PI)));
         }
 
         void Paint(MeshGenerationContext c)
@@ -218,7 +224,7 @@ namespace SmuckoDome.Modes.Kart
         }
     }
 
-    /// <summary>The wrong way: a big arrow that turns round, the shorter way, pulsing. No words.</summary>
+    /// <summary>The wrong way: a big arrow that turns round, the shorter way, steady. No words.</summary>
     public sealed class KartWaySign : VisualElement
     {
         public const float W = 170f, H = 150f;
@@ -228,7 +234,7 @@ namespace SmuckoDome.Modes.Kart
         public KartWaySign()
         {
             name = "kart way sign";
-            style.opacity = 0.82f;
+            style.opacity = 0f;
             pickingMode = PickingMode.Ignore;
             generateVisualContent += Paint;
         }
@@ -240,8 +246,9 @@ namespace SmuckoDome.Modes.Kart
                 _turn = turn;
                 MarkDirtyRepaint();
             }
-            _t += dt;
-            style.scale = new Scale(Vector3.one * (1f + 0.08f * Mathf.Sin(_t * 7f)));
+            // (it fades in and stands there)
+            _t = Mathf.Clamp01(_t + (turn != 0 ? dt : -dt) / Calm.Fade);
+            style.opacity = 0.82f * _t;
         }
 
         void Paint(MeshGenerationContext c)

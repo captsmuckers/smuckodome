@@ -470,8 +470,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void BattleFrame(double t, float now)
         {
             var e = T.Erupt!;
-            float bright = 0f;
-            Vector3 where = Vector3.zero;
+            // (the battle's light over the water: one steady glow between the ships for as long as they fire)
+            bool battle = false;
+            Vector3 where = U((Hull(true).C + Hull(false).C) * 0.5f, 5.0);
             foreach (var g in _guns)
             {
                 double since = CoveMotion.Fired(e, g.Enemy, g.K, t - (g.Away ? 0.5 : 0.0));
@@ -480,15 +481,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var o = Vec2.Normalize(p - (Hull(g.Enemy).C + Hull(g.Enemy).D * Vec2.Dot(p - Hull(g.Enemy).C, Hull(g.Enemy).D)));
                 Vector3 at = U(p, y), way = Way(o);
                 float s = (float)since;
-                bool lit = s < 0.16f;
+                battle |= s < 3f;
+                bool lit = s < 1.1f;   // (a glow at the muzzle that comes and goes, no flash)
                 Shown(g.Fire, lit);
                 if (lit)
                 {
                     g.Fire.transform.localPosition = at + way * 1.7f;
                     SoftPuff.Lay(g.Fire.transform, Root.TransformDirection(way), 0.85f, 2.3f);
-                    SoftPuff.Fade(g.Fire, _mpb, 1f - s / 0.2f);
-                    if (1f - s * 5f > bright)
-                        (bright, where) = (1f - s * 5f, at + Vector3.up * 2f);
+                    SoftPuff.Fade(g.Fire, _mpb, s < 0.5f ? 0.7f : 0f);
                 }
                 for (int q = 0; q < g.Smoke.Count; q++)
                 {
@@ -533,6 +533,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     SoftPuff.Fade(g.Splash[q], _mpb, 1.3f - a);
                 }
             }
+            float bright = 0.3f * Calm.Level(_guns, battle ? 1f : 0f);
             _sea.SetColor(FlashId, new Color(1.6f, 0.85f, 0.35f) * bright);
             _sea.SetVector(FlashAtId, Root.TransformPoint(where));
             if (_blast2 != null)
@@ -562,15 +563,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _beam.localRotation = Quaternion.Euler(0, now * 26f, 0);
             if (_blast != null)
             {
-                _blast.transform.localPosition = _boomAt;
-                _blast.intensity = 130f * _boom;
+                // (a swell, up in half a second and down in two)
+                _boomNow = Mathf.MoveTowards(_boomNow, 0.5f * Mathf.Clamp01(_boom), Time.deltaTime * (_boom > 0f ? 1f : 0.25f));
+                if (_boom > 0f)
+                    _blast.transform.localPosition = _boomAt;
+                _blast.intensity = 130f * _boomNow;
             }
             LightFrame(now, t);
             Sounds(_t0, t);
             _t0 = t;
         }
 
-        float _boom;
+        float _boom, _boomNow;
         Vector3 _boomAt;
 
         void Boom(Vector3 at, float k)
@@ -589,10 +593,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Shown(q, on);
                 if (!on)
                     continue;
-                float u = Hs(k, 1, 9941) + now * (1.5f + 0.8f * Hs(k, 2, 9941)), a = Mathf.Repeat(u, 1f), w = k * 2.4f, d = r * 0.9f * Mathf.Sqrt((k + 0.5f) / o.Fire.Count);
+                float u = Hs(k, 1, 9941) + now * (0.7f + 0.3f * Hs(k, 2, 9941)), a = Mathf.Repeat(u, 1f), w = k * 2.4f, d = r * 0.9f * Mathf.Sqrt((k + 0.5f) / o.Fire.Count);
                 float hh = high * (1.15f - 0.5f * d / Mathf.Max(0.1f, r)) * f;
                 q.transform.localPosition = p + new Vector3(Mathf.Cos(w) * d, 0.1f + hh * (0.25f + 0.75f * a), Mathf.Sin(w) * d);
-                SoftPuff.Lay(q.transform, Vector3.up + Root.right * (0.3f * Mathf.Sin(now * 9f + k)), 0.33f * (1.1f - a) * Mathf.Max(0.4f, f) * Mathf.Min(1.3f, r * 0.6f), hh * 0.55f);
+                SoftPuff.Lay(q.transform, Vector3.up + Root.right * (0.3f * Mathf.Sin(now * 2f + k)), 0.33f * (1.1f - a) * Mathf.Max(0.4f, f) * Mathf.Min(1.3f, r * 0.6f), hh * 0.55f);
                 SoftPuff.Fade(q, _mpb, 1.4f * (1f - a));
             }
         }
@@ -627,21 +631,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 hitS = 999f;
             if (o.Mark != null)
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float mark = Calm.Mark(h, t);
+                Shown(o.Mark, mark > 0.01f);
+                if (mark > 0.01f)
                 {
-                    if (h.R > 0.0 && h.A == h.B)
+                    if ((warn || on) && h.R > 0.0 && h.A == h.B)
                     {
                         o.Mark.transform.localPosition = L(p, 0.13);
                         o.Mark.transform.localRotation = Slant(p);
                     }
                     _mpb.Clear();
-                    _mpb.SetColor(EmitId, WarnC * (on ? 1f : (0.4f + 0.6f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f))));
+                    _mpb.SetColor(EmitId, WarnC * mark);
                     o.Mark.SetPropertyBlock(_mpb);
                 }
             }
             var b = o.Body;
-            float jolt = warn ? Mathf.Sin(now * 46f) * (float)u : 0f, ground = (float)GroundH(p);
+            float jolt = warn ? Mathf.Sin(now * 3f) * (float)u : 0f, ground = (float)GroundH(p);
             switch (h.Id)
             {
                 case "cargo_net":
@@ -737,8 +742,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             continue;
                         if (warn)
                         {   // (sparks at the touch-hole)
-                            q.transform.localPosition = gun.MultiplyPoint3x4(new Vector3(0, 1.45f + 0.1f * Mathf.Sin(now * 40f), -0.95f));
-                            SoftPuff.Lay(q.transform, Vector3.up, 0.16f, 0.3f + 0.12f * Mathf.Sin(now * 50f));
+                            q.transform.localPosition = gun.MultiplyPoint3x4(new Vector3(0, 1.45f + 0f, -0.95f));
+                            SoftPuff.Lay(q.transform, Vector3.up, 0.16f, 0.36f);
                             SoftPuff.Fade(q, _mpb, 1f);
                             continue;
                         }
@@ -774,7 +779,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var at = Vec2.Lerp(home, p, (float)way);
                     b.localPosition = L(at, 0.66 + 0.03 * Math.Abs(jolt)) + Vector3.up * (0.9f * (1f - (float)way) * 0.6f);
                     b.localRotation = Along(-o.Out) * Quaternion.Euler((float)way * 5.2f / 0.62f * 57.3f, 0, 0) * Quaternion.Euler(0, 0, jolt * 3f);
-                    b.localScale = Vector3.one * (1f + 0.12f * (float)(fuse * fuse) * (0.5f + 0.5f * Mathf.Sin(now * 34f)));
+                    b.localScale = Vector3.one * (1f + 0.12f * (float)(fuse * fuse));
                     float after = hitS;
                     bool blast = after < h.On + 2.5f;
                     Shown(o.Pool, after < 5f);
@@ -787,8 +792,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             Shown(o.Fire[k], k < 3);
                             if (k >= 3)
                                 continue;
-                            o.Fire[k].transform.localPosition = b.localPosition + Vector3.up * 0.8f + Hs(k, (int)(now * 20f), 9962) * 0.2f * Vector3.right;
-                            SoftPuff.Lay(o.Fire[k].transform, Vector3.up + Root.right * (Hs(k, (int)(now * 20f), 9963) - 0.5f), 0.13f, 0.4f);
+                            o.Fire[k].transform.localPosition = b.localPosition + Vector3.up * 0.8f + Hs(k, 3, 9962) * 0.2f * Vector3.right;
+                            SoftPuff.Lay(o.Fire[k].transform, Vector3.up + Root.right * (Hs(k, 3, 9963) - 0.5f), 0.13f, 0.4f);
                             SoftPuff.Fade(o.Fire[k], _mpb, 1f);
                         }
                     else
@@ -863,7 +868,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     o.Pool.transform.localScale = new Vector3(r, 1f, r);
                     Burn(o, U(p, ground), r, burn, now, 1.7f);
                     if (on)
-                        Boom(U(p, ground + 1.5f), 0.32f + 0.06f * Mathf.Sin(now * 21f));
+                        Boom(U(p, ground + 1.5f), 0.32f);
                     break;
                 }
                 case "tentacle":

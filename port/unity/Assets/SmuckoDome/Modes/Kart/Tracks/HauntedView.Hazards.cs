@@ -400,17 +400,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var p = h.Pos(t);
             if (o.Mark != null)
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float g = Calm.Mark(h, t);
+                Shown(o.Mark, g > 0.01f);
+                if (g > 0.01f)
                 {
-                    if (h.R > 0.0 && h.A == h.B)
+                    if ((warn || on) && h.R > 0.0 && h.A == h.B)
                     {
                         o.Mark.transform.localPosition = U(p, o.Y + 0.085);
                         o.Mark.transform.localScale = new Vector3((float)h.R, 1f, (float)h.R);
                     }
-                    else if (h.R <= 0.0)
+                    else if ((warn || on) && h.R <= 0.0)
                         o.Mark.transform.localPosition = U(p, o.Y + 0.085);
-                    float g = on ? 1f : (0.45f + 0.55f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f));
                     _mpb!.Clear();
                     _mpb.SetColor(EmitId, new Color(0.35f, 1.7f, 0.4f) * g);
                     o.Mark.SetPropertyBlock(_mpb);
@@ -422,7 +422,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 case "door":
                     // (a shudder before it goes)
                     b.localPosition = U(p);
-                    b.localRotation = Along(h.DirAt(t)) * Quaternion.Euler(0, warn ? Mathf.Sin((float)u * 60f) * 1.2f * (float)u : 0f, 0);
+                    b.localRotation = Along(h.DirAt(t)) * Quaternion.Euler(0, warn ? Mathf.Sin((float)u * 5f) * 1.2f * (float)u : 0f, 0);
                     break;
                 case "ghost":
                 case "wraith":
@@ -607,7 +607,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var q = V(at.x, at.z * Mathf.Sign(U(V(0, 1)).z));
                 inside = Indoors(q) || at.y < -0.5f ? 1f : 0f;
             }
-            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * 2.5f);
+            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * 1.2f);
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))
@@ -629,13 +629,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var (l, c, e, ph) = _lamps[i];
                 float mine = Mathf.Clamp01(w * 2f - (float)i / _lamps.Count);
                 l.color = Color.Lerp(c, green, mine);
-                l.intensity = e * (0.93f + 0.07f * Mathf.Sin(now * 9f + ph) * Mathf.Sin(now * 5.3f + ph * 2f)) * (1f - 0.8f * Mathf.Sin(mine * Mathf.PI));
+                l.intensity = e * (0.93f + 0.05f * Mathf.Sin(now * 1.1f + ph)) * (1f - 0.2f * Mathf.Sin(mine * Mathf.PI));
             }
             foreach (var (r, ph) in _flames)
             {
                 float mine = Mathf.Clamp01(w * 2f - ph % 1f);
                 _mpb!.Clear();
-                _mpb.SetColor(EmitId, Color.Lerp(new Color(2.4f, 1.2f, 0.35f), new Color(0.4f, 2.4f, 0.6f), mine) * (0.85f + 0.15f * Mathf.Sin(now * 13f + ph * 40f)));
+                _mpb.SetColor(EmitId, Color.Lerp(new Color(2.4f, 1.2f, 0.35f), new Color(0.4f, 2.4f, 0.6f), mine) * (0.85f + 0.05f * Mathf.Sin(now * 1.1f + ph * 40f)));
                 r.SetPropertyBlock(_mpb);
             }
             foreach (var r in _skullEyes)

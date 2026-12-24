@@ -360,7 +360,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         b.Body.localPosition = U(p, y);
                         b.Body.localScale = Vector3.one * 1.7f;
                         b.Body.localRotation = fly ? Along(Going(Math.Min(s, T.LapLen - 2))) : Quaternion.Euler(90, ph * 60f, 0);
-                        float w = fly ? 50f * Mathf.Sin(now * 26f + ph) : -80f;
+                        float w = fly ? 50f * Mathf.Sin(now * 12f + ph) : -80f;
                         b.Fore!.localRotation = Quaternion.Euler(0, 0, -w);
                         b.Hind!.localRotation = Quaternion.Euler(0, 0, w);
                         break;

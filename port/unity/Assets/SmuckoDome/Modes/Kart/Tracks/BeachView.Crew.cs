@@ -435,7 +435,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 bool own = s.Slot == "wheel_rider" || s.Slot == "flyer" || s.Slot == "sunbather";
                 if (s.Slot != "wheel_rider" && s.Slot != "flyer")
                 {
-                    bool there = (s.Body.localPosition - eye).sqrMagnitude < 85f * 85f;
+                    bool there = (s.Body.localPosition - eye).sqrMagnitude < (s.Body.gameObject.activeSelf ? 91f * 91f : 85f * 85f);   // (not in and out at the edge)
                     Shown(s.Body, there);
                     if (!there)
                         continue;

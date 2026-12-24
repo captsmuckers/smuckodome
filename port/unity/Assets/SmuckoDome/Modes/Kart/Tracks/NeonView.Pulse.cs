@@ -196,7 +196,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var sh = Arcade;
             Vec2 a0 = T.AtLap(sh.S0), a1 = T.AtLap(sh.S1);
             for (int k = 0; k < _sweeps.Count; k++)
-                _sweeps[k].localPosition = U(Vec2.Lerp(a0, a1, Mathf.Repeat(now * 0.45f + k / 3f, 1f)));
+                _sweeps[k].localPosition = U(Vec2.Lerp(a0, a1, Mathf.Repeat(now * 0.1f + k / 3f, 1f)));
             if ((Root.InverseTransformPoint(cam.transform.position) - U((a0 + a1) * 0.5f)).sqrMagnitude > 90f * 90f)
                 return;
             _kartsNow.Clear();
@@ -209,11 +209,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             foreach (var (r, at, c) in _cells)
             {
-                float k = 0.05f + 0.1f * Mathf.Max(0f, Mathf.Sin(now * 2.2f - at.x * 0.5f));   // (a slow wave when nobody's in)
+                float k = 0.1f + 0.04f * Mathf.Sin(now * 1.1f - at.x * 0.5f);   // (a slow wave when nobody's in)
                 foreach (var p in _kartsNow)
-                    k = Mathf.Max(k, 1.5f * Mathf.Clamp01(1.25f - (p - at).magnitude / 4.2f));
+                    k = Mathf.Max(k, 0.6f * Mathf.Clamp01(1.6f - (p - at).magnitude / 7f));
                 _mpb.Clear();
-                _mpb.SetColor(EmitId, c * k * _power);
+                _mpb.SetColor(EmitId, Calm.Glow(r, c * k * _power));
                 r.SetPropertyBlock(_mpb);
             }
         }

@@ -222,6 +222,8 @@ namespace SmuckoDome.Modes.Kart.Items
                     continue;
                 }
                 var c = Color.Lerp(b.C0, b.C1, u);
+                if (!b.Puff)   // (light swells up and goes: no flash)
+                    c *= Calm.Swell(b.Age, Calm.Fade, b.Life - Calm.Fade);
                 if (eye != null && NearFade.On && !b.Flat)
                 {
                     float reach = Mathf.Max(size.x, size.y, size.z) * (b.Puff ? 0.8f : b.Half), most = NearFade.Most(Vector3.Distance(eye.position, b.T.position));
@@ -241,6 +243,12 @@ namespace SmuckoDome.Modes.Kart.Items
         {
             if (_bits.Count > 160)
                 return;
+            if (!smoke)
+            {   // (whatever was asked for: never a burst. Up in half a second, away in as long or longer, no brighter than a lamp)
+                life = Mathf.Max(life, 2f * Calm.Fade);
+                c0 *= Mathf.Min(1f, 0.9f / Mathf.Max(0.01f, c0.maxColorComponent));
+                c1 *= Mathf.Min(1f, 0.6f / Mathf.Max(0.01f, c1.maxColorComponent));
+            }
             var g = _spare.Count > 0 ? _spare.Pop() : KartKit.Put(Root, "bit", mesh, KartKit.Light, false);
             g.SetActive(true);
             g.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -249,7 +257,7 @@ namespace SmuckoDome.Modes.Kart.Items
             g.transform.SetParent(on != null ? on : Root, true);
             g.transform.SetPositionAndRotation(pos, rot);
             g.transform.localScale = s0;
-            KartKit.Tint(r, c0);
+            KartKit.Tint(r, smoke ? c0 : Color.clear);
             _bits.Add(new Bit { T = g.transform, R = r, V = v, S0 = s0, S1 = s1, C0 = c0, C1 = c1, Life = life, On = on, Puff = smoke, Roll = smoke ? R(1f, 359f) : 0f,
                 Flat = mesh == KartKit.Ring || mesh == KartKit.Beam, Now = c0, Half = Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.y, mesh.bounds.extents.z) });
         }
@@ -293,24 +301,27 @@ namespace SmuckoDome.Modes.Kart.Items
             }
         }
 
-        /// <summary>A muzzle flash at p along dir, k big.</summary>
-        public void Flash(Vector3 p, Vector3 dir, float k, Transform? on = null)
+        readonly Dictionary<Transform, float> _glowed = new Dictionary<Transform, float>();
+
+        /// <summary>A soft glow at the muzzle at p along dir, k big, carried by on. Not again on the same kart for two seconds (false: a second shot has its kick, its
+        /// smoke and its sound).</summary>
+        public bool Flash(Vector3 p, Vector3 dir, float k, Transform on)
         {
-            var rot = Quaternion.LookRotation(dir) * Quaternion.Euler(0, 0, R(0, 360));
-            Glow(KartKit.Star, p, rot, Vector3.one * k, Vector3.one * k * 1.35f, new Color(3f, 1.7f, 0.4f), new Color(1.2f, 0.25f, 0f), 0.07f, default, on);
-            Glow(KartKit.Star, p, rot, Vector3.one * k * 0.55f, Vector3.one * k * 0.7f, new Color(3f, 3f, 2.2f), new Color(2f, 1.2f, 0.4f), 0.05f, default, on);
+            if (_glowed.TryGetValue(on, out float at) && Clock - at < 2f && Clock >= at)
+                return false;
+            _glowed[on] = Clock;
+            Glow(KartKit.Star, p, Quaternion.LookRotation(dir), Vector3.one * k * 0.8f, Vector3.one * k, new Color(0.9f, 0.5f, 0.12f), new Color(0.5f, 0.12f, 0f), 1f, default, on);
+            return true;
         }
 
-        /// <summary>A bullet's bright line from a to b.</summary>
+        /// <summary>A shot's line from a to b: it glows and fades where it is.</summary>
         public void Tracer(Vector3 a, Vector3 b)
         {
             var d = b - a;
             float len = d.magnitude;
             if (len < 0.5f)
                 return;
-            float part = Mathf.Min(len, R(4f, 9f)), at = R(0f, len - part);
-            var rot = Quaternion.LookRotation(d);
-            Glow(KartKit.Beam, a + d / len * at, rot, new Vector3(0.09f, 0.09f, part), new Vector3(0.03f, 0.03f, part), new Color(3f, 2f, 0.6f), new Color(1.2f, 0.4f, 0.05f), 0.07f, d / len * 60f);
+            Glow(KartKit.Beam, a, Quaternion.LookRotation(d), new Vector3(0.06f, 0.06f, len), new Vector3(0.03f, 0.03f, len), new Color(0.6f, 0.4f, 0.12f), new Color(0.3f, 0.1f, 0.01f), 1f);
         }
 
         /// <summary>Puffs of smoke or dust.</summary>

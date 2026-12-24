@@ -349,7 +349,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         if (Vec2.Distance(T.AtLap(s), q) < sh.HalfW + 1.0 && at.y < GroundH(T.AtLap(s)) + sh.High)
                             dark = Mathf.Max(dark, (sh.Id == "cave" ? 1f : 0.7f) * Soft(0.0, 9.0, Math.Min(s - sh.S0, sh.S1 - s) + 3.0));
             }
-            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * 2.2f);
+            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * 1.2f);
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))
@@ -360,9 +360,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
             if (_sun != null)
                 RenderSettings.fogColor = Color.Lerp(_fog, _fog * 0.6f, _dark);
-            // lightning: two or three quick flickers every eight seconds or so
-            float n = Mathf.Floor(now / 8.3f), u = now - n * 8.3f - 3f * Hs((int)n, 1, 9831), li = u > 0f && u < 0.45f ? (u < 0.09f || u > 0.16f && u < 0.22f || u > 0.3f ? 1f : 0.15f) * (1f - u) : 0f;
-            Shown(_bolt, li > 0.5f);
+            // sheet lightning, far off in the clouds: every eight seconds or so they brighten slowly and darken again (no bolt, no flicker)
+            float n = Mathf.Floor(now / 8.3f), u = now - n * 8.3f - 3f * Hs((int)n, 1, 9831), li = 0.4f * Calm.Swell(u, 1.5f, 2.5f);
+            Shown(_bolt, false);
             if (_bolt != null)
                 _bolt.transform.localRotation = Quaternion.Euler(0, (Hs((int)n, 2, 9831) - 0.5f) * 38f, 0);
             float k2 = Mathf.Lerp(1f, 0.62f, _dark), z = li * 0.16f * (1f - _dark);

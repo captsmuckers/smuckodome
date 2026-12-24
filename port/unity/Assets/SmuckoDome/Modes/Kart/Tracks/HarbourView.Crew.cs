@@ -547,7 +547,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Vector3 p = P(a), q = P(a + (h.K % 2 == 0 ? 0.03f : -0.03f));
             h.Body.localPosition = p;
             h.Body.localRotation = Quaternion.LookRotation(q - p, Vector3.up) * Quaternion.Euler(0, 0, h.K % 2 == 0 ? 22f : -22f);
-            float flap = Mathf.Sin(Beat(h.Body, now, h.Busy > 0.3f ? 15f : 7f, 1) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
+            float flap = Mathf.Sin(Beat(h.Body, now, h.Busy > 0.3f ? 12f : 7f, 1) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }
@@ -570,7 +570,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var way = h.Body.localPosition - was;
             if (f > 0.05f && way.sqrMagnitude > 1e-6f)
                 h.Body.localRotation = Quaternion.Slerp(h.Body.localRotation, Quaternion.LookRotation(way, Vector3.up), 0.25f);
-            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * 24f + h.K) : -78f;
+            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * 12f + h.K) : -78f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }

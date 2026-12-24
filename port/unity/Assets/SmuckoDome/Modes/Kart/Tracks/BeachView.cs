@@ -578,12 +578,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _fab.Commit(Root, "wires", false);
         }
 
+        const float BulbLit = 2.2f;
+
         void BulbFrame(float now)
         {
+            // (steady: no light runs along the strings, and the bad ones are only dim)
             for (int k = 0; k < 3; k++)
-                _bulbM[k].SetColor(EmitId, Color.white * (Mathf.Repeat(now * 1.6f - k / 3f, 1f) < 0.5f ? 3.4f : 0.7f));
-            float bad = Mathf.Sin(now * 17f) + Mathf.Sin(now * 7.3f) + Mathf.Sin(now * 31f);
-            _bulbM[4].SetColor(EmitId, Color.white * (bad > 0.3f ? 3f : bad > -0.4f ? 1f : 0.12f));
+                _bulbM[k].SetColor(EmitId, Color.white * BulbLit);
+            _bulbM[4].SetColor(EmitId, Color.white * 0.9f);
         }
     }
 }

@@ -234,16 +234,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var p = h.Pos(t);
             if (o.Mark != null)
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float mark = Calm.Mark(h, t);
+                Shown(o.Mark, mark > 0.01f);
+                if (mark > 0.01f)
                 {
                     _mpb!.Clear();
-                    _mpb.SetColor(EmitId, WarnC * (on ? 1f : (0.4f + 0.6f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f))));
+                    _mpb.SetColor(EmitId, WarnC * mark);
                     o.Mark.SetPropertyBlock(_mpb);
                 }
             }
             var b = o.Body;
-            float jolt = warn ? Mathf.Sin(now * 46f) * (float)u : 0f;
+            float jolt = warn ? Mathf.Sin(now * 3f) * (float)u : 0f;
             switch (h.Id)
             {
                 case "raccoons":
@@ -349,7 +350,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         q.Body.localPosition = L(at, 0.05 + (on ? 0.22 * Math.Abs(Math.Sin(now * 8.0 + k)) : moving ? 0.05 * Math.Abs(Math.Sin(now * 12.0 + k)) : 0.0));
                         q.Body.localRotation = Along(on ? spot + o.Out * -0.5f : f > 0.5 || warn ? -o.Out : V(Math.Cos(k + now * 0.2), Math.Sin(k + now * 0.2))) * Quaternion.Euler(0, 0, moving ? 10f * Mathf.Sin(now * 12f + k) : 0f);
                         q.Body.localScale = Vector3.one * 1.25f;
-                        float flap = on ? 35f + 40f * Mathf.Sin(now * 22f + k) : -72f;
+                        float flap = on ? 35f + 40f * Mathf.Sin(now * 12f + k) : -72f;
                         q.Fore!.localRotation = Quaternion.Euler(0, 0, -flap);
                         q.Hind!.localRotation = Quaternion.Euler(0, 0, flap);
                         q.Head!.localRotation = Quaternion.Euler(on || warn ? 52f + 10f * Mathf.Sin(now * 15f + k) : 20f * Mathf.Max(0f, Mathf.Sin(now * 0.8f + k * 2f)), 0, 0);
@@ -387,7 +388,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (warn && run < 0.5)
                     {   // (it paws the ground)
                         q.Fore!.localRotation = Quaternion.Euler(-24f * Mathf.Abs(Mathf.Sin(now * 9f)), 0, 0);
-                        q.Head!.localRotation = Quaternion.Euler(24f, 0, 5f * Mathf.Sin(now * 20f));
+                        q.Head!.localRotation = Quaternion.Euler(24f, 0, 5f * Mathf.Sin(now * 9f));
                     }
                     Blow(o, now, run * there, at - d * 2.4f, at - d * 6.5f, 1.2f, 0.9f, 1.0f, 1.3f);
                     break;
@@ -475,7 +476,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         if (Vec2.Distance(T.AtLap(s), q) < sh.HalfW && at.y < Lie(q) + sh.High)
                             dark = Mathf.Max(dark, sh.Id == "cave" ? 1f : sh.Id == "redwood" ? 0.7f : 0.45f);
             }
-            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * 2.2f);
+            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * 1.2f);
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))

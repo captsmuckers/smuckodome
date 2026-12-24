@@ -201,11 +201,11 @@ namespace SmuckoDome.Modes.Kart
         {
             if (rig == null)
                 return;
-            double k = (View?.ShakeAt(kart.DrawnPosition) ?? 0.0) * SmuckoDome.Game.UI.UserSettings.FxScale;
+            double k = Calm.Level(rig, (float)(View?.ShakeAt(kart.DrawnPosition) ?? 0.0), false) * SmuckoDome.Game.UI.UserSettings.FxScale;
             if (k < 0.001 && _shaken == null)
                 return;
             _shaken = k < 0.001 ? null : rig;
-            float t = Time.time * 23f;
+            float t = Time.time * 1.2f;   // (a slow sway: the picture never trembles)
             rig.ShakeOffset = k < 0.001 ? Vector2.zero : new Vector2(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f) * (float)(2.0 * k);
         }
 

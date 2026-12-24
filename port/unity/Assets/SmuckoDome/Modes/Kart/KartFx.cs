@@ -24,8 +24,8 @@ namespace SmuckoDome.Modes.Kart
         readonly ParticleSystem _smoke, _spark;
         readonly TrailRenderer[] _trail = new TrailRenderer[2];
         readonly Renderer[] _glow = new Renderer[2];
-        float _smokeN, _sparkN, _pop, _draft, _draftN;
-        int _tier, _fl;
+        float _smokeN, _sparkN, _draft, _draftN;
+        int _tier, _fl, _glowTier;
         static Material? _puffM, _sparkM, _trailM;
 
         /// <summary>(tests) puffs and sparks made so far, by kind.</summary>
@@ -56,7 +56,7 @@ namespace SmuckoDome.Modes.Kart
             over.enabled = true;
             over.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.35f), new Keyframe(0.35f, 0.8f), new Keyframe(1f, 1.25f)));
             Fade(_smoke, 0.0f, 0.12f);
-            Fade(_spark, 0.0f, 0.02f);
+            Fade(_spark, 0.0f, 0.4f);
             for (int i = 0; i < 2; i++)
             {
                 var g = new GameObject("trail");
@@ -75,7 +75,7 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
-        static void Fade(ParticleSystem ps, float a0, float at)
+        internal static void Fade(ParticleSystem ps, float a0, float at)
         {
             var c = ps.colorOverLifetime;
             c.enabled = true;
@@ -157,32 +157,34 @@ namespace SmuckoDome.Modes.Kart
                 Puff(Wheel(i) + off * R(0.15f, 0.4f), vel * 0.22f + off * R(1.4f, 2.8f) + Vector3.up * R(0.2f, 0.6f), R(0.4f, 0.75f), R(0.3f, 0.55f), c);
             }
             // sparks off the back wheels, in the color of what letting go would give
-            _sparkN = drift && !air ? _sparkN + (tier == 0 ? 26f : 45f + 25f * tier) * dt : 0f;
+            _sparkN = drift && !air ? _sparkN + (14f + 8f * tier) * dt : 0f;
             for (; _sparkN >= 1f; _sparkN -= 1f)
             {
                 int i = Random.value < 0.5f ? 0 : 1;
                 var back = -vel.normalized;
                 var side = rightOf * (i == 0 ? -1f : 1f);
-                Spark(Wheel(i), vel * 0.45f + (back * R(1.5f, 4.5f) + side * R(0.2f, 2.6f) + Vector3.up * R(1.2f, 4.2f)) * (1f + 0.2f * tier), R(0.05f, 0.09f) * (1f + 0.35f * tier), R(0.14f, 0.32f), Color.Lerp(TierColor[tier], Color.white, R(0f, 0.35f)));
+                Spark(Wheel(i), vel * 0.6f + (back * R(0.8f, 2.2f) + side * R(0.2f, 1.6f) + Vector3.up * R(0.6f, 2f)) * (1f + 0.2f * tier), R(0.05f, 0.09f) * (1f + 0.35f * tier), R(0.6f, 0.9f), Soft(TierColor[tier], 0.6f));
             }
             if (tier > _tier)
                 Burst(Wheel(0), Wheel(1), vel, TierColor[tier], 12 + 4 * tier);
-            _pop = Mathf.Max(0f, tier > _tier ? 1f : _pop - dt * 4f);
             for (int i = 0; i < 2; i++)
             {
-                bool on = drift && tier > 0 && !air;
-                _glow[i].enabled = on;
-                if (!on)
+                // (steady, up and away in half a second)
+                float lit = Calm.Level(_glow[i], Calm.Held(_glow[i], drift && tier > 0 && !air) ? 1f : 0f);
+                _glow[i].enabled = lit > 0.01f;
+                if (lit <= 0.01f)
                     continue;
-                float s = (0.34f + 0.07f * tier + 0.5f * _pop) * R(0.85f, 1.15f);
+                if (tier > 0)
+                    _glowTier = tier;
+                float s = 0.36f + 0.08f * _glowTier;
                 var cam = Camera.main;
                 _glow[i].transform.position = Wheel(i) + Vector3.up * 0.1f;
                 if (cam != null)
                     _glow[i].transform.rotation = Quaternion.FromToRotation(Vector3.up, cam.transform.position - _glow[i].transform.position);
                 _glow[i].transform.localScale = Vector3.one * s;
-                var c = TierColor[tier] * 1.1f;
+                var c = Calm.Glow(_glow[i], TierColor[_glowTier] * 0.9f, true);
                 c.a = 0.75f;
-                Items.KartKit.Tint(_glow[i], c);
+                Items.KartKit.Tint(_glow[i], c * lit);
             }
             // a hop, a jump, a landing: a puff at each wheel
             if (look.Landed > 1.5f || ((fl & 64) != 0 && (_fl & 64) == 0 && vel.y > 1f))
@@ -202,8 +204,8 @@ namespace SmuckoDome.Modes.Kart
             {
                 // (a tube of rushing air round the kart, drawn in tighter and bluer as it builds)
                 float a = R(0f, Mathf.PI), k = _draft / 4f, r = Mathf.Lerp(1.5f, 1.05f, k);
-                Spark(look.At(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r - 0.15f, R(2.0f, 3.6f))), vel * Mathf.Lerp(0.55f, 0.35f, k), 0.04f + 0.035f * k, R(0.1f, 0.14f),   // (gone before it reaches the driver)
-                    Color.Lerp(new Color(1f, 1f, 1f, 0.35f), new Color(0.35f, 0.8f, 1f, 0.95f), k));
+                Spark(look.At(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r - 0.15f, R(2.0f, 3.6f))), vel * Mathf.Lerp(0.55f, 0.35f, k), 0.04f + 0.035f * k, R(0.25f, 0.35f),   // (gone before it reaches the driver)
+                    Color.Lerp(new Color(1f, 1f, 1f, 0.2f), new Color(0.35f, 0.8f, 1f, 0.4f), k));
             }
             // a boost: two ribbons, hotter the more of them stack up
             int stack = (fl >> 12) & 3;
@@ -222,11 +224,13 @@ namespace SmuckoDome.Modes.Kart
             _fl = fl;
         }
 
+        static Color Soft(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
         void Burst(Vector3 a, Vector3 b, Vector3 vel, Color c, int n)
         {
             Bursts++;
             for (int i = 0; i < n; i++)
-                Spark(i % 2 == 0 ? a : b, vel * 0.6f + new Vector3(R(-4f, 4f), R(1f, 5f), R(-4f, 4f)), R(0.08f, 0.14f), R(0.18f, 0.36f), Color.Lerp(c, Color.white, R(0f, 0.5f)));
+                Spark(i % 2 == 0 ? a : b, vel * 0.6f + new Vector3(R(-2f, 2f), R(0.5f, 2.5f), R(-2f, 2f)), R(0.08f, 0.14f), R(0.7f, 1f), Soft(c, 0.5f));
         }
     }
 
@@ -258,6 +262,7 @@ namespace SmuckoDome.Modes.Kart
             _ps = KartFx.MakeOn(_root, "streaks", _mat, 80);
             var r = _ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Stretch;
+            KartFx.Fade(_ps, 0f, 0.4f);
             r.velocityScale = 0.11f;
             r.lengthScale = 1f;
             _snd = SmuckoDome.Game.Audio.AudioSystem.LoopClip(_root.gameObject, Wind(), 60f);
@@ -323,16 +328,16 @@ namespace SmuckoDome.Modes.Kart
                 _snd.pitch = 0.75f + 0.55f * _gain + 0.13f * _tuck;
             }
             float fx = (float)UserSettings.FxScale;
-            _n = on > 0f && fx > 0f ? _n + (10f + 42f * on * on + (boost ? 26f : 0f)) * fx * dt : 0f;
+            _n = on > 0f && fx > 0f ? _n + (6f + 22f * on * on) * fx * dt : 0f;
             for (; _n >= 1f; _n -= 1f)
             {
                 // down both sides of the view, over the roadside; never between me and my kart, nor over it
                 float side = (Random.value < 0.5f ? -1f : 1f) * Random.Range(3.6f, 7.5f);
                 var level = Vector3.ProjectOnPlane(way, Vector3.up).normalized;
                 var at = c.position + level * Random.Range(10f, 18f) + Vector3.Cross(Vector3.up, level) * side + Vector3.up * Random.Range(-1.1f, 2.6f);
-                var col = new Color(1f, 1f, 1f, (0.1f + 0.2f * on) * (boost ? 1.5f : 1f));
+                var col = new Color(1f, 1f, 1f, 0.06f + 0.1f * on);
                 Made++;
-                _ps.Emit(new ParticleSystem.EmitParams { position = at, velocity = -way * (4f + _v * 0.35f), startSize = Random.Range(0.02f, 0.045f), startLifetime = Random.Range(0.25f, 0.45f), startColor = col }, 1);
+                _ps.Emit(new ParticleSystem.EmitParams { position = at, velocity = -way * (4f + _v * 0.35f), startSize = Random.Range(0.02f, 0.045f), startLifetime = Random.Range(0.6f, 0.9f), startColor = col }, 1);
             }
         }
     }
