@@ -130,7 +130,7 @@ namespace SmuckoDome.Game.Entities
             }
             double knee = SmoothStep(1.15, 0.55, rise);
             double stand = SmoothStep(0.2, -0.05, rise) * SmoothStep(-0.1, 0.35, past);
-            double kick = Math.Sin(T * 5.0);
+            double kick = Math.Sin(T * (SmuckoDome.Game.Feel.Flashing.Reduced ? 5.0 : 15.0));
             var right = Vec3.Normalize(Vec3.Cross(Fwd, Vec3.UnitY));
             var topL = toSkel(Edge + Fwd * 0.12f + right * -0.12f + Vec3.UnitY * 0.1f);
             for (int i = 0; i < 2; i++)

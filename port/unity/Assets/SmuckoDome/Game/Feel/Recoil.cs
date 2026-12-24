@@ -26,7 +26,7 @@ namespace SmuckoDome.Game.Feel
         double _nudgeT;
         public int Kicks;
         public Vec2 LastKick;
-        public const double NudgeT = 0.7;   // (a slow lean, not a jolt: the owner's safety rule)
+        public static double NudgeT => Flashing.Reduced ? 0.7 : 0.14;   // (a jolt; Reduce flashing: a slow lean)
         public const double PitchMin = -70.0, PitchMax = 40.0;
 
         static float ClampPitch(double p) => (float)Math.Clamp(p, PitchMin, PitchMax);
@@ -84,8 +84,10 @@ namespace SmuckoDome.Game.Feel
         }
 
         /// <summary>Got hit from `from` (world): a small push of the view away from the hit, back within NudgeT.</summary>
-        public void Nudge(ICameraRig? rig, Vec3 mePos, Vec3 from, double deg = 0.6)
+        public void Nudge(ICameraRig? rig, Vec3 mePos, Vec3 from, double deg = 1.4)
         {
+            if (Flashing.Reduced)
+                deg *= 0.43;
             if (rig == null)
                 return;
             var to = from - mePos;

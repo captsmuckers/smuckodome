@@ -31,14 +31,13 @@ namespace SmuckoDome.Game.World
             if (!_cache.TryGetValue(name, out var p))
             {
                 _cache[name] = p = Resources.Load<GameObject>(ResourceDir + name);
-                CalmFlames(p);
+                Flames(p);
             }
             return p;
         }
 
-        /// <summary>The packs' candle flames burn slowly (the owner's safety rule: nothing flickers; their shaders ran at up to
-        /// fifteen beats a second).</summary>
-        static void CalmFlames(GameObject? p)
+        /// <summary>The packs' candle flames: their shaders' own speed is kept, and with Reduce flashing they burn slowly (<see cref="FlameSpeeds"/>).</summary>
+        static void Flames(GameObject? p)
         {
             if (p == null)
                 return;
@@ -47,11 +46,23 @@ namespace SmuckoDome.Game.World
                 {
                     if (m == null)
                         continue;
-                    if (m.HasProperty("_FlickerSpeed"))
-                        m.SetFloat("_FlickerSpeed", 1f);
-                    if (m.HasProperty("_FlickerSeed") && m.HasProperty("_Speed"))
-                        m.SetFloat("_Speed", Mathf.Min(m.GetFloat("_Speed"), 0.6f));
+                    string prop = m.HasProperty("_FlickerSpeed") ? "_FlickerSpeed" : m.HasProperty("_FlickerSeed") && m.HasProperty("_Speed") ? "_Speed" : "";
+                    if (prop != "" && !_flames.Exists(f => f.M == m))
+                        _flames.Add((m, prop, m.GetFloat(prop), prop == "_Speed" ? 0.6f : 1f));
                 }
+            FlameSpeeds();
+        }
+
+        /// <summary>(material, its speed's name, the pack's speed, the calm one at most)</summary>
+        static readonly List<(Material M, string Prop, float Own, float Calm)> _flames = new List<(Material, string, float, float)>();
+
+        static Models() => UI.UserSettings.Changed += FlameSpeeds;
+
+        static void FlameSpeeds()
+        {
+            foreach (var (m, prop, own, calm) in _flames)
+                if (m != null)
+                    m.SetFloat(prop, Feel.Flashing.Reduced ? Mathf.Min(own, calm) : own);
         }
 
         /// <summary>models.gd fit_scale: the scale that fits bounds size b into fit (axes &lt;= 0 are free); uniform (the

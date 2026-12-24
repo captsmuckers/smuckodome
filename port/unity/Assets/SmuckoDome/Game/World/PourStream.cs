@@ -66,7 +66,7 @@ namespace SmuckoDome.Game.World
                 var x = Vector3.Cross(d, Vector3.forward).normalized;
                 var y = Vector3.Cross(d, x);
                 // (the same amount goes by everywhere: faster is thinner)
-                float rad = radius * Mathf.Sqrt(v0 / vy) * (1f + 0.05f * Mathf.Sin(t * 90f - since * 3f));
+                float rad = radius * Mathf.Sqrt(v0 / vy) * (1f + 0.05f * Mathf.Sin(t * 90f - since * (SmuckoDome.Game.Feel.Flashing.Reduced ? 3f : 40f)));
                 if (r == 0 && ended > 0f || r == Rings - 1 && since < fall)
                     rad *= 0.35f;
                 for (int s = 0; s < Sides; s++)

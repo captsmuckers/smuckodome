@@ -43,6 +43,15 @@ namespace SmuckoDome.App.Lobby
         GameObject? _ballProto;
         readonly Dictionary<Rgba, Material> _bands = new Dictionary<Rgba, Material>();
 
+        sealed class Flash
+        {
+            public GameObject Go = null!;
+            public Material Mat = null!;
+            public float T = 9f;
+        }
+
+        readonly List<Flash> _flashes = new List<Flash>();
+        int _nextFlash;
         readonly Material[] _slotLamps = new Material[7];
         readonly float[] _slotT = new float[7];
         readonly CalmLamp[] _slotLit = new CalmLamp[7];
@@ -157,6 +166,17 @@ namespace SmuckoDome.App.Lobby
                 b.Turn(lens, Dome(r - 0.034f, 0.026f), At(p, d * 0.5f - 0.028f), new Vec3(90, 0, 0), 18);
             }
             b.Done();
+            // a struck peg's light: a few that go to whichever peg was struck (Reduce flashing: none)
+            for (int i = 0; i < 14; i++)
+            {
+                var m = Mats.Glowing(Rose.ToUnity(), Color.black, "peg flash");
+                var f = new KitBuilder(transform, _c, default, "peg flash");
+                f.Turn(m, Dome(r - 0.030f, 0.034f), new Vec3(0, 0, 0), new Vec3(90, 0, 0), 18);
+                f.Turn(m, new[] { new Vector2(r + 0.004f, 0f), new Vector2(r + 0.004f, 0.012f) }, new Vec3(0, 0, -0.045f), new Vec3(90, 0, 0), 22);   // (a ring round the pin)
+                f.Done();
+                f.Go!.SetActive(false);
+                _flashes.Add(new Flash { Go = f.Go, Mat = m });
+            }
         }
 
         static Vector2[] Dome(float r, float h)
@@ -366,11 +386,22 @@ namespace SmuckoDome.App.Lobby
                 }
             foreach (var b in _t.Balls)
                 Draw(b, b.T + since);
+            bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;
+            foreach (var f in _flashes)
+            {
+                if (!f.Go.activeSelf)
+                    continue;
+                f.T += Time.deltaTime;
+                float q = calm ? 0f : Mathf.Clamp01(1f - f.T / 0.55f);
+                f.Mat.SetColor("_EmissionColor", Rose.ToUnity() * (q * q * 7f));
+                if (q <= 0f)
+                    f.Go.SetActive(false);
+            }
             for (int k = 0; k < 7; k++)
             {
                 _slotT[k] = Mathf.Max(0f, _slotT[k] - Time.deltaTime);
-                float e = _slotLit[k].Step(_slotT[k] > 0f, Time.deltaTime);
-                _slotLamps[k].SetColor("_EmissionColor", SlotCol(k).ToUnity() * Mathf.Lerp(0.7f, P.Pays[k] > 0 ? 2.6f : 1.2f, e));
+                float soft = _slotLit[k].Step(_slotT[k] > 0f, Time.deltaTime), e = calm ? soft : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_slotT[k] / 0.9f));
+                _slotLamps[k].SetColor("_EmissionColor", SlotCol(k).ToUnity() * Mathf.Lerp(0.7f, P.Pays[k] > 0 ? (calm ? 2.6f : 7f) : calm ? 1.2f : 1.6f, e));
             }
             Carriage();
         }
@@ -396,7 +427,7 @@ namespace SmuckoDome.App.Lobby
             }
             var uv = Fine(b.Path, b.Hits, t);
             while (s.Hits < b.Hits.Count && t - P.DropT >= b.Hits[s.Hits] + HitAt)
-                s.Hits++;   // (a struck peg makes its sound; it doesn't light: several a second, the owner's safety rule)
+                Strike(Fine(b.Path, b.Hits, P.DropT + b.Hits[s.Hits++] + HitAt));
             double over = t - PegdropTable.RideT(b);
             if (over >= 0.0 && !s.Down)
             {
@@ -409,6 +440,17 @@ namespace SmuckoDome.App.Lobby
             float roll = b.Path.Count > 0 ? -(uv.X - b.Path[0].X) / (float)P.BallR : 0f;
             s.Go.transform.localPosition = at.ToUnity();
             s.Go.transform.localRotation = Bld.EulerDeg(new Vec3(0, 0, roll * Mathf.Rad2Deg));
+        }
+
+        void Strike(Vec2 at)
+        {
+            if (SmuckoDome.Game.Feel.Flashing.Reduced)
+                return;
+            var p = P.Pegs()[Nearest(at)];
+            var f = _flashes[_nextFlash++ % _flashes.Count];
+            f.T = 0f;
+            f.Go.transform.localPosition = (_c + At(p, PegdropTable.Depth * 0.5f - 0.026f)).ToUnity();
+            f.Go.SetActive(true);
         }
 
         void Carriage()

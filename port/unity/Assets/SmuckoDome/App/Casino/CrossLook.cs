@@ -460,7 +460,7 @@ namespace SmuckoDome.App.Lobby
             if (show)
             {
                 _next.transform.localPosition = new Vector3(LaneX(next), 0.0022f, WalkZ);
-                const float k = 0.95f;   // (steady)
+                float k = SmuckoDome.Game.Feel.Flashing.Reduced ? 0.95f : 0.75f + 0.25f * Mathf.Sin(_clock * 3f);
                 _mpb.SetColor("_BaseColor", new Color(k, k, k, 1f));
                 _next.SetPropertyBlock(_mpb);
             }

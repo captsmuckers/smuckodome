@@ -87,6 +87,7 @@ namespace SmuckoDome.App.Lobby
         readonly TickBetween[] _angle = new TickBetween[2];
         readonly float[] _down = new float[3];
         float _pull;
+        float _flashed;
         CalmLamp _flash;
         readonly CalmLamp[] _calm = new CalmLamp[LampN];
         WText? _dmd, _hint, _pay, _hs;
@@ -655,13 +656,17 @@ namespace SmuckoDome.App.Lobby
 
         void Lamps(float dt)
         {
-            // (CalmLamp: a lamp the game blinks is steadily lit here, and every one fades up and away slowly)
-            float flash = 0.5f * _flash.Step(_t.FlashLight > 0.5, dt);
+            // (they come and go like bulbs, not like switches; the flashers glow up over a tenth of a second and fade)
+            bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;   // (CalmLamp: a lamp the game blinks is steadily lit then, and every one fades up and away slowly)
+            _flashed = Mathf.MoveTowards(_flashed, Mathf.Clamp01((float)_t.FlashLight / 6f), dt * (_t.FlashLight / 6.0 > _flashed ? 8f : 1.2f));
+            float soft = 0.5f * _flash.Step(_t.FlashLight > 2.0, dt);
             bool changed = false;
             for (int i = 0; i < Dots; i++)
             {
                 float was = _on[i];
-                _on[i] = i < LampN ? _calm[i].Step(_t.LampLit[i], dt) : i < LampN + BulbN ? 0.75f : flash;
+                float still = i < LampN ? _calm[i].Step(_t.LampLit[i], dt) : i < LampN + BulbN ? 0.75f : soft;
+                float want = i < LampN ? (_t.LampLit[i] ? 1f : 0f) : i < LampN + BulbN ? (_t.Bulbs[i - LampN] ? 1f : 0.10f) : _flashed;
+                _on[i] = calm ? still : dt <= 0f ? want : Mathf.MoveTowards(was, want, dt * (want > was ? 22f : 9f));
                 if (_on[i] != was || dt <= 0f)
                 {
                     _now[i] = _col[i] * (_on[i] * _on[i]);

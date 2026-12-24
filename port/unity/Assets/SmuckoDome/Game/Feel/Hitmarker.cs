@@ -137,16 +137,17 @@ namespace SmuckoDome.Game.Feel
                 return;
             float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f;
             double now = Now();
+            bool calm = Flashing.Reduced;
             if (TicksOn)
             {
-                float g = (float)Math.Max(4.0, SpreadPx);   // (the ticks don't jump with each shot)
+                float g = (float)Math.Max(4.0, SpreadPx) + (!calm && now - _pulse < 0.08 ? 3f : 0f);
                 var col = Dim ? new Color(1, 1, 1, 0.35f) : new Color(1, 1, 1, 0.85f);
                 Rect(cx - 1, cy - g - 7, 2, 7, col);
                 Rect(cx - 1, cy + g, 2, 7, col);
                 Rect(cx - g - 7, cy - 1, 7, 2, col);
                 Rect(cx + g, cy - 1, 7, 2, col);
             }
-            // (hits in a row are one steady mark: it comes up in a moment, stays, and fades; while it's up its kind only rises,
+            // (Reduce flashing: hits in a row are one steady mark: it comes up in a moment, stays, and fades; while it's up its kind only rises,
             // so the colour doesn't hop from shot to shot)
             bool on = _mk != null && now - _mk.Value.T < 0.28;
             if (Event.current.type == EventType.Repaint)
@@ -155,11 +156,11 @@ namespace SmuckoDome.Game.Feel
                 _markKind = Hit;
             if (on)
                 _markKind = Rank(_mk!.Value.Kind) > Rank(_markKind) ? _mk.Value.Kind : _markKind;
-            if (_markA > 0f)
+            if (calm ? _markA > 0f : on)
             {
-                int kind = _markKind;
+                int kind = calm ? _markKind : _mk!.Value.Kind;
                 var c = kind == Head || kind == HeadKill ? new Color(1f, 0.8f, 0.2f) : kind == Kill ? new Color(1f, 0.25f, 0.2f) : Color.white;
-                c.a = 0.8f * _markA;
+                c.a = calm ? 0.8f * _markA : _mk!.Value.State == "pred" ? 0.45f : 1f;
                 float s = kind == Kill || kind == HeadKill ? 10f : 7f;
                 for (int i = 2; i < s; i++)
                 {

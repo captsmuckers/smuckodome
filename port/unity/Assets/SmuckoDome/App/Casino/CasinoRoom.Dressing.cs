@@ -125,7 +125,7 @@ namespace SmuckoDome.App.Lobby
                 b.transform.localPosition = Vector3.zero;
                 b.transform.localRotation = Quaternion.Euler(0, k * 72f, 0) * Quaternion.Euler(0, 0, 11f) * Quaternion.Euler(90f, 0, 0);   // (its pitch: it moves air)
             }
-            hub.AddComponent<SlowTurn>().Speed = 40f;
+            hub.AddComponent<SlowTurn>().Set(85f, 40f);
         }
 
         // ------------------------------------------------------------------ the stage
@@ -287,7 +287,7 @@ namespace SmuckoDome.App.Lobby
             var core = Part(m, "ball core", Made("ball core", () => ArtMesh.Lathe(new[] { new Vector2(0f, -0.96f), new Vector2(0.5f, -0.82f), new Vector2(0.83f, -0.48f), new Vector2(0.96f, 0f), new Vector2(0.83f, 0.48f), new Vector2(0.5f, 0.82f), new Vector2(0f, 0.96f) }, 20, "core")), IronMat, at);
             core.transform.localScale = Vector3.one * r;
             // (dull glass: at 0.75 a mirror that faced the lamp lit up for a fifth of a second and the bloom made a flash of it. What glints are its own lit tiles.)
-            g.AddComponent<SlowTurn>().Speed = 2f;   // (barely turning: its facets and flecks of light don't glitter past)
+            g.AddComponent<SlowTurn>().Set(16f, 2f);   // (calm: barely turning, its facets and flecks of light don't glitter past)
             var f = new GameObject("flecks");
             f.transform.SetParent(m, false);
             f.AddComponent<BallFlecks>().Set(g.transform, C.ToUnity(), new Vector3(L.Half.X, CeilH, L.Half.Y));
@@ -485,11 +485,14 @@ namespace SmuckoDome.App.Lobby
         public const float BoardW = 4.2f, BoardH = 2.2f;
     }
 
-    /// <summary>Turns its object about its own up axis, evenly (Speed: degrees a second).</summary>
+    /// <summary>Turns its object about its own up axis, evenly (degrees a second; the second is with Reduce flashing).</summary>
     public sealed class SlowTurn : MonoBehaviour
     {
-        public float Speed;
-        void Update() => transform.Rotate(0f, Speed * Time.deltaTime, 0f, Space.Self);
+        float _speed, _calm;
+
+        public void Set(float speed, float calm) => (_speed, _calm) = (speed, calm);
+
+        void Update() => transform.Rotate(0f, (SmuckoDome.Game.Feel.Flashing.Reduced ? _calm : _speed) * Time.deltaTime, 0f, Space.Self);
     }
 
     /// <summary>The mirror ball's flecks: faint spots of light on the room's walls, floor and ceiling, going round with the ball. One mesh, no lights.</summary>

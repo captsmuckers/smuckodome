@@ -267,10 +267,20 @@ namespace SmuckoDome.Modes.Deadline
             float len = d.Length();
             if (len < 0.05f)
                 return null;
-            var col = vis == 3 ? new Rgba(1f, 0.5f, 0.2f) : vis == 2 ? new Rgba(0.55f, 0.35f, 0.2f) : new Rgba(0.9f, 0.8f, 0.5f);
-            // (one soft line a shooter, it follows the shots: never a line a shot, CalmFx)
-            SmuckoDome.Game.World.CalmFx.Line(transform, from.ToUnity(), to.ToUnity(), new Color(col.R, col.G, col.B), 0.025f);
-            return null;
+            var col = vis == 3 ? new Rgba(1f, 0.5f, 0.2f) : vis == 2 ? new Rgba(0.55f, 0.35f, 0.2f) : new Rgba(1f, 0.92f, 0.6f);
+            if (SmuckoDome.Game.Feel.Flashing.Reduced)
+            {
+                // (one soft line a shooter, it follows the shots: never a line a shot, CalmFx)
+                SmuckoDome.Game.World.CalmFx.Line(transform, from.ToUnity(), to.ToUnity(), new Color(col.R * 0.9f, col.G * 0.87f, col.B * 0.83f), 0.025f);
+                return null;
+            }
+            var go = new GameObject("Tracer");
+            go.transform.SetParent(transform, false);
+            Looks.Part(go.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(0.025f, 0.025f, len), col);
+            go.transform.localPosition = ((from + to) * 0.5f).ToUnity();
+            go.transform.localRotation = Quaternion.LookRotation(d.ToUnity());
+            Destroy(go, (float)life);
+            return go;
         }
 
         // ------------------------------------------------------------------ the HUD (placeholder IMGUI, the CoD corners)

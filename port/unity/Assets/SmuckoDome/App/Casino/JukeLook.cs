@@ -125,8 +125,16 @@ namespace SmuckoDome.App.Lobby
             _disc.localRotation = Quaternion.Euler(0f, u * 180f, 0f) * Quaternion.Euler(0f, 0f, -_turn);
             float up = Mathf.Sin(Mathf.PI * u) * (_flip < 1f ? 0.05f : 0f);
             _disc.localPosition = new Vector3(0, up, up * 1.6f);   // (out of the window as it turns over)
-            _warm = Mathf.MoveTowards(_warm, _fast > 0f ? 1f : 0f, dt / 0.9f);   // (one slow swell of the same red, no colours running)
-            _light.intensity = _low * (1f + 0.5f * Mathf.SmoothStep(0f, 1f, _warm));
+            _warm = Mathf.MoveTowards(_warm, _fast > 0f ? 1f : 0f, dt / 0.9f);   // (Reduce flashing: one slow swell of the same red, no colours running)
+            var red = new Color(1f, 0.25f, 0.2f);
+            if (SmuckoDome.Game.Feel.Flashing.Reduced)
+            {
+                _light.intensity = _low * (1f + 0.5f * Mathf.SmoothStep(0f, 1f, _warm));
+                _light.color = red;
+                return;
+            }
+            _light.intensity = _low + _fast * (0.8f + 0.6f * Mathf.Sin(_fast * 38f));
+            _light.color = Color.Lerp(red, Color.HSVToRGB(Mathf.Repeat(_fast * 2.2f, 1f), 0.75f, 1f), Mathf.Clamp01(_fast * 1.5f));
         }
     }
 }

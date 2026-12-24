@@ -296,13 +296,14 @@ namespace SmuckoDome.App.Lobby
             double sh = _t.Shake[_i];
             _shake = sh != _shakeSeen ? sh : Math.Max(0.0, _shake - dt);
             _shakeSeen = sh;
-            _up.localPosition = new Vector3(0f, 0f, -(float)(Math.Sin(_shake / 0.35 * Math.PI) * 0.012));
-            // FEVER: the cups open, everything glows warmer, steadily; TILT: the lights are out
+            _up.localPosition = new Vector3(0f, 0f, -(float)PachinkoTable.ShakeAt(_shake));
+            // FEVER: the cups open, everything glows warmer in a slow swell (Reduce flashing: steadily); TILT: the lights are out
             bool wide = _t.TulipWide[_i];
             _open = Mathf.MoveTowards(_open, wide ? 1f : 0f, dt * 3f);
-            _fever = Mathf.MoveTowards(_fever, wide ? 1f : 0f, dt * 1.2f);
-            _dark = Mathf.MoveTowards(_dark, _t.TulipLit[_i] ? 0f : 1f, dt * 1.2f);
-            const float swell = 0.5f;
+            bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;
+            _fever = Mathf.MoveTowards(_fever, wide ? 1f : 0f, dt * (calm ? 1.2f : 1.5f));
+            _dark = Mathf.MoveTowards(_dark, _t.TulipLit[_i] ? 0f : 1f, dt * (calm ? 1.2f : 2.5f));
+            float swell = calm ? 0.5f : 0.5f - 0.5f * Mathf.Cos(Time.time * Mathf.PI * 2f * 0.6f);
             float lit = 1f - 0.85f * _dark, ease = Mathf.SmoothStep(0f, 1f, _open);
             for (int q = 0; q < 4; q++)
                 _petal[q].localRotation = Quaternion.Euler((q % 2 == 0 ? 1f : -1f) * 24f * ease, 0f, 0f);
@@ -311,8 +312,9 @@ namespace SmuckoDome.App.Lobby
             for (int c = 0; c < 3; c++)
             {
                 _hit[c] += dt;
+                float flash = _hit[c] < 1.4f ? Mathf.SmoothStep(0f, 1f, _hit[c] / 0.12f) * Mathf.SmoothStep(1f, 0f, (_hit[c] - 0.35f) / 1.05f) : 0f;
                 float won = _won[c].Step(_hit[c] < 0.2f, dt);   // (balls in a row: one steady glow)
-                float p = lit * (0.55f + (c < 2 ? _fever * (0.5f + 0.6f * swell) : _fever * 0.8f) + 0.9f * won);
+                float p = lit * (0.55f + (c < 2 ? _fever * (0.5f + 0.6f * swell) : _fever * 0.8f) + (calm ? 0.9f * won : 2.6f * flash));
                 _cup[c].SetColor("_EmissionColor", (c == 2 ? new Color(0.10f, 0.85f, 0.32f) : new Color(1f, 0.36f, 0.08f)) * p);
             }
         }

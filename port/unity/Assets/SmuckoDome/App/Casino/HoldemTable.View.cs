@@ -215,7 +215,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>poker.gd:1323 + 1405-1408 (client, every frame): the actor's ring while betting, gold, and red
-        /// under 6 s (steady, nothing pulses).</summary>
+        /// under 6 s (it pulses, faster then; Reduce flashing: steady).</summary>
         int _ringOf = -1;
         float _ringRedK;
 
@@ -241,13 +241,14 @@ namespace SmuckoDome.App.Lobby
                     r.SetActive(show);
                 if (!show)
                     continue;
-                // (steady; under 6 s it turns red once, slowly)
-                _ringRedK = Mathf.MoveTowards(_ringRedK, RingRed ? 1f : 0f, Time.deltaTime / 0.7f);
+                bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;   // (steady; under 6 s it turns red once, slowly)
+                double pulse = 0.5 + 0.5 * Math.Sin(_cl * 1000.0 / (left < 6.0 ? 90.0 : 220.0));
+                _ringRedK = calm ? Mathf.MoveTowards(_ringRedK, RingRed ? 1f : 0f, Time.deltaTime / 0.7f) : RingRed ? 1f : 0f;
                 var cc = Color.Lerp(new Color(Gold.R, Gold.G, Gold.B), new Color(RedRing.R, RedRing.G, RedRing.B), _ringRedK);
                 if (_ringMats[i] != null)
                 {
                     _ringMats[i]!.color = cc;
-                    Mats.Glow(_ringMats[i]!, cc * 1.25f);
+                    Mats.Glow(_ringMats[i]!, cc * (calm ? 1.25f : (float)(1.5 + 2.5 * pulse)));
                 }
             }
         }

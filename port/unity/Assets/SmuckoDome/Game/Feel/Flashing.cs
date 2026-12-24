@@ -13,7 +13,7 @@ namespace SmuckoDome.Game.Feel
     {
         static bool? _on;
 
-        static Flashing() => UserSettings.Changed += () => _on = null;
+        static Flashing() => UserSettings.Changed += () => _on = Read();
 
         /// <summary>The player wants less flashing. Cheap: ask every frame. (--reduce-flashing=1 or 0 on the command line wins: tests, films.)</summary>
         public static bool Reduced => _on ??= Read();
@@ -24,7 +24,9 @@ namespace SmuckoDome.Game.Feel
             foreach (var a in Environment.GetCommandLineArgs())
                 if (a.StartsWith("--reduce-flashing=", StringComparison.Ordinal))
                     v = a.Substring(18);
-            return v == "1";
+            bool on = v == "1";
+            UnityEngine.Shader.SetGlobalFloat("_SD_CalmLook", on ? 1f : 0f);   // (for shaders: Crowd)
+            return on;
         }
     }
 }

@@ -171,7 +171,9 @@ namespace SmuckoDome.Game.WorldButtons
         {
             if (key == "" || !_looks.TryGetValue(key, out var lk) || lk.Hl == null)
                 return;
-            lk.HlOn = on;   // (HlTick brings it up and away: sweeping the crosshair over a row of buttons doesn't make them blink)
+            lk.HlOn = on;   // (HlTick brings it up and away; Reduce flashing: slowly, and the cap keeps its colour)
+            if (lk.Top != null && lk.On.Length > 1)
+                lk.Top.sharedMaterial = on && lk.Lit && !SmuckoDome.Game.Feel.Flashing.Reduced ? lk.Hot : (lk.Lit ? lk.On[1] : lk.Off[1]);
         }
 
         // ------------------------------------------------------------------ presses (world_buttons.gd:640-700)
@@ -231,7 +233,7 @@ namespace SmuckoDome.Game.WorldButtons
             return (float)(-d * (1.0 - f));
         }
 
-        /// <summary>The outlines of the buttons under the crosshair, now and just before: from dark to bright and back, half a
+        /// <summary>The outlines of the buttons under the crosshair, now and just before: from dark to bright and back, at once, or with Reduce flashing half a
         /// second each way.</summary>
         void HlTick(float dt)
         {
@@ -239,7 +241,7 @@ namespace SmuckoDome.Game.WorldButtons
             {
                 if (lk.Hl == null || (!lk.HlOn && lk.HlK <= 0f))
                     continue;
-                lk.HlK = Mathf.MoveTowards(lk.HlK, lk.HlOn ? 1f : 0f, dt / 0.5f);
+                lk.HlK = Mathf.MoveTowards(lk.HlK, lk.HlOn ? 1f : 0f, dt / (SmuckoDome.Game.Feel.Flashing.Reduced ? 0.5f : 0.06f));
                 bool show = lk.HlK > 0f;
                 if (lk.Hl.activeSelf != show)
                     lk.Hl.SetActive(show);
@@ -310,7 +312,7 @@ namespace SmuckoDome.Game.WorldButtons
                     if (lk.Mesh != null && lk.Top != null && lk.On.Length > 1)
                     {
                         lk.Mesh.sharedMaterial = lit ? lk.On[0] : lk.Off[0];
-                        lk.Top.sharedMaterial = lit ? lk.On[1] : lk.Off[1];
+                        lk.Top.sharedMaterial = lit ? (kv.Key == _hover && !SmuckoDome.Game.Feel.Flashing.Reduced ? lk.Hot : lk.On[1]) : lk.Off[1];
                     }
                     if (kv.Key == _hover)
                         ShowHl(kv.Key, true);
