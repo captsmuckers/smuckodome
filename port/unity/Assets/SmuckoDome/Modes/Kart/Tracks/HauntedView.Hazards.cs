@@ -543,7 +543,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         o.Bits[k].localRotation = Quaternion.Euler(Mathf.Sin(a) * 20f, a * 57f, 0);
                         o.Bits[k].localScale = Vector3.one * SoftPuff.Near(o.Bits[k].position, 0.8f);
                         for (int s = 0; s < 2; s++)
-                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 0, (s == 0 ? -1f : 1f) * (10f + 38f * Mathf.Sin(now * 15f + k)));
+                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 0, (s == 0 ? -1f : 1f) * (10f + 38f * Mathf.Sin(now * 7.5f + k)));
                     }
                     break;
                 }

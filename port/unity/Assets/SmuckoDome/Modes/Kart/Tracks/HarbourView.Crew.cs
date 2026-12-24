@@ -469,7 +469,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         double out_ = ManorMotion.Out(gun, t, 0.9, 2.2), len = sh.S1 - sh.S0;
                         float dir = h.At.X * 1f < 20f ? -1f : 1f, z = Mathf.Repeat(h.At.X + dir * (float)(KaboomMotion.Into(gun, t) < 0.0 ? 0.0 : (gun.Cycle(t) + ManorMotion.Smooth(0.6, 5.5, KaboomMotion.Into(gun, t))) * 9.0), (float)len - 12f) + 6f;
                         var p = Q(sh.S0 + z, h.At.Y, 4.0);
-                        h.Body.localPosition = U(p, HarbourTrack.GunDeckY + 6.6 + 1.12 + 0.05 * Math.Abs(Math.Sin(now * 15 + ph)) * out_);
+                        h.Body.localPosition = U(p, HarbourTrack.GunDeckY + 6.6 + 1.12 + 0.05 * Math.Abs(Math.Sin(now * 7.5 + ph)) * out_);
                         h.Body.localRotation = Along(Going(sh.S0 + z) * dir);
                         break;
                     }
@@ -572,7 +572,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var way = h.Body.localPosition - was;
             if (f > 0.05f && way.sqrMagnitude > 1e-6f)
                 h.Body.localRotation = Quaternion.Slerp(h.Body.localRotation, Quaternion.LookRotation(way, Vector3.up), 0.25f);
-            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * 12f + h.K) : -78f;
+            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * 6f + h.K) : -78f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }

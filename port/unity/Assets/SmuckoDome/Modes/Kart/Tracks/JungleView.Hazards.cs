@@ -385,7 +385,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     b.localPosition = O(at, GdMath.Lerp(low, stray ? 0.1 : 0.0, up) + (on ? 0.16 * Math.Abs(Math.Sin(now * 9.0)) : 0.0));
                     // (its middle on the spot, its length kept to the disc: it rears and thrashes round)
                     b.localScale = Vector3.one * 0.85f;
-                    b.localRotation = Along(face) * Quaternion.Euler(-26f * (float)up * (stray ? 0.4f : 1f), on ? 34f * Mathf.Sin(now * 7f) : 6f * Mathf.Sin(now * 8f), on && stray ? 16f * Mathf.Sin(now * 11f) : 0f);
+                    b.localRotation = Along(face) * Quaternion.Euler(-26f * (float)up * (stray ? 0.4f : 1f), on ? 34f * Mathf.Sin(now * 7f) : 6f * Mathf.Sin(now * 8f), on && stray ? 16f * Mathf.Sin(now * 5.5f) : 0f);
                     q.Head!.localRotation = Quaternion.Euler(-(8f + 44f * (float)up * Mathf.Abs(Mathf.Sin(now * 9f))), 0, 0);
                     q.Hind!.localRotation = Quaternion.Euler(-20f * (float)up, 30f * Mathf.Sin(Beat(b, now, on ? 11f : 6f)), 0);
                     for (int k = 0; k < o.Puffs.Count; k++)

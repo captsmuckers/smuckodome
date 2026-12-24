@@ -245,7 +245,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             float dt = Time.deltaTime;
             _t += dt;
-            float flap = Mathf.Sin(_t * 12f + _seed * 5f) * 52f + 12f;
+            float flap = Mathf.Sin(_t * 6f + _seed * 5f) * 52f + 12f;
             _l.localRotation = Quaternion.Euler(0f, 0f, flap);
             _r.localRotation = Quaternion.Euler(0f, 0f, -flap);
             if (_escort)

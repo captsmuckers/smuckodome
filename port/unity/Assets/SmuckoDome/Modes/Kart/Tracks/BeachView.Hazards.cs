@@ -876,10 +876,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             continue;
                         // (a ragged line, all of it inside Core's circle)
                         Vec2 q = at + d * (0.62f * ((k % 3) - 1)) + n * (0.5f * (k / 3 - 1) + 0.12f * (k % 2)) + d * (0.1f * Mathf.Sin(now * 6f + k));
-                        o.Bits[k].localPosition = L(q, 0.06 + 0.05 * Math.Abs(Mathf.Sin(now * 13f + k)));
-                        o.Bits[k].localRotation = Along(n) * Quaternion.Euler(0, 9f * Mathf.Sin(now * 5f + k * 2f), 5f * Mathf.Sin(now * 13f + k));
+                        o.Bits[k].localPosition = L(q, 0.06 + 0.05 * Math.Abs(Mathf.Sin(now * 6.5f + k)));
+                        o.Bits[k].localRotation = Along(n) * Quaternion.Euler(0, 9f * Mathf.Sin(now * 5f + k * 2f), 5f * Mathf.Sin(now * 6.5f + k));
                         for (int s = 1; s < 3; s++)
-                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 24f * Mathf.Sin(now * 14f + k + s * 1.6f), 0);
+                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 24f * Mathf.Sin(now * 7f + k + s * 1.6f), 0);
                     }
                     o.Spray!.Set(_mpb!, now, there, k => { float a = Cyc(now, 1.6f, k / 8f); return (L(at - d * (1.0f + 1.4f * a), 0.1 + 0.4 * a) + Way(n) * (Hh(k, 95) - 0.5f) * 1.6f, 0.16f + 0.4f * a, 0.5f * (1f - a), default); });
                     break;
@@ -907,7 +907,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Vector3 a = L(at - d * 1.5f), b = L(at + d * 1.5f);
                 float pitch = up < 0 ? (along < 0 ? -16f : 16f) * Mathf.Clamp01((float)-up / 1.2f) : 0f;
                 o.Body.localPosition = (a + b) * 0.5f + Vector3.up * ((float)up - 0.0f + 0.02f * Mathf.Sin(now * 3f));
-                o.Body.localRotation = Quaternion.LookRotation(b - a, Vector3.up) * Quaternion.Euler(pitch, 0, 1.4f * Mathf.Sin(now * 11f));
+                o.Body.localRotation = Quaternion.LookRotation(b - a, Vector3.up) * Quaternion.Euler(pitch, 0, 1.4f * Mathf.Sin(now * 5.5f));
             }
             Glare(o.L, there ? 26f : 0f, L(at + d * 3.4f, 1.0 + Math.Max(-1.0, up)));
             for (int k = 0; k < 2; k++)
@@ -1104,7 +1104,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var (b, at, rot) = _loose[k];
                 float f = near && w.Y < 0.5 ? Mathf.Clamp01(1f - Vec2.Distance(at, w.P) / 13f) : 0f, hop = f * Mathf.Abs(Mathf.Sin(now * (13f + 5f * Hh(k, 141)) + k));
                 b.localPosition = U(at, 0.065 + 0.42 * hop);
-                b.localRotation = rot * Quaternion.Euler(16f * hop * (Hh(k, 142) - 0.5f), 9f * f * Mathf.Sin(now * 17f + k), 34f * hop * (Hh(k, 143) - 0.5f));
+                b.localRotation = rot * Quaternion.Euler(16f * hop * (Hh(k, 142) - 0.5f), 9f * f * Mathf.Sin(now * 8.5f + k), 34f * hop * (Hh(k, 143) - 0.5f));
             }
             // it breaks loose where you can see it from the far end of the pier: rivets, rust and fire off the axle, every bulb on it blazing
             float going = c < 0.0 || c > e.Warn + 0.5 ? 0f : 1f;

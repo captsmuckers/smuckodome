@@ -511,7 +511,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     g.localRotation = Quaternion.Euler(-6f, id * 77f + 25f * Mathf.Sin(now * 0.5f + id), 0);
                 }
                 g.localPosition = p;
-                float flap = flies ? (Mathf.Repeat(now * 0.22f + id * 0.3f, 1f) < 0.35f ? 34f * Mathf.Sin(now * 11f + id) : 7f) : 46f * Mathf.Sin(now * 15f + id);
+                float flap = flies ? (Mathf.Repeat(now * 0.22f + id * 0.3f, 1f) < 0.35f ? 34f * Mathf.Sin(now * 5.5f + id) : 7f) : 46f * Mathf.Sin(now * 7.5f + id);
                 bool folded = !flies && up < 0.03f;
                 l.localRotation = folded ? Quaternion.Euler(0, 70f, 24f) : Quaternion.Euler(0, 0, -flap);
                 r.localRotation = folded ? Quaternion.Euler(0, -70f, -24f) : Quaternion.Euler(0, 0, flap);

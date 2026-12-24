@@ -673,7 +673,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var turn = Quaternion.FromToRotation(Vector3.up, chain.normalized);
                     b.localPosition = at;
                     float spin = 190f * (float)(h.Cycle(t) % 2 == 0 ? 1 : -1) * (on ? (float)u : 0f) + 6f * jolt;
-                    o.Part!.localRotation = turn * Quaternion.Euler(4f * Mathf.Sin(now * 13f) * (on ? 1f : 0.2f), spin, 3f * Mathf.Sin(now * 11f) * (on ? 1f : 0.2f));
+                    o.Part!.localRotation = turn * Quaternion.Euler(4f * Mathf.Sin(now * 6.5f) * (on ? 1f : 0.2f), spin, 3f * Mathf.Sin(now * 5.5f) * (on ? 1f : 0.2f));
                     o.Line!.localPosition = o.Part.localRotation * new Vector3(0, 3.1f, 0);
                     o.Line.localRotation = Quaternion.FromToRotation(Vector3.up, _cageTop - (at + o.Line.localPosition)) * Quaternion.Euler(0, spin, 0);
                     o.Line.localScale = new Vector3(1f, (_cageTop - (at + o.Line.localPosition)).magnitude / 14f, 1f);
@@ -688,7 +688,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var d = Vec2.Normalize(h.B - h.A);
                     if (!there)
                         at = h.A - d * (float)(KaboomMotion.RollIn / h.On * Vec2.Distance(h.A, h.B));   // (at the top of the street, let go in a moment)
-                    b.localPosition = L(at, 1.2 + (there ? 0.13 * Math.Abs(Math.Sin(now * 11.0)) : 0.03 * jolt));
+                    b.localPosition = L(at, 1.2 + (there ? 0.13 * Math.Abs(Math.Sin(now * 5.5)) : 0.03 * jolt));
                     b.localRotation = Along(d) * Quaternion.Euler((float)(rolled / 1.2 * 57.3), 0, 0) * Quaternion.Euler(0, 0, 3f * Mathf.Sin(now * 7f));
                     b.localScale = Vector3.one * (float)(1.0 - ManorMotion.Smooth(0.35, 0.6, since) * (since < 2f ? 1.0 : 0.0));
                     for (int k = 0; k < o.Puffs.Count; k++)
@@ -719,7 +719,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         ears = 0f;
                     foreach (var g in o.Hands)
                     {
-                        g.Body.localPosition = g.Home + Vector3.up * (on ? 0.12f * Mathf.Abs(Mathf.Sin(now * 14f)) * (1f - (float)u) : 0f);
+                        g.Body.localPosition = g.Home + Vector3.up * (on ? 0.12f * Mathf.Abs(Mathf.Sin(now * 7f)) * (1f - (float)u) : 0f);
                         g.Body.localRotation = g.Face * Quaternion.Euler(16f * ears, 0, 0);
                         if (g.K == 1)
                             Swing(g.ArmR, Mathf.Lerp(-30f, -92f, ears));
@@ -973,8 +973,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 q.Body.localRotation = Along(home ? h.A - _tavernDoor : h.A - spot + V(0.01, 0)) * Quaternion.Euler(home ? -60f : 35f * Mathf.Sin(now * 8f + k * 2f), 0, home ? 0f : 40f * Mathf.Sin(now * 7f + k));
                 Swing(q.ArmL, -95f + 80f * Mathf.Sin(now * 9f + k), 0, -20f);
                 Swing(q.ArmR, -95f - 80f * Mathf.Sin(now * 10f + k), 0, 20f);
-                Swing(q.LegL, 65f * Mathf.Sin(now * 13f + k));
-                Swing(q.LegR, -65f * Mathf.Sin(now * 14f + k));
+                Swing(q.LegL, 65f * Mathf.Sin(now * 6.5f + k));
+                Swing(q.LegR, -65f * Mathf.Sin(now * 7f + k));
             }
             for (int k = 0; k < o.Puffs.Count; k++)
             {
@@ -1045,7 +1045,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             g.Body.localPosition = L(stand, 0.02 + (on ? 0.1 * Math.Abs(Math.Sin(now * 8.0)) : 0.0));
             g.Body.localRotation = Along(-o.Out) * Quaternion.Euler(0, on ? 18f * Mathf.Sin(now * 5f) : 0f, 0);
             Swing(g.ArmL, on ? -40f : -62f);
-            Swing(g.ArmR, on ? -140f + 45f * Mathf.Sin(now * 13f) : -62f);
+            Swing(g.ArmR, on ? -140f + 45f * Mathf.Sin(now * 6.5f) : -62f);
             float ground = (float)GroundH(h.A);
             for (int k = 0; k < o.Body.childCount; k++)
             {

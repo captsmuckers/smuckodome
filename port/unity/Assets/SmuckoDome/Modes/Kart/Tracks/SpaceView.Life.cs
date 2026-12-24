@@ -361,8 +361,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float len = Vec2.Distance(s.A, s.B), go = Mathf.PingPong(now * 1.1f + ph * 2f, len);
                         bool back = Mathf.Repeat(now * 1.1f + ph * 2f, len * 2f) > len, near = _karts.Exists(k => Vec2.DistanceSquared(k, s.A) < 64f);
                         s.Fright = Mathf.MoveTowards(s.Fright, near ? 1f : 0f, dt * 5f);
-                        s.Body.localPosition = L(Vec2.Lerp(s.A, s.B, go / len), 0.05 + 0.12 * s.Fright * Math.Abs(Math.Sin(now * 12f)));
-                        s.Body.localRotation = Along(back ? s.A - s.B : s.B - s.A) * Quaternion.Euler(0, 200f * s.Fright * Mathf.Sin(now * 12f), 0);
+                        s.Body.localPosition = L(Vec2.Lerp(s.A, s.B, go / len), 0.05 + 0.12 * s.Fright * Math.Abs(Math.Sin(now * 6f)));
+                        s.Body.localRotation = Along(back ? s.A - s.B : s.B - s.A) * Quaternion.Euler(0, 60f * s.Fright * Mathf.Sin(now * 3f), 0);
                         break;
                     }
                     default:

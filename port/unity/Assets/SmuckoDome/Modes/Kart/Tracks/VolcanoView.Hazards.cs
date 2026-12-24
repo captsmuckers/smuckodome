@@ -245,7 +245,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     continue;
                 }
                 float a = KaboomMotion.H(i, 1) * Mathf.PI * 2f;
-                float f = Mathf.Repeat(time * (on ? 1.5f : 0.8f) + KaboomMotion.H(i, 2), 1f);
+                float f = Mathf.Repeat(time * 0.45f + KaboomMotion.H(i, 2), 1f);   // (two seconds and more for each puff's way: they swell and go slowly)
                 if (warn)
                 {
                     // hissing: little wisps out of the mouth, more and higher
