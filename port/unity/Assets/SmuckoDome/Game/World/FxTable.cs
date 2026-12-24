@@ -124,7 +124,7 @@ namespace SmuckoDome.Game.World
                 Sweep();
                 if (_live.Count < MaxLive)
                 {
-                    _live.Add((FxGrit.Throw(pos, Mathf.Max(0.05f, size * row.Scale), tint), Time.time + FxGrit.Life));
+                    _live.Add((FxGrit.Throw(pos, Mathf.Max(0.05f, size * row.Scale), tint), Time.time + FxGrit.Life, row.Fx));
                     Played++;
                 }
                 return true;
