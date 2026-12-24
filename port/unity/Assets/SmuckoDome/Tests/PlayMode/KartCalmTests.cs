@@ -320,5 +320,193 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Greater(rows.Count, 20);
             Assert.IsEmpty(bad, track + " blinks:\n" + string.Join("\n", bad.OrderByDescending(x => x.Length > 0 ? int.Parse(x.Split(' ')[0]) : 0).Take(40)));
         }
+
+        // ------------------------------------------------------------------ what goes by under a kart
+
+        /// <summary>Pictures that lie on a road or stand along it, and how much brighter one place of them may be than another (of 1, as painted).</summary>
+        static readonly (string Track, string Name, float Most)[] RoadPics =
+        {
+            ("factory", "works_belt", 0.05f), ("factory", "works_stripe", 0.25f), ("space", "station_stripes", 0.25f), ("beach", "beach_crooked", 0.16f), ("alley", "city_checker", 0.14f),
+            ("jungle", "jungle_paving", 0.2f), ("jungle", "jungle_flags", 0.2f), ("harbour", "cove_cobble", 0.16f), ("harbour", "cove_flag", 0.16f), ("harbour", "cove_slab", 0.16f),
+        };
+
+        /// <summary>A picture's swing along the road (up it): in each of eight lanes, the brightest sixteenth against the darkest.</summary>
+        static float Swing(Color[] px, int w)
+        {
+            int h = px.Length / w;
+            float worst = 0f;
+            for (int lane = 0; lane < 8; lane++)
+            {
+                float lo = 9f, hi = 0f;
+                for (int part = 0; part < 16; part++)
+                {
+                    float sum = 0f;
+                    int n = 0;
+                    for (int y = h * part / 16; y < h * (part + 1) / 16; y++)
+                        for (int x = w * lane / 8; x < w * (lane + 1) / 8; x++, n++)
+                            sum += 0.3f * px[y * w + x].r + 0.59f * px[y * w + x].g + 0.11f * px[y * w + x].b;
+                    lo = Mathf.Min(lo, sum / n);
+                    hi = Mathf.Max(hi, sum / n);
+                }
+                worst = Mathf.Max(worst, hi - lo);
+            }
+            return worst;
+        }
+
+        [Test]
+        public void TheMeasureFindsTheOldBelt()
+        {
+            var px = new Color[128 * 128];
+            for (int y = 0; y < 128; y++)
+                for (int x = 0; x < 128; x++)
+                {
+                    float u = Mathf.Abs((x + 0.5f) / 64f - 1f), w = Mathf.Repeat((y + 0.5f) / 64f + u * 0.62f, 1f);
+                    px[y * 128 + x] = u < 0.78f && w > 0.36f && w < 0.76f ? Color.white : Color.black;
+                }
+            Assert.Greater(Swing(px, 128), 0.8f);
+        }
+
+        /// <summary>
+        /// What a driver goes by at 30 m/s doesn't flash (2026-12-23: glowing arrows on the factory's belts, one every 2.3 m). The road's pictures have little contrast, and
+        /// the light of whatever glows within ten metres of the road doesn't come in bars: not more than three times in thirty metres does it fall to half and rise again.
+        /// </summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator NothingAlongTheRoadFlashesAsYouPass([ValueSource(nameof(Tracks))] string track)
+        {
+            var pics = new Dictionary<string, float>();
+            KartRaceMode.LabOverride = "kart_track_" + track;
+            KartRaceMode.TrackArg = track;
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("kart");
+            var m = (KartRaceMode)srv.Session.Mode!;
+            m.View?.Leave();
+            m.View = null;
+            yield return null;
+            yield return null;
+            TrackView? view = null;
+            GameObject? camGo = null;
+            var bad = new List<string>();
+            try
+            {
+                Pics.Anew();
+                Pics.Seen = (name, w, a) => pics[name] = Swing(a is Color32[] c ? Array.ConvertAll(c, x => (Color)x) : (Color[])a, w);
+                Build.Forced = TrackView.AtOnce = true;
+                var T = KartTracks.Make(track)!;
+                T.ApplyRows(m.BoxSeed);
+                camGo = new GameObject("eye") { tag = "MainCamera" };
+                camGo.AddComponent<Camera>().enabled = false;
+                view = TrackView.Make(track)!;
+                view.Attach(m, T);
+                view.Build_();
+                foreach (var p in UnityEngine.Object.FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    UnityEngine.Object.DestroyImmediate(p);   // (without a graphics card the editor falls over them in the next frame)
+                view.Frame(0.5, 1.0 / 30.0);
+                foreach (var (where, name, most) in RoadPics)
+                    if (where != track)
+                        continue;
+                    else if (!pics.TryGetValue(name, out float swing))
+                        bad.Add("the picture " + name + " isn't there any more: name the new one");
+                    else if (swing > most)
+                        bad.Add("the picture " + name + " swings by " + swing.ToString("0.00", CultureInfo.InvariantCulture) + " (" + most + " at most)");
+                // the glow along the lap, a metre at a time
+                int laps = (int)T.LapLen;
+                var glow = new float[laps];
+                var from = new Dictionary<(string, int), float>();
+                int emit = Shader.PropertyToID("_EmissionColor"), bas = Shader.PropertyToID("_BaseColor");
+                foreach (var r in m.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!r.enabled || r.name == "warning" || r.sharedMaterial == null || !r.TryGetComponent<MeshFilter>(out var f) || f.sharedMesh == null || !f.sharedMesh.isReadable || f.sharedMesh == SoftPuff.Quad)
+                        continue;
+                    var mat = r.sharedMaterial;
+                    float k = mat.shader.name.Contains("Unlit") && mat.HasProperty(bas) ? mat.GetColor(bas).maxColorComponent * mat.GetColor(bas).a : mat.IsKeywordEnabled("_EMISSION") && mat.HasProperty(emit) ? mat.GetColor(emit).maxColorComponent : 0f;
+                    if (k < 0.4f || f.sharedMesh.vertexCount > 60000)
+                        continue;
+                    if (mat.HasProperty("_EmissionMap") && mat.GetTexture("_EmissionMap") != null || mat.shader.name.Contains("Unlit") && mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != null)
+                        continue;   // (how much of it shines is its picture's to say: a belt's edges, a thin shaft of light, a waterfall)
+                    var v = f.sharedMesh.vertices;
+                    var tri = f.sharedMesh.triangles;
+                    var to = r.transform.localToWorldMatrix;
+                    for (int i = 0; i + 2 < tri.Length; i += 3)
+                    {
+                        Vector3 a = to.MultiplyPoint3x4(v[tri[i]]), b = to.MultiplyPoint3x4(v[tri[i + 1]]), c = to.MultiplyPoint3x4(v[tri[i + 2]]), mid = (a + b + c) / 3f;
+                        var g = mid.ToGd();
+                        var p = new System.Numerics.Vector2(g.X, g.Z);
+                        var (d, seg, _) = Near(T, p);
+                        if (d > 10.0 || g.Y > T.GroundH(p) + 12.0)
+                            continue;
+                        // (a long triangle lights all the metres it lies along)
+                        float area = Vector3.Cross(b - a, c - a).magnitude * 0.5f * Mathf.Min(k, 1.5f);
+                        double s0 = 1e9, s1 = -1e9;
+                        foreach (var q in new[] { a, b, c })
+                        {
+                            var qg = q.ToGd();
+                            double s = Near(T, new System.Numerics.Vector2(qg.X, qg.Z)).S;
+                            s0 = Math.Min(s0, s);
+                            s1 = Math.Max(s1, s);
+                        }
+                        if (s1 - s0 > laps * 0.5)
+                            continue;   // (over the start line)
+                        int m0 = (int)s0, m1 = (int)s1;
+                        for (int q = m0; q <= m1; q++)
+                        {
+                            int at0 = (q % laps + laps) % laps;
+                            glow[at0] += area / (m1 - m0 + 1);
+                            var key = (r.name + "/" + mat.name, at0);
+                            from[key] = (from.TryGetValue(key, out float had) ? had : 0f) + area / (m1 - m0 + 1);
+                        }
+                        _ = seg;
+                    }
+                }
+                int worst = 0, at = 0;
+                for (int s = 0; s < laps; s++)
+                {
+                    float most = 0f;
+                    for (int q = 0; q < 30; q++)
+                        most = Mathf.Max(most, glow[(s + q) % laps]);
+                    if (most < 3f)
+                        continue;   // (little lamps, a square metre or two: too small a part of the picture)
+                    int bars = 0;
+                    bool dark = false;
+                    for (int q = 0; q < 30; q++)
+                    {
+                        float x = glow[(s + q) % laps];
+                        if (x < 0.4f * most) dark = true;
+                        else if (dark && x > 0.8f * most) { bars++; dark = false; }
+                    }
+                    if (bars > worst)
+                        (worst, at) = (bars, s);
+                }
+                Debug.Log("PCLAB kart passing " + track + ": glow bars " + worst + " in 30 m at " + at + " m; pictures " + string.Join(", ", pics.OrderByDescending(x => x.Value).Take(14).Select(x => x.Key + " " + x.Value.ToString("0.00", CultureInfo.InvariantCulture))));
+                var whose = from.Where(x => (x.Key.Item2 - at + laps) % laps < 30).GroupBy(x => x.Key.Item1).OrderByDescending(x => x.Sum(q => q.Value)).Take(4).Select(x => x.Key + " " + x.Sum(q => q.Value).ToString("0", CultureInfo.InvariantCulture));
+                Debug.Log("PCLAB kart passing " + track + " whose: " + string.Join(", ", whose) + ": " + string.Join(" ", Enumerable.Range(at, 30).Select(q => glow[q % laps].ToString("0.0", CultureInfo.InvariantCulture))));
+                if (worst > 3)
+                    bad.Add(worst + " bars of light in the thirty metres from " + at + " m: " + string.Join(" ", Enumerable.Range(at, 30).Select(q => glow[q % laps].ToString("0.0", CultureInfo.InvariantCulture))));
+            }
+            finally
+            {
+                Pics.Seen = null;
+                view?.Gone();
+                if (camGo != null)
+                    UnityEngine.Object.Destroy(camGo);
+                Build.Forced = TrackView.AtOnce = false;
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+            Assert.IsEmpty(bad, track + ":\n" + string.Join("\n", bad));
+        }
+
+        /// <summary>How far p is from the lap's middle line, on which of its lengths, how far round (m).</summary>
+        static (double D, int Seg, double S) Near(KartTrack T, System.Numerics.Vector2 p)
+        {
+            var rd = T.RoadDist(p);
+            var a = T.Wp[rd.I];
+            var b = T.Wp[(rd.I + 1) % T.Wp.Count];
+            float len = Math.Max(0.01f, System.Numerics.Vector2.DistanceSquared(a, b));
+            double u = Math.Clamp(System.Numerics.Vector2.Dot(p - a, b - a) / len, 0f, 1f);
+            return (rd.D, rd.I, T.Cum[rd.I] + (T.Cum[rd.I + 1] - T.Cum[rd.I]) * u);
+        }
     }
 }

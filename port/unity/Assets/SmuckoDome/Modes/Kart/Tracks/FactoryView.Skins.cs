@@ -9,7 +9,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// windows with the cold day behind them, and the molten steel (the volcano's LavaFlow.shader, run hotter and cleaner).</summary>
     public sealed partial class FactoryView
     {
-        Material _edgeLine = null!, _dash = null!, _floor = null!, _plate = null!, _tar = null!, _stripe = null!, _white = null!, _hotLine = null!, _brick = null!, _tin = null!, _iron = null!, _steel = null!,
+        Material _edgeLine = null!, _ember = null!, _dash = null!, _floor = null!, _plate = null!, _tar = null!, _stripe = null!, _white = null!, _hotLine = null!, _brick = null!, _tin = null!, _iron = null!, _steel = null!,
             _rust = null!, _conc = null!, _wood = null!, _pane = null!, _green = null!, _yellow = null!, _oxide = null!, _blue = null!, _cream = null!, _orange = null!, _black = null!, _brass = null!,
             _oil = null!, _glass = null!, _shaft = null!, _molten = null!, _pour = null!, _crust = null!, _hot = null!, _coal = null!, _warmLamp = null!, _coldLamp = null!, _redLamp = null!, _greenLamp = null!, _sand = null!;
 
@@ -52,6 +52,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _hotLine = Mats.Glowing(new Color(0.5f, 0.2f, 0.05f), new Color(2.2f, 0.85f, 0.15f), "works_hot_line");
             _hot = Mats.Glowing(new Color(1f, 0.5f, 0.12f), new Color(3f, 1.15f, 0.25f), "works_hot");
             _coal = Mats.Glowing(new Color(0.35f, 0.08f, 0.03f), new Color(0.9f, 0.22f, 0.04f), "works_coal");
+            _ember = Mats.Glowing(new Color(0.35f, 0.1f, 0.04f), new Color(0.32f, 0.09f, 0.02f), "works_ember");   // (the furnace's row of doors: eight of them go by in a second)
             _warmLamp = Mats.Glowing(new Color(1f, 0.85f, 0.6f), new Color(1.7f, 1.2f, 0.6f), "works_warm_lamp");
             _coldLamp = Mats.Glowing(new Color(0.85f, 0.95f, 1f), new Color(1.3f, 1.55f, 1.8f), "works_cold_lamp");
             _redLamp = Mats.Glowing(new Color(0.4f, 0.04f, 0.03f), new Color(0.5f, 0.03f, 0.02f), "works_red_lamp");
