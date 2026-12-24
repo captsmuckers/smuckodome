@@ -62,7 +62,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         continue;
                     g.transform.localPosition = U(a + d * s + n * x, road ? 0.062 : 0.045);
                     g.transform.localRotation = q;
-                    var c = Neons[((int)(s / 1.75f) + (int)(x + 9f)) % 5];
+                    var c = Neons[(int)(x + 9f) % 5]   /* (one colour all the way along: changing every 1.75 m they flickered under a kart) */;
                     _cells.Add((g.GetComponent<Renderer>(), g.transform.localPosition, new Color(c.R, c.G, c.B)));
                 }
             // bars of light that sweep through it, like a tube redrawing its picture
@@ -89,14 +89,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double Up(double along) => y + (along / (half * 2.0) + 0.5) * rise;
                 Rgba white = Col(1.0, 0.97, 0.9), arrow = pd.Jump ? Col(0.1, 0.55, 1.0) : Col(1.0, 0.42, 0.05);
                 foreach (double s in new[] { -1.0, 1.0 })
-                    Strip(At(-half, s * w), At(half, s * w), Up(-half), Up(half), 0.14, 0.13, white, 1.5);
+                    Strip(At(-half, s * w), At(half, s * w), Up(-half), Up(half), 0.14, 0.13, white, 0.8);
                 foreach (double e in new[] { -half, half })
-                    Strip(At(e, -w), At(e, w), Up(e), Up(e), e > 0 && pd.Jump ? 0.26 : 0.14, 0.13, e > 0 && pd.Jump ? arrow : white, e > 0 && pd.Jump ? 2.6 : 1.5);
+                    Strip(At(e, -w), At(e, w), Up(e), Up(e), e > 0 && pd.Jump ? 0.26 : 0.14, 0.13, e > 0 && pd.Jump ? arrow : white, e > 0 && pd.Jump ? 0.9 : 0.8);
                 for (int k = 0; k < 3; k++)
                     foreach (double s in new[] { -1.0, 1.0 })
                     {
                         double tip = half * (-0.4 + 0.62 * k), tail = tip - half * 0.42;
-                        Strip(At(tail, s * w * 0.72), At(tip, 0.0), Up(tail), Up(tip), 0.3, 0.16, arrow, 1.7);
+                        Strip(At(tail, s * w * 0.72), At(tip, 0.0), Up(tail), Up(tip), 0.3, 0.16, arrow, 0.7);
                     }
             }
         }

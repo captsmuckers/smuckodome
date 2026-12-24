@@ -360,7 +360,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var e in _edge)
             {
                 bool On(Edge x) => x.In < 6.5f || x.Out < 11f;
-                Color C(Edge x) => ((int)(x.S / 1.3f) & 1) == 0 ? RedC : WhiteC;
+                Color C(Edge x) => ((int)(x.S / 1.3f) & 1) == 0 ? new Color(0.6f, 0.3f, 0.26f) : new Color(0.68f, 0.45f, 0.4f);   // (still red and white to the eye, but close in brightness: they go by twenty times a second)
                 Ribbon(m, e, On, -0.12f, 0.55f, 0.062f, 0.105f, C);
                 Ribbon(m, e, On, 0.55f, 1.05f, 0.105f, 0.03f, C);
                 Ribbon(m, e, x => x.Out < 9f, 1.05f, 1.9f, 0.03f, 0.02f, _ => new Color(0.12f, 0.42f, 0.3f));

@@ -68,7 +68,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (IsRing(i) || s1 - s0 < 18.0)
                     continue;
                 for (double u = s0 + 3.0; u < s1 - 3.0; u += 5.0)
-                    Strip(T.AtLap(u - 0.9), T.AtLap(u + 0.9), -T.Dips[0].DepthAt(u - 0.9), -T.Dips[0].DepthAt(u + 0.9), 0.16, 0.065, Col(Amber.r, Amber.g, Amber.b), 1.6);
+                    Strip(T.AtLap(u - 0.9), T.AtLap(u + 0.9), -T.Dips[0].DepthAt(u - 0.9), -T.Dips[0].DepthAt(u + 0.9), 0.16, 0.065, Col(Amber.r, Amber.g, Amber.b), 0.5);
             }
         }
 
@@ -300,7 +300,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 if (r == null)
                     continue;
-                const float k = 0.75f;   // (steady: no light runs along them)
+                const float k = 0.35f;   // (steady: no light runs along them)
                 r.GetPropertyBlock(_mpb);
                 _mpb.SetColor("_EmissionColor", e * k);
                 r.SetPropertyBlock(_mpb);

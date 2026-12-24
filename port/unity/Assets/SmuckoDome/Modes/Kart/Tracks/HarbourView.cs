@@ -631,7 +631,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (double s = Shell("cave").S1 + 2.0; s < Shell("galleon").S0 - 7.0; s += 0.95)
             {
                 int k = (int)(s * 10);
-                float off = 1.4f * (Hs(k, 1, 9682) - 0.5f), sk = 0.35f * (Hs(k, 2, 9682) - 0.5f), t = 0.35f + 0.35f * Hs(k, 3, 9682);
+                float off = 1.4f * (Hs(k, 1, 9682) - 0.5f), sk = 0.35f * (Hs(k, 2, 9682) - 0.5f), t = 0.48f + 0.1f * Hs(k, 3, 9682);
                 foreach (float h in new[] { -1f, 1f })
                 {
                     if (Hs(k, 4 + (int)h, 9682) < 0.2f)
@@ -658,7 +658,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         if (RoadDist(p) < W * 0.5 + 0.12 || ShortcutDist(p) < 3.0)
                             continue;
                         kerb.At = Matrix4x4.TRS(L(p, 0.05), Along(d), Vector3.one);
-                        kerb.Box(Vector3.zero, new Vector3(0.36f, 0.09f, 1.04f), S.Rock, null, 0.62f + 0.3f * Hs((int)(s * 3), i, 9683));
+                        kerb.Box(Vector3.zero, new Vector3(0.36f, 0.09f, 1.04f), S.Rock, null, 0.7f + 0.1f * Hs((int)(s * 3), i, 9683));
                     }
                 }
             }
@@ -679,7 +679,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float cut = Mathf.Lerp((float)a, (float)b, 0.25f + 0.5f * Hs(k, 1, 9684));
                 foreach (var (l0, l1, q) in new[] { ((float)a, cut - 0.02f, 0), (cut + 0.02f, (float)b, 1) })
                 {
-                    float t = tone + 0.32f * Hs(k, q + 2, 9684);
+                    float t = tone + 0.1f + 0.12f * Hs(k, q + 2, 9684);
                     const int Bits = 4;
                     for (int j = 0; j < Bits; j++)
                     {

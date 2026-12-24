@@ -486,7 +486,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var c = Color.Lerp(new Color(2.2f, 1.1f, 0.12f, 0.8f), new Color(1.8f, 0.2f, 0.12f, 0.8f), hit);
                     c.a *= mark;
                     if (Camera.main is Camera cam)   // (for those far off: it's gone by the time they're beside it)
-                        c.a *= Mathf.Clamp01((Vector3.Distance(cam.transform.position, o.Beam.transform.position) - 9f) / 16f);
+                        c.a *= Calm.Level(o.Beam, Vector3.Distance(cam.transform.position, o.Beam.transform.position) > 25f ? 1f : 0f);
                     _mpb.SetColor(BaseId, c);
                     o.Beam.SetPropertyBlock(_mpb);
                 }

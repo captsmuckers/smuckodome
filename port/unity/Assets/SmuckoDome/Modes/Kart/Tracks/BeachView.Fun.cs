@@ -421,7 +421,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     _fab.Tube(gold, U(LineAt(s, side * (LaneLat + 0.7)), 0), U(LineAt(s, side * (LaneLat + 0.7)), Top), 0.1f, 6);
                     Vec2 a = LineAt(s, side * (LaneLat + Beyond)), b = LineAt(e, side * (LaneLat + Beyond));
                     for (int k = 0; k < 2; k++)
-                        _fab.Box(Painted((int)(s / 1.5 + k) % 2 == 0 ? Coral : Cream), U(Vec2.Lerp(a, b, (k + 0.5f) / 2f), 4), new Vector3(0.2f, 8.6f, Vec2.Distance(a, b) / 2f + 0.02f), Along(b - a));
+                        _fab.Box(Painted((int)(s / 1.5 + k) % 2 == 0 ? Coral : Color.Lerp(Coral, Cream, 0.15f)), U(Vec2.Lerp(a, b, (k + 0.5f) / 2f), 4), new Vector3(0.2f, 8.6f, Vec2.Distance(a, b) / 2f + 0.02f), Along(b - a));
                     for (int k = 0; k < 4; k++)
                         Bulb(U(Vec2.Lerp(a, b, (k + 0.5f) / 4f), 4.4) - Way(Vec2.Normalize(LineAt(s, side * 20) - LineAt(s, side * 10))) * 0.3f, 0.12f, Warm, 3, 0.1f);
                 }
@@ -443,7 +443,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     double l0 = GdMath.Lerp(-10.2, 10.2, (double)k / N), l1 = GdMath.Lerp(-10.2, 10.2, (k + 1.0) / N);
                     float Y(double l) => Lid - 0.2f + 1.6f * (1f - (float)(l * l / 104.0));
                     Vector3 a = U(LineAt(s, l0), Y(l0)), b = U(LineAt(s, l1), Y(l1)), c = U(LineAt(e, l1), Y(l1)), d = U(LineAt(e, l0), Y(l0));
-                    m.Quad(a, b, c, d, Vector3.down, q % 2 == 0 ? Coral : Cream);
+                    m.Quad(a, b, c, d, Vector3.down, q % 2 == 0 ? Coral : Color.Lerp(Coral, Cream, 0.15f));   // (stripes only just to be seen: they go by overhead)
                 }
             }
             m.Commit(Root, "canvas", false);

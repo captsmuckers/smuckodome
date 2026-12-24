@@ -405,7 +405,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var dash = new RockMesh();
             for (double s = SHome + 2; s < lap + SClimb - 2; s += 5.0)
                 Dash(dash, s, 0.0, 1.9, 0.11, Edge);
-            dash.Commit(Root, "prom dashes", _whiteLine, false);
+            dash.Commit(Root, "prom dashes", Painted(new Color(0.62f, 0.45f, 0.4f)), false);
             // over the coaster: boards across, white once
             Ribbon("coaster boards", _deck, SClimb, SFoot, -6, 6, Up, 5f, 5f);
             foreach (double s in new[] { -1.0, 1.0 })
@@ -439,7 +439,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var gd = new RockMesh();
             for (double s = Ghosts.S0 + 1; s < Ghosts.S1 - 1; s += 4.0)
                 Dash(gd, s, 0.55, 1.6, 0.09, Edge);
-            gd.Commit(Root, "ghost dashes", _uvOrange, false);
+            gd.Commit(Root, "ghost dashes", Painted(new Color(0.26f, 0.15f, 0.08f)), false);
             // boards over the sand, home
             Ribbon("sand boards", _sandDeck, Ghosts.S1, SHome, -6.2, 6.2, Up, 5f, 5f, null, 1.2);
             foreach (double s in new[] { -1.0, 1.0 })
