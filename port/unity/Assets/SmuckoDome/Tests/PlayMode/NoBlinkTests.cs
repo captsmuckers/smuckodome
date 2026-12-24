@@ -114,6 +114,9 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>The lively half of a choice made near by: not used, or not shown, when Flashing.Reduced (each file is checked to ask for it).</summary>
         static readonly (string File, string Piece)[] LivelyOnly =
         {
+            ("Modes/Kart/KartRaceScreen.cs", "0.08f * Mathf.Sin(Time.unscaledTime * 7f)"),   // (the item in the slot pulses)
+            ("Modes/Kart/Tracks/NeonView.Halls.cs", "((int)Math.Floor(beat) + k) % 4 < 2"),   // (the club's floor on the beat)
+            ("Modes/Kart/Tracks/ParkView.Beasts.cs", "0.15f * Mathf.Sin(now * 13f)"),   // (the dragon's fire)
             ("App/Casino/HumidorLook.cs", "float k = calm ?"),
             ("App/Casino/CasinoKit.cs", "Mathf.Repeat(Time.time / 1.2f - i / 3f, 1f)"),
             ("App/Casino/PinballTable.Client.cs", "Bulbs[k] = attract"),
@@ -166,7 +169,7 @@ namespace SmuckoDome.Tests.PlayMode
         static string Look(string line, bool crowd = false)
         {
             string s = line.Trim();
-            if (s.StartsWith("//", StringComparison.Ordinal) || s.Contains("Flashing.Reduced"))
+            if (s.StartsWith("//", StringComparison.Ordinal) || s.Contains("Flashing.Reduced") || crowd && s.Contains("Calm.On"))   // (Modes/Kart asks by way of its own Calm)
                 return "";
             int c = s.IndexOf("   //", StringComparison.Ordinal);
             if (c >= 0)
@@ -237,7 +240,7 @@ namespace SmuckoDome.Tests.PlayMode
                     int half = Array.FindIndex(LivelyOnly, a => a.File == file && line.Contains(a.Piece));
                     if (ok >= 0)
                         used.Add(ok);
-                    else if (half >= 0 && File.ReadAllText(path).Contains("Flashing.Reduced"))
+                    else if (half >= 0 && (File.ReadAllText(path) is var all && (all.Contains("Flashing.Reduced") || file.StartsWith("Modes/Kart/", StringComparison.Ordinal) && all.Contains("Calm.On"))))
                         lively.Add(half);
                     else
                         bad.Add(file + ":" + n + " " + why + ": " + line.Trim());
