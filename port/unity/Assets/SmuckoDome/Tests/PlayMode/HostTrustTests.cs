@@ -71,6 +71,33 @@ namespace SmuckoDome.Tests.PlayMode
             rtt.Dispose();
         }
 
+        /// <summary>The host stood still for two seconds, and the answers to its last pings waited there: nobody's line got longer by it.</summary>
+        [Test]
+        public void AStallOfTheHostIsNobodysDelay()
+        {
+            using var srv = SessionPeer.Server(LabPort.At(8));
+            double now = 100;
+            using var rtt = new RttTracker { Clock = () => now };
+            rtt.Attach(srv.Net);
+            var pong = typeof(RttTracker).GetMethod("OnPong", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            int n = 0;
+            void Ping(double wait)
+            {
+                now += 0.6;
+                rtt.ServerTick();
+                n++;
+                for (double t = 0; wait < 1 && t + 1.0 / 60 < wait; t += 1.0 / 60) { now += 1.0 / 60; rtt.ServerTick(); wait -= 1.0 / 60; }
+                now += wait;
+                pong.Invoke(rtt, new object[] { 5, new ShotPongMsg { N = n } });
+            }
+            for (int i = 0; i < 5; i++) Ping(0.06);
+            Assert.AreEqual(0.06, rtt.Of(5), 0.02);
+            Ping(2.0);
+            Assert.AreEqual(0.06, rtt.Of(5), 0.02, "after the stall");
+            for (int i = 0; i < 20; i++) Ping(0.2);
+            Assert.AreEqual(0.2, rtt.Of(5), 0.03, "a line that really gets longer counts");
+        }
+
         static int Files(WalletNet w)
         {
             string d = Path.Combine(w.Platform.Root, "wallets" + w.Store.LabTag());
