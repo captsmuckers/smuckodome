@@ -110,6 +110,7 @@ namespace SmuckoDome.Game.UI
     {
         public readonly VisualElement Root = new VisualElement { name = "walletcard" };
         readonly Dictionary<string, (VisualElement Row, Label Num, Label Pop)> _rows = new Dictionary<string, (VisualElement, Label, Label)>();
+        readonly Dictionary<string, Label> _names = new Dictionary<string, Label>();
         readonly Label _buzz;
         readonly VisualElement _buzzRow;
 
@@ -133,15 +134,22 @@ namespace SmuckoDome.Game.UI
                 ic.style.width = 34;
                 row.Add(ic);
                 var num = S.Text("0", 22, S.Ink, true, "num");
+                num.style.whiteSpace = WhiteSpace.NoWrap;
+                num.style.flexShrink = 0;
                 row.Add(num);
                 var lbl = S.Text(name, 13, S.Ink, true);
                 lbl.style.marginLeft = 8;
+                lbl.style.whiteSpace = WhiteSpace.NoWrap;
+                lbl.style.flexShrink = 0;
                 row.Add(lbl);
                 var pop = S.Text("", 16, S.Ink, true, "pop");
                 pop.style.marginLeft = 6;
+                pop.style.whiteSpace = WhiteSpace.NoWrap;
+                pop.style.flexShrink = 0;
                 row.Add(pop);
                 Root.Add(row);
                 _rows[k] = (row, num, pop);
+                _names[k] = lbl;
             }
             _buzzRow = new VisualElement { name = "buzz" };
             _buzzRow.style.flexDirection = FlexDirection.Row;
@@ -151,6 +159,9 @@ namespace SmuckoDome.Game.UI
             _buzzRow.Add(_buzz);
             Root.Add(_buzzRow);
         }
+
+        /// <summary>Do the number, the change and the name stand in one line of the card (its 236, less the edges and the coin)?</summary>
+        public static bool Fits(string num, string pop, string name) => num.Length * 14f + pop.Length * 11f + name.Length * 10.5f + 20f < 180f || pop == "";
 
         public void Set(WalletCard c, double clock)
         {
@@ -168,6 +179,8 @@ namespace SmuckoDome.Game.UI
                     if (p.Row == kv.Key)
                         last = p;
                 kv.Value.Pop.text = last?.Text ?? "";
+                // (a long number and a long "-5,000" don't both fit beside the name: the name steps aside for as long as it shows. Until 2026-12-23 "4,000" broke in two.)
+                S.Show(_names[kv.Key], Fits(kv.Value.Num.text, last?.Text ?? "", _names[kv.Key].text));
                 kv.Value.Pop.style.color = last != null && last.Up ? new Color(0.2f, 0.65f, 0.3f) : new Color(0.85f, 0.25f, 0.2f);
                 kv.Value.Pop.style.opacity = last != null ? (float)Math.Max(0.0, 1.0 - last.T / 1.6) : 0f;
                 if (kv.Key == "chips")

@@ -172,6 +172,9 @@ namespace SmuckoDome.App.Lobby
         /// <summary>cage.gd:157-167 _process: the LED shows my chips.</summary>
         public override void ClientTick(double dt)
         {
+            for (int i = 0; i < Prizes.Count; i++)   // (BUY until it's mine, then WEAR / OFF: until 2026-12-23 only the hover text knew)
+                if (Btn.All.TryGetValue(CasinoButtons.Key(Id, "p" + i), out var e) && e.Glyph != null && e.Glyph.Text != CapOf(i))
+                    e.Glyph.Text = CapOf(i);
             if (Led == null)
                 return;
             string txt = ChipsRules.Fmt(Math.Max(0, Casino.Me.Chips));

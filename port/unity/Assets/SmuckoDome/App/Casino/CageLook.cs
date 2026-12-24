@@ -160,6 +160,16 @@ namespace SmuckoDome.App.Lobby
         static void Prize(Transform p, string id)
         {
             var it = Cosmetics.Items[id];
+            if (id == VisorModel.Id && VisorModel.Put(p) is GameObject visor)
+            {
+                visor.transform.localScale = Vector3.one * 0.40f;
+                visor.transform.localPosition = new Vector3(0f, 0.115f, 0f);
+                visor.transform.localRotation = Quaternion.Euler(0f, 180f - (float)it.Yaw, 0f) * Quaternion.Euler(0f, 0f, -10f);
+                var st = new KitBuilder(p, default, default, "visor stand");   // (a dark felt head to hang it on)
+                st.Turn(CasinoKit.Felt(CasinoKit.Ink), new[] { new Vector2(0.105f, 0f), new Vector2(0.118f, 0.04f), new Vector2(0.150f, 0.12f), new Vector2(0.152f, 0.17f), new Vector2(0.128f, 0.225f), new Vector2(0.075f, 0.258f), new Vector2(0f, 0.268f) }, default, default, 28);
+                st.Done();
+                return;
+            }
             string mdl = it.Model ?? id;
             var prefab = Models.Load(mdl.Contains("/") ? mdl : "wear/" + mdl);
             float up = it.Slot == "face" ? 0.20f : 0f;   // (glasses hang on a little brass stand)

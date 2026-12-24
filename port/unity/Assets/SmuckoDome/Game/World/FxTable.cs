@@ -20,6 +20,7 @@ namespace SmuckoDome.Game.World
         {
             // game.gd fx(kind): the shared events every mode sends (GameSession.Fx)
             ["poof"] = ("smoke_puff", 0.8f),
+            ["lobby:poof"] = ("", 0f),   // (the yard and the casino: nothing. A thing that is put back, a bounce, a bag on the board, a change of clothes: each made a grey cloud, and the owner wants no smoke)
             ["boom"] = ("explosion", 0.8f),
             ["_c_boom"] = ("explosion", 0.8f),
             ["splash"] = ("water_splash", 0.8f),
@@ -124,6 +125,8 @@ namespace SmuckoDome.Game.World
         {
             if (Row(evt, mode) is not { } row)
                 return false;
+            if (row.Fx == "")
+                return true;   // (this mode shows nothing for it)
             var prefab = Prefab(row.Fx);
             if (prefab == null)
                 return false;

@@ -1039,7 +1039,7 @@ namespace SmuckoDome.Game
         }
 
         /// <summary>game.gd:313-324 _on_look_changed (server, the yard only): a new look or outfit: the body is respawned
-        /// where it stands with it (a poof). Everywhere else it waits for the next spawn.</summary>
+        /// where it stands with it. Everywhere else it waits for the next spawn.</summary>
         void OnLookChanged(int pid)
         {
             if (!_net.IsServer || ModeId != "lobby" || Mode == null || !PlayersByPeer.TryGetValue(pid, out var old) || old == null || !_roster.Players.ContainsKey(pid))
@@ -1051,8 +1051,7 @@ namespace SmuckoDome.Game
             var p = SpawnAt("player", at, Quat.CreateFromAxisAngle(Vec3.UnitY, yaw), PlayerData(pid, _roster.Players[pid]));
             if (p is IPlayer ip)
                 Mode.OnPlayerSpawned(ip);
-            Fx("poof", at + Vec3.UnitY, 0.8);
-            Redressed++;
+            Redressed++;   // (no cloud any more: at the prize cage it filled the buyer's whole screen, and the owner wants no smoke in the house)
         }
 
         /// <summary>(labs) bodies respawned for a new look or outfit.</summary>

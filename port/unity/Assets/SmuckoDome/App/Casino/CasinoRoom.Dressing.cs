@@ -283,9 +283,10 @@ namespace SmuckoDome.App.Lobby
             });
             var g = Part(m, "DiscoBall", mesh, IronMat, at);
             g.transform.localScale = Vector3.one * r;
-            g.GetComponent<MeshRenderer>().sharedMaterials = new[] { RoomMat("ball glass", new Rgba(0.62f, 0.66f, 0.74f), 0.12f, 0.75f), RoomMat("ball glint", new Rgba(1f, 0.86f, 0.70f), 0.2f, 0f, 1.5f) };
+            g.GetComponent<MeshRenderer>().sharedMaterials = new[] { RoomMat("ball glass", new Rgba(0.62f, 0.66f, 0.74f), 0.12f, 0.22f), RoomMat("ball glint", new Rgba(1f, 0.86f, 0.70f), 0.2f, 0f, 1.5f) };
             var core = Part(m, "ball core", Made("ball core", () => ArtMesh.Lathe(new[] { new Vector2(0f, -0.96f), new Vector2(0.5f, -0.82f), new Vector2(0.83f, -0.48f), new Vector2(0.96f, 0f), new Vector2(0.83f, 0.48f), new Vector2(0.5f, 0.82f), new Vector2(0f, 0.96f) }, 20, "core")), IronMat, at);
             core.transform.localScale = Vector3.one * r;
+            // (dull glass: at 0.75 a mirror that faced the lamp lit up for a fifth of a second and the bloom made a flash of it. What glints are its own lit tiles.)
             g.AddComponent<SlowTurn>().Speed = 16f;
             var f = new GameObject("flecks");
             f.transform.SetParent(m, false);

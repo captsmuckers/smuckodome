@@ -102,16 +102,16 @@ namespace SmuckoDome.App.Lobby
 
         static readonly (string Id, string Glyph, Rgba Col, float U, float Z, float W)[] Acts =
         {
-            ("buyin", "BUY IN", new Rgba(0.3f, 0.85f, 0.35f), -0.14f, -0.285f, 0.1f),
-            ("fold", "FOLD", new Rgba(0.92f, 0.22f, 0.2f), -0.015f, -0.04f, 0.095f),
-            ("check", "CHECK", new Rgba(0.3f, 0.6f, 1.0f), -0.015f, -0.16f, 0.095f),
-            ("call", "CALL", new Rgba(0.35f, 0.85f, 0.3f), -0.015f, -0.28f, 0.095f),
-            ("raise", "RAISE", new Rgba(1.0f, 0.6f, 0.12f), 0.08f, -0.04f, 0.095f),
-            ("allin", "ALL IN", new Rgba(0.62f, 0.42f, 1.0f), 0.08f, -0.16f, 0.095f),
-            ("cashout", "CASH\nOUT", new Rgba(0.75f, 0.75f, 0.7f), 0.08f, -0.28f, 0.095f),
+            ("buyin", "BUY IN", new Rgba(0.10f, 0.42f, 0.13f), -0.14f, -0.285f, 0.1f),
+            ("fold", "FOLD", new Rgba(0.58f, 0.09f, 0.07f), -0.015f, -0.04f, 0.095f),
+            ("check", "CHECK", new Rgba(0.10f, 0.27f, 0.55f), -0.015f, -0.16f, 0.095f),
+            ("call", "CALL", new Rgba(0.12f, 0.44f, 0.10f), -0.015f, -0.28f, 0.095f),
+            ("raise", "RAISE", new Rgba(0.60f, 0.30f, 0.04f), 0.08f, -0.04f, 0.095f),
+            ("allin", "ALL IN", new Rgba(0.30f, 0.16f, 0.52f), 0.08f, -0.16f, 0.095f),
+            ("cashout", "CASH\nOUT", new Rgba(0.34f, 0.33f, 0.30f), 0.08f, -0.28f, 0.095f),
         };
         static readonly string[][] Presets = { new[] { "xmin", "MIN", "MIN RAISE" }, new[] { "xhalf", "HALF", "HALF POT" }, new[] { "xpot", "POT", "POT RAISE" }, new[] { "xmax", "MAX", "MAX" } };
-        static readonly Rgba PresetCol = new Rgba(1.0f, 0.82f, 0.25f);
+        static readonly Rgba PresetCol = new Rgba(0.55f, 0.36f, 0.07f);   // (mid-tones: under the table's lamp the bright ones burnt out and nobody could read them)
         static readonly Rgba Felt = new Rgba(0.09f, 0.38f, 0.22f), Wood = new Rgba(0.4f, 0.22f, 0.12f), Desk = new Rgba(0.16f, 0.1f, 0.07f), Post = new Rgba(0.3f, 0.18f, 0.1f);
 
         public override void Build()

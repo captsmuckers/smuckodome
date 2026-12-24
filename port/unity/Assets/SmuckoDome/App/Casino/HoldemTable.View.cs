@@ -211,7 +211,7 @@ namespace SmuckoDome.App.Lobby
                 r.SetActive(false);
                 _rings[i] = r;
             }
-            CasinoRoom.PointLight(Root, L.At(PkAt + new Vec3(0, 2.4f, 0)), new Rgba(1, 0.88f, 0.7f), 1.6f, 3.6f);
+            CasinoRoom.PointLight(Root, L.At(PkAt + new Vec3(0, 2.4f, 0)), new Rgba(1, 0.88f, 0.7f), 1.0f, 3.6f);
         }
 
         /// <summary>poker.gd:1323 + 1405-1408 (client, every frame): the actor's ring while betting, pulsing gold, fast and red
@@ -233,13 +233,13 @@ namespace SmuckoDome.App.Lobby
                     r.SetActive(show);
                 if (!show)
                     continue;
-                double pulse = 0.5 + 0.5 * Math.Sin(_cl * 1000.0 / (left < 6.0 ? 90.0 : 220.0));
+                double pulse = 0.5 + 0.5 * Math.Sin(_cl * Math.PI * 2.0 / 2.6);   // (a slow breath; it flashed twice a second)
                 var col = RingRed ? RedRing : Gold;
                 var cc = new Color(col.R, col.G, col.B);
                 if (_ringMats[i] != null)
                 {
                     _ringMats[i]!.color = cc;
-                    Mats.Glow(_ringMats[i]!, cc * (float)(1.5 + 2.5 * pulse));
+                    Mats.Glow(_ringMats[i]!, cc * (float)(1.0 + 0.5 * pulse));
                 }
             }
         }
