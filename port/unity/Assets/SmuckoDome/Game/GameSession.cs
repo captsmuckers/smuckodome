@@ -750,7 +750,9 @@ namespace SmuckoDome.Game
         public ServerInputQueue? InputQueueOf(int pid) => _queues.TryGetValue(pid, out var q) ? q : null;
 
         /// <summary>The last input the server applied for pid (OwnStateMsg.LastSeq).</summary>
-        public uint LastApplied(int pid) => _queues.TryGetValue(pid, out var q) ? q.LastApplied : 0;
+        public uint LastApplied(int pid) =>
+            _catchUp.TryGetValue(pid, out var cu) && cu.Count > 0 ? cu[0].Seq - 1   // (inputs still held back: taken out of the queue, not stepped yet)
+            : _queues.TryGetValue(pid, out var q) ? q.LastApplied : 0;
 
         /// <summary>Server: a kinematic body's state after this tick, to its owner only (unreliable).</summary>
         public void SendOwnState(int pid, in PlayerMoveState st, bool suspended)
@@ -1101,6 +1103,7 @@ namespace SmuckoDome.Game
             _catchUp.Remove(pid);
             _steps.Remove(pid);
             _lostTold.Remove(pid);
+            FreshInputs.Remove(pid);
             if (Mode != null && State != "results")
                 Mode.OnPlayerLeft(pid);
         }

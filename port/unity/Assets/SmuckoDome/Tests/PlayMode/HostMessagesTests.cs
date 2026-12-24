@@ -349,6 +349,47 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.GreaterOrEqual(srv.Net.NotNumbers, 3 * 50, "and the host knows");
         }
 
+        /// <summary>More inputs than time has passed for wait. The owner is told of the last one that was really stepped, not of one that waits.</summary>
+        [UnityTest]
+        public IEnumerator TheOwnerHearsOfTheLastInputStepped()
+        {
+            ushort port = LabPort.At(14);
+            using var srv = SessionPeer.Server(port, true, new PredictModes());
+            srv.Session.RequestMode("predlab");
+            using var cl = Hand("Burst", port, new PredictModes());
+            yield return NetHandshakeTests.Until(() => cl.Net.MyId != 0 && srv.Session.PlayersByPeer.ContainsKey(cl.Net.MyId), 10, "a body");
+            int pid = cl.Net.MyId;
+            uint stepped = 0;
+            int waited = 0;
+            string bad = "";
+            srv.AfterTick += () =>
+            {
+                if (srv.Session.FreshInputs.TryGetValue(pid, out var fresh) && fresh.Count > 0)
+                    stepped = fresh[fresh.Count - 1].Seq;
+                if (stepped != 0 && srv.Session.LastApplied(pid) != stepped)
+                    bad = "said " + srv.Session.LastApplied(pid) + ", stepped " + stepped;
+                waited = srv.Session.StepsHeld;
+            };
+            var msg = new InputMsg { Count = 1 };
+            uint seq = 100;
+            for (int burst = 0; burst < 6; burst++)
+            {
+                for (int i = 0; i < 30; i++)
+                {
+                    msg.Frames[0] = Go(++seq);
+                    cl.Net.ToServer(msg, Delivery.Reliable);
+                }
+                yield return null;
+                yield return null;
+            }
+            yield return srv.WaitTicks(1.0);
+            Assert.Greater(waited, 0, "(some had to wait)");
+            Assert.AreEqual("", bad);
+            cl.Node.Stop();
+            yield return NetHandshakeTests.Until(() => !srv.Session.PlayersByPeer.ContainsKey(pid), 10, "gone");
+            Assert.IsFalse(srv.Session.FreshInputs.ContainsKey(pid), "and nothing kept of them");
+        }
+
         /// <summary>k inputs a tick for everybody's one: how fast the body walks (m/s), once what was saved up is used.</summary>
         static IEnumerator Speed(ushort port, int k, Action<double> done)
         {
