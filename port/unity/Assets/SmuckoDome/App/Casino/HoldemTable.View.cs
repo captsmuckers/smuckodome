@@ -214,10 +214,18 @@ namespace SmuckoDome.App.Lobby
             CasinoRoom.PointLight(Root, L.At(PkAt + new Vec3(0, 2.4f, 0)), new Rgba(1, 0.88f, 0.7f), 1.0f, 3.6f);
         }
 
-        /// <summary>poker.gd:1323 + 1405-1408 (client, every frame): the actor's ring while betting, pulsing gold, fast and red
-        /// under 6 s.</summary>
+        /// <summary>poker.gd:1323 + 1405-1408 (client, every frame): the actor's ring while betting, gold, and red
+        /// under 6 s (steady, nothing pulses).</summary>
+        int _ringOf = -1;
+        float _ringRedK;
+
         void RingTick()
         {
+            if (Actor != _ringOf)
+            {
+                _ringOf = Actor;
+                _ringRedK = 0f;
+            }
             int a = Actor;
             bool on = a >= 0 && a < Pk.Seats && Ph == "bet";
             RingAt = on ? a : -1;
@@ -233,13 +241,13 @@ namespace SmuckoDome.App.Lobby
                     r.SetActive(show);
                 if (!show)
                     continue;
-                double pulse = 0.5 + 0.5 * Math.Sin(_cl * Math.PI * 2.0 / 2.6);   // (a slow breath; it flashed twice a second)
-                var col = RingRed ? RedRing : Gold;
-                var cc = new Color(col.R, col.G, col.B);
+                // (steady; under 6 s it turns red once, slowly)
+                _ringRedK = Mathf.MoveTowards(_ringRedK, RingRed ? 1f : 0f, Time.deltaTime / 0.7f);
+                var cc = Color.Lerp(new Color(Gold.R, Gold.G, Gold.B), new Color(RedRing.R, RedRing.G, RedRing.B), _ringRedK);
                 if (_ringMats[i] != null)
                 {
                     _ringMats[i]!.color = cc;
-                    Mats.Glow(_ringMats[i]!, cc * (float)(1.0 + 0.5 * pulse));
+                    Mats.Glow(_ringMats[i]!, cc * 1.25f);
                 }
             }
         }

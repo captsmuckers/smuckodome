@@ -428,12 +428,12 @@ namespace SmuckoDome.App.Yard
             for (int i = 0; i < _flames.Count; i++)
             {
                 var (f, ph, s) = _flames[i];
-                float a = Mathf.Sin(_t * 5.1f + ph) * 0.5f + Mathf.Sin(_t * 8.3f + ph * 2.3f) * 0.3f + Mathf.Sin(_t * 2.2f + ph * 0.7f) * 0.2f;
+                float a = Mathf.Sin(_t * 1.3f + ph) * 0.5f + Mathf.Sin(_t * 2.1f + ph * 2.3f) * 0.3f + Mathf.Sin(_t * 0.7f + ph * 0.7f) * 0.2f;
                 f.localScale = new Vector3(s * (1f - 0.12f * a), s * (1f + 0.26f * a), s * (1f - 0.12f * a));
-                f.localRotation = Quaternion.Euler(7f * Mathf.Sin(_t * 2.7f + ph), _t * 24f + ph * 57f, 7f * Mathf.Cos(_t * 2.1f + ph));
+                f.localRotation = Quaternion.Euler(7f * Mathf.Sin(_t * 1.1f + ph), _t * 24f + ph * 57f, 7f * Mathf.Cos(_t * 0.9f + ph));
             }
             if (_fire != null)   // (it breathes, it doesn't flash)
-                _fire.intensity = _fireI * (1f + 0.07f * Mathf.Sin(_t * 4.3f) + 0.05f * Mathf.Sin(_t * 7.1f + 1f));
+                _fire.intensity = _fireI * (1f + 0.04f * Mathf.Sin(_t * 0.9f) + 0.03f * Mathf.Sin(_t * 1.4f + 1f));
             if (_water != null)
             {
                 _water.localRotation = Quaternion.Euler(0.35f * Mathf.Sin(_t * 0.9f), _t * 1.5f, 0.35f * Mathf.Cos(_t * 0.7f));

@@ -170,7 +170,24 @@ namespace SmuckoDome.App.Lobby
         {
             On = m.On;
             if (Spot != null)
-                Spot.intensity = m.On ? 6f : 0f;
+                CalmSpot.On(Spot, m.On ? 6f : 0f);
         }
+    }
+
+    /// <summary>Brings a lamp to its level over 1.2 seconds, up or down.</summary>
+    sealed class CalmSpot : UnityEngine.MonoBehaviour
+    {
+        UnityEngine.Light _l = null!;
+        float _want, _rate;
+
+        public static void On(UnityEngine.Light l, float want)
+        {
+            var c = l.TryGetComponent<CalmSpot>(out var had) ? had : l.gameObject.AddComponent<CalmSpot>();
+            c._l = l;
+            c._want = want;
+            c._rate = UnityEngine.Mathf.Max(0.01f, UnityEngine.Mathf.Abs(want - l.intensity)) / 1.2f;
+        }
+
+        void Update() => _l.intensity = UnityEngine.Mathf.MoveTowards(_l.intensity, _want, _rate * UnityEngine.Time.deltaTime);
     }
 }

@@ -187,14 +187,14 @@ namespace SmuckoDome.Modes.BigRick
             _head.localRotation = inv * Quaternion.AngleAxis((float)Bend * 0.5f, Vector3.right);
             _mouth!.localPosition = Local(MouthOff);
             double o = GdMath.Clamp(Mouth, 0.0, 1.0);
-            _mouth.localScale = new Vector3((float)(1.3 + o * 0.5), (float)(0.55 + o * 1.5 + Math.Abs(Math.Sin(_t * 9.0)) * 0.15 * Cheeks), 0.45f);
+            _mouth.localScale = new Vector3((float)(1.3 + o * 0.5), (float)(0.55 + o * 1.5 + 0.08 * Cheeks), 0.45f);
             _glow!.localPosition = Local(MouthOff + new Vec3(0, 0, 0.05f));
             _glow.gameObject.SetActive(o > 0.5);
             _hand!.localPosition = Local(HandOff);
             double kk = 1.0 + Swell * 0.35 + Jig * 0.12;
             _belly!.localScale = new Vector3(3.0f * (float)kk, 2.8f * (float)(1.0 + Swell * 0.25 - Jig * 0.08), 2.6f * (float)kk);
             foreach (var c in _cheeks)
-                c.localScale = new Vector3(0.6f, 0.48f, 0.36f) * (float)(1.0 + Cheeks * (0.8 + 0.2 * Math.Sin(_t * 14.0)));
+                c.localScale = new Vector3(0.6f, 0.48f, 0.36f) * (float)(1.0 + Cheeks * 0.9);
         }
 
         /// <summary>A point in Rick's frame to the world (Godot: global_transform * off; yaw only, like rick.gd's root).</summary>

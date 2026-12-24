@@ -27,11 +27,11 @@ namespace SmuckoDome.Game.World
             ["splat"] = ("splat_burst", 0.8f),
             ["steam"] = ("steam", 0.8f),
             ["fire"] = ("fire_burst", 0.7f),
-            ["impact_heavy"] = ("hit_heavy", 1.0f),
-            ["impact_light"] = ("hit_light", 0.8f),
+            ["impact_heavy"] = ("smoke_puff", 0.4f),
+            ["impact_light"] = ("smoke_puff", 0.22f),
             ["gust"] = ("wind", 0.8f),
             ["hiccup"] = ("bubbles", 0.6f),
-            ["tape"] = ("hit_light", 0.5f),
+            ["tape"] = ("smoke_puff", 0.15f),
             ["hoop"] = ("sparks", 0.45f),   // (the yard: a ball through the ring)
             // Kart: cartoony (blasts, spin-outs and shields poof in cartoon smoke; hooks and bullets spark)
             ["kart:poof"] = ("cartoon_poof", 0.9f),
@@ -47,26 +47,15 @@ namespace SmuckoDome.Game.World
             ["lunch:boom"] = ("magic_explosion", 0.35f),
             ["ltw:poof"] = ("magic_dust", 0.7f),
             ["tltw:poof"] = ("magic_dust", 0.7f),
-            // Lunch Wars shots landing (LunchWorldFx), by what was thrown; zones (ground spells) by kind, sized by their radius
-            // (Hovl's circles are ~4 m across at scale 1, its shields 2.8 m)
+            // Lunch Wars shots landing (LunchWorldFx), by what was thrown
             ["lunch:hit"] = ("magic_hit", 0.5f),
-            ["lunch:hit_zap"] = ("magic_electro", 0.5f),
+            ["lunch:hit_zap"] = ("magic_frost", 0.5f),
             ["lunch:hit_water"] = ("magic_frost", 0.5f),
             ["lunch:hit_juice"] = ("magic_fire_hit", 0.5f),
             ["lunch:hit_bubble"] = ("magic_holy", 0.5f),
-            ["lunch:zone_heal"] = ("magic_heal_circle", 0.5f),
-            ["lunch:zone_volcano"] = ("magic_fire_circle", 0.5f),
-            ["lunch:zone_glue"] = ("magic_frost_circle", 0.5f),
-            ["lunch:zone_suds"] = ("magic_frost_circle", 0.5f),
-            ["lunch:zone_marbles"] = ("magic_circle", 0.5f),
-            ["lunch:zone_juice"] = ("magic_fire_circle", 0.5f),
-            ["lunch:zone_taunt"] = ("magic_red_circle", 0.5f),
-            ["lunch:zone_warn"] = ("magic_red_circle", 0.5f),
-            ["lunch:zone_bubble"] = ("magic_shield", 0.7f),
-            ["lunch:zone_timeout"] = ("magic_shield_gold", 0.7f),
             // Tower Wars: a gadget's shot landing (TwSfx.HitOf), a pest popping
             ["tw:ltw_stun"] = ("magic_star", 0.35f),
-            ["tw:ltw_chain"] = ("magic_electro", 0.35f),
+            ["tw:ltw_chain"] = ("magic_frost", 0.35f),
             ["tw:ltw_boing"] = ("magic_holy", 0.35f),
             ["tw:ltw_splash"] = ("magic_explosion", 0.25f),
             ["tw:splash"] = ("magic_splash", 0.35f),
@@ -80,18 +69,19 @@ namespace SmuckoDome.Game.World
             ["deadline:spawn"] = ("dust_ground", 0.6f),
             // Sentai (the giant robot fight): big explosions, impacts, ground dust, sparks
             ["sentai:boom"] = ("explosion_big", 1.0f),
-            ["sentai:hit"] = ("hit_heavy", 1.6f),
+            ["sentai:hit"] = ("smoke_puff", 0.6f),
             ["sentai:spark"] = ("sparks", 1.2f),
-            ["sentai:dust"] = ("ground_hit", 1.4f),
+            ["sentai:dust"] = ("dust_ground", 0.8f),
             // Paintball: the burst where a ball lands (tinted the team's colour)
             ["paintball:splat"] = ("splat_burst", 0.35f),
         };
 
         static readonly Dictionary<string, GameObject?> _loaded = new Dictionary<string, GameObject?>();
-        static readonly List<(GameObject Go, float Until)> _live = new List<(GameObject, float)>();
+        static readonly List<(GameObject Go, float Until, string Fx)> _live = new List<(GameObject, float, string)>();
 
         /// <summary>At most this many effects at once (a busy Tower Wars lane fires dozens a second).</summary>
-        public const int MaxLive = 48;
+        public const int MaxLive = 24;
+        const float NearSq = 2.5f * 2.5f;
 
         /// <summary>(labs, shots) effects started from the table.</summary>
         public static int Played;
@@ -133,6 +123,9 @@ namespace SmuckoDome.Game.World
             Sweep();
             if (_live.Count >= MaxLive)
                 return true;   // (too many at once: this one is skipped, the old look isn't drawn either)
+            foreach (var l in _live)   // (one is playing here: hits in a row are one soft cloud, not a flicker of them)
+                if (l.Go != null && l.Fx == row.Fx && (l.Go.transform.position - pos).sqrMagnitude < NearSq)
+                    return true;
             var rot = dir.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(dir.normalized) : Quaternion.identity;
             var go = Object.Instantiate(prefab, pos, rot);
             go.transform.localScale = prefab.transform.localScale * Mathf.Max(0.05f, size * row.Scale);
@@ -146,41 +139,82 @@ namespace SmuckoDome.Game.World
                     var sc = main.startColor;
                     main.startColor = sc.mode == ParticleSystemGradientMode.Color ? new ParticleSystem.MinMaxGradient(c * new Color(1, 1, 1, sc.color.a)) : new ParticleSystem.MinMaxGradient(c);
                 }
-                if (!main.loop)
-                    life = Mathf.Max(life, main.duration + main.startLifetime.constantMax + main.startDelay.constantMax);
-                else
-                    life = Mathf.Max(life, 2.5f);
+                life = Mathf.Max(life, Calm(ps));
             }
             if (mode == "kart")
                 go.AddComponent<NearFade>();   // (they're driven through at 100 km/h)
             life = Mathf.Min(life, 8f);
             Object.Destroy(go, life);
-            _live.Add((go, Time.time + life));
+            _live.Add((go, Time.time + life, row.Fx));
             Played++;
             if (SmuckoDome.Game.Audio.AudioSystem.LogStarts)
                 Debug.Log("fx: " + evt + " (" + row.Fx + ") at " + pos.ToString("0.0") + " by " + SmuckoDome.Game.Audio.AudioSystem.Callers());
             return true;
         }
 
-        /// <summary>A looping pack effect (a spell's circle on the ground) for its time, or null: the caller keeps its
-        /// own shape. The caller may destroy it sooner.</summary>
-        public static GameObject? Hold(string evt, Vec3 pos, double size, double seconds, string mode = "")
+        /// <summary>
+        /// The packs' effects without their flashes (the owner's medical safety rule, 2026-12-23): one run, never a loop that
+        /// starts over; parts that are only a flash (gone within a fifth of a second, or big and gone within a third) don't
+        /// play; the rest runs slowly enough to last about two seconds, comes up and goes softly, dimmer, and without the
+        /// white start. Returns how long the part takes in seconds (0: it doesn't play).
+        /// </summary>
+        public static float Calm(ParticleSystem ps)
         {
-            if (Row(evt, mode) is not { } row)
-                return null;
-            var prefab = Prefab(row.Fx);
-            if (prefab == null)
-                return null;
-            var go = Object.Instantiate(prefab, pos.ToUnity(), Quaternion.identity);
-            go.transform.localScale = prefab.transform.localScale * Mathf.Max(0.05f, (float)size * row.Scale);
-            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true))
+            var main = ps.main;
+            float life = main.startLifetime.constantMax, size = main.startSize.constantMax;
+            if (IsFlash(life, size))
             {
-                var main = ps.main;
-                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                var em = ps.emission;
+                em.enabled = false;
+                if (ps.TryGetComponent<ParticleSystemRenderer>(out var r))
+                    r.enabled = false;
+                return 0f;
             }
-            Object.Destroy(go, Mathf.Clamp((float)seconds, 0.1f, 120f));
-            Played++;
-            return go;
+            main.loop = false;
+            main.prewarm = false;
+            float speed = Mathf.Clamp(life / CalmLife, 0.12f, 1f);
+            main.simulationSpeed = speed;
+            var sc = main.startColor;
+            if (sc.mode == ParticleSystemGradientMode.Color)
+                main.startColor = new ParticleSystem.MinMaxGradient(Dim(sc.color));
+            else if (sc.mode == ParticleSystemGradientMode.TwoColors)
+                main.startColor = new ParticleSystem.MinMaxGradient(Dim(sc.colorMin), Dim(sc.colorMax));
+            var col = ps.colorOverLifetime;
+            var had = col.enabled && col.color.mode == ParticleSystemGradientMode.Gradient ? col.color.gradient : null;
+            col.enabled = true;
+            col.color = new ParticleSystem.MinMaxGradient(Soft(had));
+            return (main.duration + life + main.startDelay.constantMax) / speed;
+        }
+
+        public const float CalmLife = 2f;
+
+        /// <summary>A part that is only a flash: its life (s) and size (m, before the row's scale).</summary>
+        public static bool IsFlash(float life, float size) => life <= 0.2f || (life < 0.35f && size >= 1f);
+
+        static Color Dim(Color c) => new Color(c.r * 0.7f, c.g * 0.7f, c.b * 0.7f, c.a * 0.6f);
+
+        /// <summary>A part's colours over its life, softly in (a quarter of it) and out (the last third), a near-white start
+        /// replaced by the first real colour after it.</summary>
+        public static Gradient Soft(Gradient? had)
+        {
+            var g = new Gradient();
+            var ck = had != null ? had.colorKeys : new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) };
+            bool White(Color c) => Mathf.Min(c.r, Mathf.Min(c.g, c.b)) > 0.8f;
+            for (int i = 0; i < ck.Length; i++)
+                if (White(ck[i].color))
+                    foreach (var k in ck)
+                        if (!White(k.color))
+                        {
+                            ck[i].color = k.color;
+                            break;
+                        }
+            float A(float t) => had != null ? had.Evaluate(t).a : 1f;
+            g.SetKeys(ck, new[]
+            {
+                new GradientAlphaKey(0f, 0f), new GradientAlphaKey(Mathf.Max(A(0.25f), A(0.1f)), 0.25f), new GradientAlphaKey(A(0.45f), 0.45f),
+                new GradientAlphaKey(A(0.65f), 0.65f), new GradientAlphaKey(0f, 1f),
+            });
+            return g;
         }
 
         static void Sweep()

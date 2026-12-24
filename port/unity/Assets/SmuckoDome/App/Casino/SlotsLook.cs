@@ -60,7 +60,7 @@ namespace SmuckoDome.App.Lobby
         Material _lamp = null!, _line = null!;
         SlotsTable.Anim? _anim;
         double _at, _seen = -1.0;
-        float _pull = 99f, _win;
+        float _pull = 99f, _win, _showK, _bigK;
 
         static Texture2D? _sharp, _blur;
         static Mesh?[] _drums = new Mesh?[3];
@@ -314,8 +314,9 @@ namespace SmuckoDome.App.Lobby
             var last = mc.Last;
             bool won = last != null && last.Lvl >= 0;
             _win = won ? _win + dt : 0f;
-            float beat = 0.5f - 0.5f * Mathf.Cos(_win * Mathf.PI * 2f * 0.9f);   // (a slow swell, never a flash)
             bool show = won && _win < (last!.Lvl >= 2 ? 9f : 4.5f);
+            _showK = Mathf.MoveTowards(_showK, show ? 1f : 0f, dt / 0.8f);   // (up once, steady, and away: nothing swells or blinks)
+            _bigK = Mathf.MoveTowards(_bigK, show && last!.Lvl >= 1 ? 1f : 0f, dt / 0.8f);
             for (int r = 0; r < 3; r++)
             {
                 double p = a != null ? SlotsTable.ReelP(a, r, _at) : mc.Pos[r];
@@ -329,14 +330,14 @@ namespace SmuckoDome.App.Lobby
                     _mat[r].SetTexture("_BaseMap", fast ? Blur : Sharp);
                     _mat[r].SetTexture("_EmissionMap", fast ? Blur : Sharp);
                 }
-                float want = !show ? 1f : last!.Win.Contains(r) ? 1.25f + 0.5f * beat : 0.45f;
-                _glow[r] = Mathf.MoveTowards(_glow[r], want, dt * 3f);
+                float want = !show ? 1f : last!.Win.Contains(r) ? 1.4f : 0.55f;
+                _glow[r] = Mathf.MoveTowards(_glow[r], want, dt * 0.8f);
                 float e = Lamp * _glow[r];
                 _mat[r].SetColor("_EmissionColor", new Color(e, e * 0.97f, e * 0.90f));
             }
             _lever.localRotation = Quaternion.Euler(0f, 0f, _pull < 3f ? -Pull(_pull) : 0f);
-            _line.SetColor("_EmissionColor", new Color(1f, 0.07f, 0.04f) * (show ? 2.2f + 2.5f * beat : 0.8f));
-            _lamp.SetColor("_EmissionColor", (show && last!.Lvl >= 1 ? new Color(1f, 0.42f, 0.10f) * (1.2f + 3.2f * beat) : new Color(0.30f, 0.07f, 0.02f)));
+            _line.SetColor("_EmissionColor", new Color(1f, 0.07f, 0.04f) * Mathf.Lerp(0.8f, 3f, _showK));
+            _lamp.SetColor("_EmissionColor", Color.Lerp(new Color(0.30f, 0.07f, 0.02f), new Color(1f, 0.42f, 0.10f) * 2.6f, _bigK));
         }
 
         void OnDestroy()

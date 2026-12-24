@@ -1029,7 +1029,7 @@ namespace SmuckoDome.App.Lobby
         }
     }
 
-    /// <summary>Runs the light through every string of kit bulbs (<see cref="CasinoKit.BulbMats"/>): soft steps, 1.2 s a round.</summary>
+    /// <summary>Keeps every string of kit bulbs (<see cref="CasinoKit.BulbMats"/>) lit alike and still: no light runs through them (the owner's safety rule).</summary>
     public sealed class KitChase : MonoBehaviour
     {
         static readonly List<Rgba> _cols = new List<Rgba>();
@@ -1051,8 +1051,7 @@ namespace SmuckoDome.App.Lobby
                 var m = CasinoKit.BulbMats(c);
                 for (int i = 0; i < 3; i++)
                 {
-                    float u = Mathf.Repeat(Time.time / 1.2f - i / 3f, 1f), k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(1f - Mathf.Abs(u - 0.5f) * 3f));
-                    m[i].SetColor("_EmissionColor", c.ToUnity() * Mathf.Lerp(0.7f, 4.5f, k));
+                    m[i].SetColor("_EmissionColor", c.ToUnity() * 2f);
                 }
             }
         }

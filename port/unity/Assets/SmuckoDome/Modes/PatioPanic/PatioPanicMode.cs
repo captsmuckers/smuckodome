@@ -380,8 +380,8 @@ namespace SmuckoDome.Modes.PatioPanic
             return e;
         }
 
-        /// <summary>game.gd:578-609 _tiles_tick, the pose part: where board i is drawn for its state (shake jitter +
-        /// tilt, the fall, the rise; up = its place). Null = state 3 (it waits under the water where it was reskinned).</summary>
+        /// <summary>game.gd:578-609 _tiles_tick, the pose part: where board i is drawn for its state (a slow sink and
+        /// lean, the fall, the rise; up = its place). Null = state 3 (it waits under the water where it was reskinned).</summary>
         public static (Vec3 Pos, Quat Rot)? BoardPose(PpState s, int i, double bt)
         {
             var bp = R.TilePos(s.Grid, i);
@@ -391,9 +391,9 @@ namespace SmuckoDome.Modes.PatioPanic
                 case 1:
                 {
                     double k = GdMath.Clamp(tt / R.WarnTime(s.Calls), 0.0, 1.0);
-                    var jit = new Vec3((float)Math.Sin(bt * 57.0 + i * 1.3), 0, (float)Math.Cos(bt * 49.0 + i * 2.1)) * (float)(0.02 + 0.05 * k);
-                    var tilt = Quat.CreateFromYawPitchRoll(0f, (float)(Math.Sin(bt * 41.0 + i) * 0.05 * k), (float)(Math.Cos(bt * 37.0 + i) * 0.05 * k));
-                    return (bp + jit + GdVec.Down * (float)(0.08 * k), tilt);
+                    // (it sinks and leans over once, slowly; it doesn't rattle: the owner's safety rule)
+                    var tilt = Quat.CreateFromYawPitchRoll(0f, (float)(0.06 * k), (float)((i % 2 == 0 ? 0.05 : -0.05) * k));
+                    return (bp + GdVec.Down * (float)(0.08 * k), tilt);
                 }
                 case 2:
                 {
@@ -426,8 +426,9 @@ namespace SmuckoDome.Modes.PatioPanic
                     e.Position = pose.Value.Pos;
                     e.Rotation = pose.Value.Rot;
                 }
-                if (e.NetFlags != S.Lit[i])
-                    e.NetFlags = S.Lit[i];
+                int lit = S.TState[i] == 1 ? 1 : 0;   // (a board that's about to go is tinted all the while: S.Lit is the old blink)
+                if (e.NetFlags != lit)
+                    e.NetFlags = lit;
             }
         }
 

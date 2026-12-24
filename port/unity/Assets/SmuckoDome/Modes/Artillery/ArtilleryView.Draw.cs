@@ -49,6 +49,8 @@ namespace SmuckoDome.Modes.Artillery
             public GameObject N = null!;
             public GameObject? Light;
             public bool Armed;
+            public float LampK;
+            public Vector3 LampSize;
         }
 
         readonly Dictionary<int, UnitView> _uv = new Dictionary<int, UnitView>();
@@ -273,21 +275,17 @@ namespace SmuckoDome.Modes.Artillery
 
         void Boom(Vector3 p, float r)
         {
-            var g = Prim(PrimitiveType.Sphere, transform, p, Vector3.one * r * 2f, new Color(1f, 0.6f, 0.15f));
-            _fx.Add((g, Time.time + 0.35f));
+            SmuckoDome.Game.World.CalmFx.Blob(transform, p, r, new Color(0.9f, 0.5f, 0.15f), 0.55f, 1.8f);
         }
 
         void Puff(Vector3 p, float r)
         {
-            var g = Prim(PrimitiveType.Sphere, transform, p, Vector3.one * r * 2f, new Color(0.85f, 0.85f, 0.85f));
-            _fx.Add((g, Time.time + 0.5f));
+            SmuckoDome.Game.World.CalmFx.Blob(transform, p, r, new Color(0.7f, 0.7f, 0.7f), 0.3f, 1.6f);
         }
 
         void Tracer(Vector3 a, Vector3 b)
         {
-            var g = Prim(PrimitiveType.Cube, transform, (a + b) * 0.5f, new Vector3(Vector3.Distance(a, b), 0.05f, 0.05f), new Color(1f, 0.9f, 0.5f));
-            g.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
-            _fx.Add((g, Time.time + 0.15f));
+            SmuckoDome.Game.World.CalmFx.Line(transform, a, b, new Color(0.9f, 0.8f, 0.45f), 0.05f);
         }
 
         // ------------------------------------------------------------------ scenery (view.gd:684-848)
@@ -341,7 +339,14 @@ namespace SmuckoDome.Modes.Artillery
             }
             foreach (var d in _props.Values)
                 if (d.Light != null)
-                    d.Light.SetActive(_t % (d.Armed ? 0.25 : 1.2) < (d.Armed ? 0.12 : 0.15));
+                {
+                    // (lit all the time; one that's about to go off: the lamp grows to twice its size and stays so)
+                    d.Light.SetActive(true);
+                    d.LampK = Mathf.MoveTowards(d.LampK, d.Armed ? 1f : 0f, dt / 0.6f);
+                    if (d.LampSize == Vector3.zero)
+                        d.LampSize = d.Light.transform.localScale;
+                    d.Light.transform.localScale = d.LampSize * (1f + 1.2f * d.LampK);
+                }
             foreach (int sid in new List<int>(_shots.Keys))
             {
                 var d = _shots[sid];
@@ -413,7 +418,7 @@ namespace SmuckoDome.Modes.Artillery
             var pos = v.N.transform.localPosition;
             float face = (v.Fl & 4) != 0 ? 1f : -1f;
             _arrow.GetComponent<Renderer>().sharedMaterial = MatOf(v.Col);
-            _arrow.transform.localPosition = pos + new Vector3(0, 2.75f + Mathf.Sin((float)_t * 4f) * 0.12f, -0.3f);
+            _arrow.transform.localPosition = pos + new Vector3(0, 2.75f + Mathf.Sin((float)_t * 1.5f) * 0.12f, -0.3f);
             _arrow.transform.localRotation = Quaternion.Euler(45, (float)_t * 120f, 45);
             var w = Weapons.GetW(St!.Wp);
             var a = St.Aim.LengthSquared() > 1e-6f ? St.Aim : new Vec2(face, 0);

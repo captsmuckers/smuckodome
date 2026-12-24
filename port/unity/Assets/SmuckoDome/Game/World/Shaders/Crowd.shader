@@ -62,14 +62,14 @@ Shader "SmuckoDome/Crowd"
                 // (not everyone is as keen)
                 float cheer = (1.0 - smoothstep(24.0, 46.0, near)) * (0.45 + 0.55 * v.own.x);
                 float wave = pow(saturate(sin((foot.x + foot.z) * 0.045 - t * 1.1)), 24.0) * 0.8;
-                float arms = saturate(max(cheer * (0.75 + 0.35 * sin(t * 8.0 + me * 3.0)), wave));
+                float arms = saturate(max(cheer * (0.75 + 0.35 * sin(t * 2.5 + me * 3.0)), wave));
                 float3 p = v.positionOS.xyz + v.up * arms;
                 float tall = max(p.y - v.foot.y, 0.0);
                 p.x += v.own.y * sin(t * 1.6 + me) * 0.035 * tall;
                 p.z += v.own.y * cos(t * 1.3 + me * 2.0) * 0.03 * tall;
-                p.y += v.own.y * cheer * abs(sin(t * 5.5 + me * 2.0)) * _Hop;
+                p.y += v.own.y * cheer * abs(sin(t * 2.0 + me * 2.0)) * _Hop;
                 float cloth = v.own.z;
-                p += v.normalOS * cloth * sin(t * 7.0 + me - cloth * 5.0) * 0.22;
+                p += v.normalOS * cloth * sin(t * 2.5 + me - cloth * 5.0) * 0.22;
                 p.y += cloth * cos(t * 5.0 + me - cloth * 3.0) * 0.05;
                 o.positionWS = TransformObjectToWorld(p);
                 o.positionCS = TransformWorldToHClip(o.positionWS);

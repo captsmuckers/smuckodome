@@ -72,13 +72,12 @@ namespace SmuckoDome.Modes.Paintball
             var wd = Guns.W(Guns.Ids[Math.Clamp(widx, 0, Guns.Ids.Length - 1)]);
             double dist = from.DistanceTo(to);
             float r = widx != 1 ? 0.13f : 0.19f;
-            float th = widx != 1 ? 0.09f : 0.13f;
             var f = new Flight
             {
                 From = from, To = to, N = n, Team = team, Hit = hit, Local = local, Sky = sky, Look = look,
                 Life = Math.Max(0.03, dist / wd.Speed), Drop = dist * 0.008,
                 Ball = look == 2 ? null : Prim(PrimitiveType.Sphere, Vector3.one * r * 2f, col),
-                Streak = look == 2 ? null : Prim(PrimitiveType.Cube, new Vector3(th, th, 1f), col.Lightened(0.3f)),
+                Streak = null,   // (no bright streak a shot, eight a second: the ball itself is what flies)
             };
             if (f.Ball != null)
                 f.Ball.transform.position = from.ToUnity();

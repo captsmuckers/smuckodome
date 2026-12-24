@@ -218,7 +218,7 @@ namespace SmuckoDome.App.Lobby
             _flapper!.localRotation = Bld.EulerDeg(new Vec3(_bend * Mathf.Rad2Deg, 0, 0));
             bool still = _t.SpinT < 0.0 || _t.SpinT + since >= _t.SpinW0 / W.Friction;   // (never lit before it stands)
             bool show = still && (_t.Cs.Get("ph", "bets") as string) == "show";
-            _lit = Mathf.MoveTowards(_lit, show ? 1f : 0f, dt / 0.35f);
+            _lit = Mathf.MoveTowards(_lit, show ? 1f : 0f, dt / 0.7f);
             if (_frame!.gameObject.activeSelf != _lit > 0f)
                 _frame.gameObject.SetActive(_lit > 0f);
             if (_lit > 0f)
@@ -226,7 +226,7 @@ namespace SmuckoDome.App.Lobby
                 int k = (int)(((long)Math.Floor(slots) % n + n) % n);
                 if (show)
                     _frame.localRotation = Bld.EulerDeg(new Vec3(k * 360f / n, 0, 0));
-                _frameMat!.SetColor("_EmissionColor", new Color(1f, 0.74f, 0.32f) * (_lit * (3.2f + 0.8f * Mathf.Sin(Time.time * 4f))));
+                _frameMat!.SetColor("_EmissionColor", new Color(1f, 0.74f, 0.32f) * (_lit * 3f));
             }
         }
     }
