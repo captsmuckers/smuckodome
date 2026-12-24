@@ -509,8 +509,8 @@ namespace SmuckoDome.Modes.LunchWars
             bool On() => Playing;
             return new List<ModeHudPanel>
             {
-                new ModeHudPanel { Id = "lw.hurt", At = HudAnchor.Full, Make = MakeHurt, Paint = PaintHurt, Model = () => M.Feel?.Hurt ?? 0.0,
-                    Shown = () => M.Feel != null && M.Feel.Hurt > 0.01 },
+                new ModeHudPanel { Id = "lw.hurt", At = HudAnchor.Full, Make = MakeHurt, Paint = PaintHurt, Model = () => M.Feel?.HurtLit ?? 0f,
+                    Shown = () => M.Feel != null && (M.Feel.Hurt > 0.01 || M.Feel.HurtLit > 0f) },
                 new ModeHudPanel { Id = "lw.bars", At = HudAnchor.Full, Make = MakeBars, Paint = PaintBars, Model = () => BarsShown,
                     Shown = () => Model != null },
                 new ModeHudPanel { Id = "lw.banner", At = new HudAnchor(0.5f, 0, 0.5f, 0, -400, 150, 400, 250), Make = MakeBanner, Paint = PaintBanner,
@@ -728,7 +728,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         void PaintHurt(VisualElement e)
         {
-            float a = (float)(M.Feel!.Hurt * (LunchFeel.FxScale > 0.0 ? 1.0 : 0.5));
+            float a = 0.55f * M.Feel!.HurtLit * (LunchFeel.FxScale > 0.0 ? 1f : 0.5f);
             e.style.unityBackgroundImageTintColor = new Color(1, 1, 1, Mathf.Clamp01(a));
         }
 

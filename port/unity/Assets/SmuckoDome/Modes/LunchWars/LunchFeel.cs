@@ -34,6 +34,9 @@ namespace SmuckoDome.Modes.LunchWars
         /// <summary>lunch_feel.gd stats (labs / screenshots).</summary>
         public readonly GdDict<string, long> Stats = new GdDict<string, long> { ["hits"] = 0, ["flashes"] = 0, ["stops"] = 0, ["shakes"] = 0, ["nums"] = 0, ["callouts"] = 0, ["casts"] = 0, ["lines"] = 0 };
         public double Trauma, Hurt;
+        SmuckoDome.Game.World.CalmLamp _hurt;
+        /// <summary>How visible the red edge is, 0..1.</summary>
+        public float HurtLit;
         /// <summary>The KO banner for the HUD: the word, both kids (name, hero, team), how long it has shown (-1 = none).</summary>
         public string BannerWord = "", BannerA = "", BannerB = "";
         public int BannerAh = -1, BannerBh = -1, BannerTeam;
@@ -193,29 +196,10 @@ namespace SmuckoDome.Modes.LunchWars
             return _mats[key] = m;
         }
 
-        /// <summary>lunch_feel.gd 221-238 flash: an extra pass in c over every visible mesh of n for secs.</summary>
+        /// <summary>lunch_feel.gd 221-238 flash: only counted. A body doesn't light up when it's hit, several times a
+        /// second in a fight (the owner's safety rule): the number, the sound and the health bar say it.</summary>
         public void Flash(EntityBase n, Rgba c, double secs)
         {
-            int key = n.GetInstanceID();
-            var mat = Mat(new Rgba(c.R, c.G, c.B, 0.55f), true);
-            if (_flash.TryGetValue(key, out var f))
-            {
-                _flash[key] = (Now + secs, f.Saved);
-                return;
-            }
-            var saved = new List<(Renderer, Material[])>();
-            foreach (var r in n.GetComponentsInChildren<Renderer>(false))
-            {
-                if (!r.enabled || r is ParticleSystemRenderer)
-                    continue;
-                var mats = r.sharedMaterials;
-                saved.Add((r, mats));
-                var nm = new Material[mats.Length + 1];
-                mats.CopyTo(nm, 0);
-                nm[mats.Length] = mat;
-                r.sharedMaterials = nm;
-            }
-            _flash[key] = (Now + secs, saved);
             Stats["flashes"] += 1;
         }
 
@@ -265,18 +249,17 @@ namespace SmuckoDome.Modes.LunchWars
             return go;
         }
 
-        /// <summary>lunch_feel.gd 266-286 sparks: count cubes flung out (gravity 12) and a pop on top.</summary>
+        /// <summary>lunch_feel.gd 266-286 sparks: count cubes flung out (gravity 12), dim, no pop on top.</summary>
         public void Sparks(Vec3 at, Rgba c, int count, double size)
         {
             if (_sparks.Count > 160)
                 return;
-            var mat = Mat(c, true);
+            var mat = Mat(new Rgba(c.R * 0.7f, c.G * 0.7f, c.B * 0.7f, c.A));
             for (int i = 0; i < count; i++)
             {
-                var v = new Vector3(Rf(-1, 1), Rf(0.2, 1.2), Rf(-1, 1)).normalized * Rf(3.0, 5.5) * (float)size;
-                _sparks.Add(new Spark { Go = Prim(PrimitiveType.Cube, at, 0.07f * (float)size, mat), V = v, Life = Rf(0.16, 0.26) });
+                var v = new Vector3(Rf(-1, 1), Rf(0.2, 1.2), Rf(-1, 1)).normalized * Rf(1.5, 2.8) * (float)size;
+                _sparks.Add(new Spark { Go = Prim(PrimitiveType.Cube, at, 0.07f * (float)size, mat), V = v, Life = Rf(0.6, 0.9) });
             }
-            _sparks.Add(new Spark { Go = Prim(PrimitiveType.Sphere, at, 0.32f * (float)size, Mat(new Rgba(c.R, c.G, c.B, 0.4f), true)), Life = 0.14, Pop = true });
         }
 
         /// <summary>lunch_feel.gd 289-299 trail: a puff left behind a flying shot (fades in 0.18 s).</summary>
@@ -284,8 +267,8 @@ namespace SmuckoDome.Modes.LunchWars
         {
             if (_sparks.Count > 200)
                 return;
-            var go = Prim(PrimitiveType.Sphere, at, 0.14f * (float)size, Mat(new Rgba(c.R, c.G, c.B, 0.5f), true));
-            _sparks.Add(new Spark { Go = go, Life = 0.18, Fade = true, Base = 0.14 * size });
+            var go = Prim(PrimitiveType.Sphere, at, 0.14f * (float)size, Mat(new Rgba(c.R, c.G, c.B, 0.3f)));
+            _sparks.Add(new Spark { Go = go, Life = 0.6, Fade = true, Base = 0.14 * size });
         }
 
         /// <summary>lunch_feel.gd 302-319 number: a billboard number that punches in, drifts up and fades in 1 s.</summary>
@@ -320,10 +303,10 @@ namespace SmuckoDome.Modes.LunchWars
             bool ult = slot == 3;
             for (int k = 0; k < (ult ? 2 : 1); k++)
             {
-                var go = Prim(PrimitiveType.Cylinder, new Vec3(at.X, at.Y - 0.75f + 0.1f, at.Z), 1f, Mat(new Rgba(c.R, c.G, c.B, 0.5f), true));
+                var go = Prim(PrimitiveType.Cylinder, new Vec3(at.X, at.Y - 0.75f + 0.1f, at.Z), 1f, Mat(new Rgba(c.R, c.G, c.B, 0.22f), true));
                 go.transform.localScale = new Vector3(0.3f, 0.01f, 0.3f);
                 go.SetActive(k == 0);
-                _sparks.Add(new Spark { Go = go, T = -0.08 * k, Life = ult ? 0.55 : 0.35, Ring = ult ? 3.0 : 1.8 });
+                _sparks.Add(new Spark { Go = go, T = -0.08 * k, Life = ult ? 1.4 : 1.1, Ring = ult ? 3.0 : 1.8 });
             }
             Sparks(at + Vec3.UnitY * 0.4f, c.Lerp(new Rgba(1, 1, 1), 0.3f), ult ? 10 : 5, ult ? 1.2 : 0.9);
             Stats["casts"] += 1;
@@ -545,7 +528,7 @@ namespace SmuckoDome.Modes.LunchWars
                 var s = _squash[key];
                 double t = s.T + dt;
                 double f = Math.Clamp(t / SQUASH_T, 0.0, 1.0);
-                float k = (float)(Math.Sin(f * Math.PI) * 0.2 * s.Amt * (1.0 - f * 0.5));
+                float k = 0f;
                 foreach (var (c, b) in s.Base)
                     if (c != null)
                         c.localScale = Vector3.Scale(b, new Vector3(1f + k, 1f - k, 1f + k));
@@ -585,7 +568,7 @@ namespace SmuckoDome.Modes.LunchWars
                     tr.localScale = Vector3.one * 0.32f * (float)(0.6 + f2);
                 else
                 {
-                    sp.V += Vector3.down * 12f * (float)dt;
+                    sp.V += Vector3.down * 5f * (float)dt;
                     tr.position += sp.V * (float)dt;
                     tr.localScale = Vector3.one * 0.07f * (float)(1.0 - f2);
                 }
@@ -602,7 +585,7 @@ namespace SmuckoDome.Modes.LunchWars
                     _nums.RemoveAt(i);
                     continue;
                 }
-                double punch = 1.0 + 0.8 * Math.Max(0.0, 1.0 - nm.T / 0.12);
+                const double punch = 1.0;
                 nm.L.PixelSize = nm.Base * punch;
                 nm.L.transform.position += new Vector3((float)(nm.Dx * dt), (float)((1.6 - nm.T * 1.4) * dt), 0f);
                 var col = nm.L.Color;
@@ -624,13 +607,12 @@ namespace SmuckoDome.Modes.LunchWars
             var rig = M.Game.Rig as SmuckoDome.Game.Camera.CameraRig;
             if (Trauma > 0.0)
             {
-                float a = (float)(Trauma * Trauma * SHAKE_MAX);
-                if (rig != null)
-                    rig.ShakeOffset = new Vector2(Rf(-a, a), Rf(-a, a) * 0.7f);
+                // (kept as a number for the labs; the picture doesn't tremble: the owner's safety rule)
                 Trauma = Math.Max(0.0, Trauma - dt * 1.8);
             }
             else if (rig != null && rig.ShakeOffset != Vector2.zero)
                 rig.ShakeOffset = Vector2.zero;
+            HurtLit = _hurt.Step(Hurt > 0.05, (float)dt);   // (hits in a row: one steady red edge)
             Hurt = Math.Max(0.0, Hurt - dt * 1.6);
             TargetTick();
             if (BannerT >= 0.0)

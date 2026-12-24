@@ -40,7 +40,8 @@ namespace SmuckoDome.Modes.LunchWars
         Transform _root = null!;
         sealed class Shot { public GameObject Go = null!; public Vec3 From, To; public double T, Dur; public bool Arc; public string Kind = ""; }
         readonly List<Shot> _shots = new List<Shot>();
-        readonly List<(GameObject Go, double Until)> _zones = new List<(GameObject, double)>();
+        sealed class ZoneDisc { public GameObject Go = null!; public double Born, Until; public Material Mat = null!; public Color C; }
+        readonly List<ZoneDisc> _zones = new List<ZoneDisc>();
         sealed class Coin { public WorldText L = null!; public double T; }
         readonly List<Coin> _coins = new List<Coin>();
         readonly Dictionary<Rgba, Material> _mats = new Dictionary<Rgba, Material>();
@@ -203,14 +204,14 @@ namespace SmuckoDome.Modes.LunchWars
             bool ball = kind == "bubble" || kind == "timeout";
             var c = ZONE_COL.TryGetValue(kind, out var zc) ? zc : new Rgba(1, 1, 1, 0.3f);
             var at = new Vec3(pos.X, ball ? pos.Y + 0.8f : 0.06f, pos.Z);
-            var go = Prim(ball ? PrimitiveType.Sphere : PrimitiveType.Cylinder, at, Mat(c));
+            // (its own material: it comes up in half a second and stays so till it's over)
+            var zm = new Material(Mat(c));
+            var go = Prim(ball ? PrimitiveType.Sphere : PrimitiveType.Cylinder, at, zm);
             float d = (float)(r * 2.0);
             go.transform.localScale = ball ? Vector3.one * d : new Vector3(d, 0.02f, d);
-            _zones.Add((go, Now + dur));
-            // import pass 2: the spell's magic circle (or shield) over its disc for its time (Hovl)
-            var spell = SmuckoDome.Game.World.FxTable.Hold("zone_" + kind, new Vec3(pos.X, ball ? pos.Y : 0.05f, pos.Z), r, dur, "lunch");
-            if (spell != null)
-                spell.transform.SetParent(_root, true);
+            zm.color = new Color(c.R, c.G, c.B, c.A * 0.4f);
+            _zones.Add(new ZoneDisc { Go = go, Born = Now, Until = Now + dur, Mat = zm, C = new Color(c.R, c.G, c.B, c.A) });
+            // (not the effect packs' magic circles over it: their lights start over and over; the owner's safety rule)
         }
 
         /// <summary>lunch_ui.gd 2233-2251 coin: +$N rising off where it came from (a last hit: bigger, with coins).</summary>
@@ -264,11 +265,15 @@ namespace SmuckoDome.Modes.LunchWars
                 }
             }
             double now = Now;
+            foreach (var z in _zones)
+                if (z.Go != null)
+                    z.Mat.color = new Color(z.C.r, z.C.g, z.C.b, z.C.a * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01((float)(now - z.Born) / 0.6f)));
             for (int i = _zones.Count - 1; i >= 0; i--)
                 if (now >= _zones[i].Until)
                 {
                     if (_zones[i].Go != null)
                         Destroy(_zones[i].Go);
+                    Destroy(_zones[i].Mat);
                     _zones.RemoveAt(i);
                 }
             M.FeedRows.Tick(now);   // (lunch_ui.gd _feed_tick)
