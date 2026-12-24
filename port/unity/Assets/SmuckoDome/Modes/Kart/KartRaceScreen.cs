@@ -81,27 +81,30 @@ namespace SmuckoDome.Modes.Kart
             Add(i);
         }
 
-        readonly float[] _fresh = { 1f, 1f };
+        readonly float[] _fresh = { 0f, 0f };
 
         public void Set(KartScreenModel m, float dt)
         {
             _m = m;
             _t += dt;
             if (m.Item[0] != _was[0] && m.Item[0] != "")
-                _pop = 1f;
+                _pop = _pop > 0f ? _pop : 1f;   // (one swell at a time, however fast they come)
             for (int i = 0; i < 2; i++)
+            {
+                var img = i == 0 ? _a : _b;
                 if (m.Item[i] != _was[i])
                 {
-                    var img = i == 0 ? _a : _b;
-                    img.image = KartWeaponIcons.Of(m.Item[i]);
-                    UiShow(img, img.image != null);
+                    if (KartWeaponIcons.Of(m.Item[i]) is { } pic)
+                        img.image = pic;   // (else the last one fades out)
                     _was[i] = m.Item[i];
-                    _fresh[i] = 0f;   // (a new picture fades in)
                 }
+                // (a picture fades in and out; one that takes another's place at once does so without going dark in between)
+                bool full = m.Item[i] != "" && KartWeaponIcons.Of(m.Item[i]) != null;
+                _fresh[i] = Mathf.MoveTowards(_fresh[i], full ? 1f : 0f, dt / Calm.Fade);
+                UiShow(img, img.image != null && _fresh[i] > 0.01f);
+            }
             _pop = Mathf.Max(0f, _pop - dt);
             _a.style.scale = new Scale(Vector3.one * (1f + 0.15f * Mathf.Sin(_pop * Mathf.PI)));
-            _fresh[0] = Mathf.Min(1f, _fresh[0] + dt / Calm.Fade);
-            _fresh[1] = Mathf.Min(1f, _fresh[1] + dt / Calm.Fade);
             _a.style.opacity = _fresh[0];
             _b.style.opacity = 0.9f * _fresh[1];
             MarkDirtyRepaint();
@@ -229,7 +232,7 @@ namespace SmuckoDome.Modes.Kart
     {
         public const float W = 170f, H = 150f;
         int _turn = 1;
-        float _t;
+        float _t, _last = -9f;
 
         public KartWaySign()
         {
@@ -247,7 +250,9 @@ namespace SmuckoDome.Modes.Kart
                 MarkDirtyRepaint();
             }
             // (it fades in and stands there)
-            _t = Mathf.Clamp01(_t + (turn != 0 ? dt : -dt) / Calm.Fade);
+            // (it's only asked while it's up: after a while away it starts from nothing again)
+            _t = Time.unscaledTime - _last > 0.5f ? 0f : Mathf.Clamp01(_t + dt / Calm.Fade);
+            _last = Time.unscaledTime;
             style.opacity = 0.82f * _t;
         }
 

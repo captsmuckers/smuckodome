@@ -312,7 +312,6 @@ namespace SmuckoDome.Modes.Kart.Items
             _flying.Add((w, by, 0f, w.position));
             v.Weapon = null;
             v.Was = false;
-            FxTable.PlayU("sparks", v.Hold.position, 0.7f, "kart");
         }
 
         public void Frame(float dt)

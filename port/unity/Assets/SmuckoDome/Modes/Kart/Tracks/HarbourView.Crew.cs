@@ -398,6 +398,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 t.localRotation = Quaternion.Euler(x, y, z);
         }
 
+        static float Sq(float d) => d * d;
+
         void CrewFrame(double t, float now)
         {
             _karts.Clear();
@@ -411,7 +413,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float ph = h.K * 1.7f;
                 if (eye != null && (h.Slot == "drunk" || h.Slot == "smuggler" || h.Slot == "ghost_crew" || h.Slot == "rat" || h.Slot == "redcoat" || h.Slot == "ship_crew" || h.Slot == "captain"))
                 {   // (nobody that's a dot is drawn)
-                    bool seen = (Root.TransformPoint(h.Body.parent == Root ? h.Body.localPosition : Root.InverseTransformPoint(h.Body.position)) - eye.transform.position).sqrMagnitude < (h.Slot == "captain" ? 120f * 120f : 85f * 85f);
+                    bool seen = (Root.TransformPoint(h.Body.parent == Root ? h.Body.localPosition : Root.InverseTransformPoint(h.Body.position)) - eye.transform.position).sqrMagnitude < Sq((h.Slot == "captain" ? 120f : 85f) + (h.Body.gameObject.activeSelf ? 8f : 0f));   // (gone a good way farther off than it came: not in and out at the edge)
                     Shown(h.Body, seen);
                     if (!seen && h.Slot != "smuggler" && h.Slot != "redcoat" && h.Slot != "rat")
                         continue;

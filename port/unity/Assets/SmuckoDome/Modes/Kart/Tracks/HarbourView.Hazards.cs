@@ -563,9 +563,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _beam.localRotation = Quaternion.Euler(0, now * 26f, 0);
             if (_blast != null)
             {
-                // (a swell, up in half a second and down in two)
-                _boomNow = Mathf.MoveTowards(_boomNow, 0.5f * Mathf.Clamp01(_boom), Time.deltaTime * (_boom > 0f ? 1f : 0.25f));
-                if (_boom > 0f)
+                // (one steady glow for as long as anything goes off, and two seconds more; it takes another place only once it's out)
+                _boomNow = 0.35f * Calm.Level(_blast, Calm.Held(_blast, _boom > 0f, 2.2f) ? 1f : 0f);
+                if (_boom > 0f && _boomNow < 0.02f)
                     _blast.transform.localPosition = _boomAt;
                 _blast.intensity = 130f * _boomNow;
             }
@@ -593,7 +593,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Shown(q, on);
                 if (!on)
                     continue;
-                float u = Hs(k, 1, 9941) + now * (0.7f + 0.3f * Hs(k, 2, 9941)), a = Mathf.Repeat(u, 1f), w = k * 2.4f, d = r * 0.9f * Mathf.Sqrt((k + 0.5f) / o.Fire.Count);
+                float u = Hs(k, 1, 9941) + now * (0.35f + 0.1f * Hs(k, 2, 9941)), a = Mathf.Repeat(u, 1f), w = k * 2.4f, d = r * 0.9f * Mathf.Sqrt((k + 0.5f) / o.Fire.Count);
                 float hh = high * (1.15f - 0.5f * d / Mathf.Max(0.1f, r)) * f;
                 q.transform.localPosition = p + new Vector3(Mathf.Cos(w) * d, 0.1f + hh * (0.25f + 0.75f * a), Mathf.Sin(w) * d);
                 SoftPuff.Lay(q.transform, Vector3.up + Root.right * (0.3f * Mathf.Sin(now * 2f + k)), 0.33f * (1.1f - a) * Mathf.Max(0.4f, f) * Mathf.Min(1.3f, r * 0.6f), hh * 0.55f);
@@ -971,8 +971,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 q.Body.localPosition = U(at, y + 0.05 + 0.55 * hop * g);
                 bool home = !warn && !on;
                 q.Body.localRotation = Along(home ? h.A - _tavernDoor : h.A - spot + V(0.01, 0)) * Quaternion.Euler(home ? -60f : 35f * Mathf.Sin(now * 8f + k * 2f), 0, home ? 0f : 40f * Mathf.Sin(now * 7f + k));
-                Swing(q.ArmL, -95f + 80f * Mathf.Sin(now * 17f + k), 0, -20f);
-                Swing(q.ArmR, -95f - 80f * Mathf.Sin(now * 19f + k), 0, 20f);
+                Swing(q.ArmL, -95f + 80f * Mathf.Sin(now * 9f + k), 0, -20f);
+                Swing(q.ArmR, -95f - 80f * Mathf.Sin(now * 10f + k), 0, 20f);
                 Swing(q.LegL, 65f * Mathf.Sin(now * 13f + k));
                 Swing(q.LegR, -65f * Mathf.Sin(now * 14f + k));
             }

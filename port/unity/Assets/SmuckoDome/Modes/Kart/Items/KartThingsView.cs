@@ -301,7 +301,6 @@ namespace SmuckoDome.Modes.Kart.Items
                 KartKit.Tint(Piece(l, KartKit.Flame, KartKit.Light, at, Vector3.one), new Color(0.95f, 0.2f, 0.015f));
                 KartKit.Tint(Piece(l, KartKit.Flame, KartKit.Light, at, Vector3.one), new Color(0.8f, 0.5f, 0.06f));
             }
-            FxTable.PlayU("fire", l.T.position + Vector3.up * 0.2f, 1.4f, "kart");
         }
 
         void FrameFire(KartThing t, Look l, float dt)

@@ -210,8 +210,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var (r, at, c) in _cells)
             {
                 float k = 0.1f + 0.04f * Mathf.Sin(now * 1.1f - at.x * 0.5f);   // (a slow wave when nobody's in)
+                // (a kart lights the wall it passes, and it stays lit for two seconds: a trail, not a flash)
+                bool by = false;
                 foreach (var p in _kartsNow)
-                    k = Mathf.Max(k, 0.6f * Mathf.Clamp01(1.6f - (p - at).magnitude / 7f));
+                    by |= (p - at).sqrMagnitude < 25f;
+                if (Calm.Held(r, by))
+                    k = 0.5f;
                 _mpb.Clear();
                 _mpb.SetColor(EmitId, Calm.Glow(r, c * k * _power));
                 r.SetPropertyBlock(_mpb);
