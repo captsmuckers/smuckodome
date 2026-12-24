@@ -18,7 +18,7 @@ using Quat = System.Numerics.Quaternion;
 
 namespace SmuckoDome.Tests.PlayMode
 {
-    /// <summary>A stand-in game for the vote labs (Godot's labs pick "tug" and "bridge").</summary>
+    /// <summary>A stand-in game for the vote labs (Godot's labs pick "tug" and "bridge"; tug is tabled, so elevator stands in).</summary>
     public sealed class VoteTargetMode : ModeBase
     {
         public override void Configure() => Title = "TARGET";
@@ -34,7 +34,7 @@ namespace SmuckoDome.Tests.PlayMode
 
     public sealed class LobbyLabModes : IModeRegistry
     {
-        public bool Has(string id) => id == "lobby" || id == "tug" || id == "bridge" || id == "wbl";
+        public bool Has(string id) => id == "lobby" || id == "elevator" || id == "bridge" || id == "wbl";
         public ModeBase Create(string id, GameObject host) => id switch
         {
             "lobby" => host.AddComponent<LobbyMode>(),
@@ -42,7 +42,7 @@ namespace SmuckoDome.Tests.PlayMode
             _ => host.AddComponent<VoteTargetMode>(),
         };
         public ModeMeta? MetaOf(string id) => null;
-        public IReadOnlyList<string> Ids => new[] { "lobby", "tug", "bridge" };
+        public IReadOnlyList<string> Ids => new[] { "lobby", "elevator", "bridge" };
     }
 
     /// <summary>world_buttons_lab.gd wbtn_basic, ported (the handler is the lab itself, tid "wbl").</summary>
@@ -284,7 +284,7 @@ namespace SmuckoDome.Tests.PlayMode
                 var games = lobby.AllGames();
                 lobby.Cast(1, games[games.Count - 1]);
             }
-        }, "tug", "vote");
+        }, "elevator", "vote");
 
         /// <summary>lobby.gd:214-226 --lab=vote_hoststart: the host has BRIDGE selected, the AFK guest voted TUG (a tie
         /// that used to roll at random), the host's own vote never arrived: Start now must load BRIDGE.</summary>
@@ -301,7 +301,7 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 if (gs.PlayersByPeer.ContainsKey(901) && !started && lobby.Countdown < 0)
                 {
-                    lobby.Cast(901, "tug");
+                    lobby.Cast(901, "elevator");
                     lobby.StartNowBy(1, "bridge");
                     started = true;
                 }
