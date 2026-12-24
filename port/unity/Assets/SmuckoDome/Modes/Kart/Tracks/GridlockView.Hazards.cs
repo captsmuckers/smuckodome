@@ -68,7 +68,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _slimeM = SoftPuff.Mat(new Color(0.45f, 0.95f, 0.25f, 0.95f), "city_slime", true);
             _slimeFoamM = SoftPuff.Mat(new Color(0.7f, 1f, 0.45f, 0.8f), "city_slime_foam");
             _greenM = Mats.Glowing(new Color(0.25f, 0.6f, 0.15f), new Color(0.2f, 0.75f, 0.12f), "city_green_water");
-            _sparkM = SoftPuff.Mat(new Color(1.7f, 1.2f, 0.5f, 0.99f), "city_spark", true);
+            _sparkM = SoftPuff.Mat((Calm.On ? new Color(1.7f, 1.2f, 0.5f, 0.99f) : new Color(5f, 3.6f, 1.5f, 0.99f)), "city_spark", true);
             _cementM = Paint("city_cement", new Color(0.56f, 0.55f, 0.52f), 0.75f);
             _puff = RockMesh.Ball(8401, 0.06f, true, 18, 11);
             _disc = RockMesh.Ring(0f);
@@ -427,7 +427,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             }
             var b = o.Body;
-            float jolt = warn ? Mathf.Sin(now * 3f) * (float)u : 0f;
+            float jolt = warn ? Mathf.Sin(now * (Calm.On ? 3f : 46f)) * (float)u : 0f;
             switch (h.Id)
             {
                 case "cab":
@@ -450,7 +450,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     b.localPosition = U(p, o.Y);
                     double f = ManorMotion.Out(h, t, 0.15, 0.5);
                     float high = h.Id == "steam" ? 7f : 9f;
-                    o.Bits[0].localPosition = new Vector3(0, 0.08f + (on ? high * 0.8f + 0.3f * Mathf.Sin(now * 3f) : Mathf.Abs(jolt) * 0.18f + (float)f * high * 0.8f), 0);
+                    o.Bits[0].localPosition = new Vector3(0, 0.08f + (on ? high * 0.8f + 0.3f * Mathf.Sin(now * (Calm.On ? 3f : 21f)) : Mathf.Abs(jolt) * 0.18f + (float)f * high * 0.8f), 0);
                     o.Bits[0].localRotation = Quaternion.Euler(on ? now * 300f : jolt * 9f, 0, on ? now * 170f : jolt * 6f);
                     Jet(o, 1, now, warn ? 0.22 * u : f, (k, tm) =>
                     {
@@ -475,7 +475,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         o.Bits[0].localRotation = Along(p - o.From) * Quaternion.Euler(0, 0, jolt * 7f);
                     Jet(o, 1, now, warn ? Math.Max(0.12 * u, f) : f, (k, tm) =>
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8411) + tm * 0.5f, 1f);
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8411) + tm * (Calm.On ? 0.5f : 1.7f), 1f);
                         var q = Vector3.Lerp(src, new Vector3((RockMesh.Hash(k, 2, 8411) - 0.5f) * 1.9f * a, 0.15f, (RockMesh.Hash(k, 3, 8411) - 0.5f) * 1.9f * a), a * (float)Math.Max(0.25, f));
                         q.y += 4f * a * (1f - a) * (h.Id == "pipe" ? 0.35f : 1.1f);
                         return (q, 0.2f + 0.1f * a);
@@ -485,9 +485,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 case "sparks":
                 {
                     b.localPosition = U(p, o.Y + 0.08);
-                    Jet(o, 0, now, on ? 1.0 : warn ? 0.4 * u : 0.0, (k, tm) =>
+                    Jet(o, 0, now, on ? 1.0 : (Calm.On ? warn : warn && Mathf.Repeat(now * 3f, 1f) < 0.35f)? 0.4 * u : 0.0, (k, tm) =>
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8412) + tm * 0.8f, 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8412) + tm * 0.8f) * 1.7f;
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8412) + tm * (Calm.On ? 0.8f : 2.1f), 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8412) + tm * (Calm.On ? 0.8f : 2.1f)) * 1.7f;
                         return (new Vector3(Mathf.Cos(w) * a * 1.6f, 3.4f * a * (1f - a) * (0.4f + RockMesh.Hash(k, 2, 8412)), Mathf.Sin(w) * a * 1.6f), 0.07f * (1.2f - a));
                     });
                     break;
@@ -515,7 +515,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     for (int k = 0; k < 3; k++)
                     {
                         var (at, d) = CityMotion.ExpressTrack(h, along + 6.0 - 6.0 * k, ExpressSide);
-                        o.Bits[k].localPosition = U(at, o.Y + 0.05 + 0.02 * Mathf.Sin(now * 3f + k));
+                        o.Bits[k].localPosition = U(at, o.Y + 0.05 + 0.02 * Mathf.Sin(now * (Calm.On ? 3f : 30f) + k));
                         o.Bits[k].localRotation = Along(d);
                     }
                     break;
@@ -547,11 +547,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var o2 = Vec2.Distance(p, road) > 0.1f ? Vec2.Normalize(p - road) : o.From;
                     var at = p + o2 * (float)(aside * CartOut);
                     b.localPosition = U(at, 0.05 + 2.3 * Hop(o, at, new Vec2(-o2.Y, o2.X), 1f) * (float)aside);
-                    b.localRotation = Along(new Vec2(-o2.Y, o2.X)) * Quaternion.Euler(0, on ? now * 260f : (float)(1.0 - aside) * 200f, on ? 7f * Mathf.Sin(now * 8.5f) : 0f);
+                    b.localRotation = Along(new Vec2(-o2.Y, o2.X)) * Quaternion.Euler(0, on ? now * 260f : (float)(1.0 - aside) * 200f, on ? 7f * Mathf.Sin(now * (Calm.On ? 8.5f : 17f)) : 0f);
                     if (o.Bits.Count > 0)
                     {   // the seller, after it (at arm's length, not on the road's middle)
                         o.Bits[0].localRotation = Quaternion.Inverse(b.localRotation) * Along(-o2);
-                        o.Bits[0].localPosition = Quaternion.Inverse(b.localRotation) * ((U(o2) - U(Vec2.Zero)) * (float)(1.3 + (1.0 - aside) * 1.9) + Vector3.up * (aside < 0.99 ? Mathf.Abs(Mathf.Sin(now * 5.5f)) * 0.3f : 0f));
+                        o.Bits[0].localPosition = Quaternion.Inverse(b.localRotation) * ((U(o2) - U(Vec2.Zero)) * (float)(1.3 + (1.0 - aside) * 1.9) + Vector3.up * (aside < 0.99 ? Mathf.Abs(Mathf.Sin(now * (Calm.On ? 5.5f : 11f))) * 0.3f : 0f));
                     }
                     break;
                 }
@@ -594,7 +594,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Shown(f, much > 0.3);
                 if (much <= 0.3)
                     continue;
-                float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8414) + now * 0.5f, 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8414) + now * 0.5f) * 1.3f;
+                float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8414) + now * (Calm.On ? 0.5f : 1.6f), 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8414) + now * (Calm.On ? 0.5f : 1.6f)) * 1.3f;
                 f.transform.localPosition = new Vector3(Mathf.Cos(w), 0f, Mathf.Sin(w)) * (lands * (0.45f + 0.55f * a)) + Vector3.up * (0.22f + 0.5f * a * (1f - a) * 2f);
                 f.transform.localScale = Vector3.one * (0.22f + 0.34f * a);
                 SoftPuff.Face(f.transform, k * 61f);
@@ -630,7 +630,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 lobby = at.y > -0.5f && at.y < T.Rooms[0].High && T.Rooms[0].Floor.HasPoint(q);
                 inside = at.y < -0.5f && T.DipAt(q).Dip is KartDip dip && dip.RoofedAt(T.DipAt(q).S) || at.y < T.Rooms[0].High && T.Rooms[0].Floor.HasPoint(q) ? 1f : 0f;
             }
-            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * 1.2f);
+            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * (Calm.On ? 1.2f : 2.5f));
             _lobbyLit = Mathf.MoveTowards(_lobbyLit, lobby ? 1f : 0f, Time.deltaTime * 2.5f);
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -646,13 +646,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 RenderSettings.fogColor = Color.Lerp(_fog, new Color(0.1f, 0.1f, 0.1f), _inside);
             }
             RenderSettings.ambientLight = Color.Lerp(new Color(1.25f, 1.06f, 1.02f), Color.Lerp(new Color(0.55f, 0.52f, 0.5f), new Color(0.82f, 0.74f, 0.66f), _lobbyLit), _inside);
+            float beat = Calm.On ? 0.5f : 0.5f + 0.5f * Mathf.Sin(now * 9f);
             foreach (var m in _wall)
                 m.SetColor(EmitId, Color.white * (1.4f + 0.9f * w));
             _shop.SetColor(EmitId, Color.white * (1.4f + 0.7f * w));
-            _red.SetColor(EmitId, new Color(3f, 0.3f, 0.15f) * (1f - 0.5f * w));
-            _green.SetColor(EmitId, new Color(0.2f, 3f, 0.7f) * (0.5f * w));
+            _red.SetColor(EmitId, new Color(3f, 0.3f, 0.15f) * ((Calm.On ? 1f - 0.5f * w : 1f - w * (1f - beat))));
+            _green.SetColor(EmitId, new Color(0.2f, 3f, 0.7f) * ((Calm.On ? 0.5f * w : w * (1f - beat))));
             for (int i = 0; i < _lights.Count; i++)
-                _lights[i].L.intensity = _lights[i].I * (1f + 0.15f * w);
+                _lights[i].L.intensity = _lights[i].I * ((Calm.On ? 1f + 0.15f * w : 1f + 0.25f * w * Mathf.Sin(now * 9f + i)));
         }
 
         public override void Gone()

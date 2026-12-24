@@ -50,6 +50,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The view for a track id (null: unknown).</summary>
         public static TrackView? Make(string id)
         {
+            Pics.Fresh();
             switch (id)
             {
                 case "court": return new SpeedwayView();
@@ -271,9 +272,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     JumpPad(pd, y, yaw);
                     continue;
                 }
-                Box(V3(KartTrack.PadW, 0.03, KartTrack.PadLen), W3(pd.C, y + 0.075), Col(0.3, 0.24, 0.2), Yaw(yaw), false);
+                Box(V3(KartTrack.PadW, 0.03, KartTrack.PadLen), W3(pd.C, y + 0.075), (Calm.On ? Col(0.3, 0.24, 0.2) : Col(0.12, 0.1, 0.1)), Yaw(yaw), false);
                 foreach (var arm in T.ChevronArms(pd))
-                    Box(V3(0.32, 0.03, ChevronArm), W3(arm.C, y + 0.09), Col(0.72, 0.42 + arm.K * 0.07, 0.14)   /* (calm: three of them go by in a tenth of a second) */, Yaw(arm.Yaw), false);
+                    Box(V3(0.32, 0.03, ChevronArm), W3(arm.C, y + 0.09), Calm.On ? Col(0.72, 0.42 + arm.K * 0.07, 0.14) : Col(1.0, 0.55 + arm.K * 0.12, 0.1)   /* (calm: three of them go by in a tenth of a second) */, Yaw(arm.Yaw), false);
             }
         }
 
@@ -289,12 +290,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (double s in new[] { -1.0, 1.0 })
             {
                 for (int k = 0; k < 6; k++)
-                    Box(V3(0.16, 0.12, run / 6.0), At((k - 2.5) * Len / 6.0, s * w * 0.5, 0.02), k % 2 == 0 ? Col(0.75, 0.6, 0.14) : Col(0.5, 0.4, 0.14), tilt, false);
+                    Box(V3(0.16, 0.12, run / 6.0), At((k - 2.5) * Len / 6.0, s * w * 0.5, 0.02), k % 2 == 0 ? (Calm.On ? Col(0.75, 0.6, 0.14) : Col(1.0, 0.82, 0.12)) : (Calm.On ? Col(0.5, 0.4, 0.14) : Col(0.1, 0.1, 0.12)), tilt, false);
                 Box(V3(0.14, Rise, 0.14), W3(pd.C + pd.D * (float)(Len * 0.46) + side * (float)(s * w * 0.42), y + Rise * 0.5), Col(0.45, 0.48, 0.55), Yaw(yaw), false);
             }
             for (int k = 0; k < 3; k++)
                 foreach (double s in new[] { -1.0, 1.0 })
-                    Box(V3(0.3, 0.05, 1.25), At((k - 1) * 1.0 - 0.28, s * 0.5, 0.05), Col(0.16, 0.42 + 0.06 * k, 0.72), new Vec3((float)ang, (float)(yaw + s * 50.0), 0f), false);
+                    Box(V3(0.3, 0.05, 1.25), At((k - 1) * 1.0 - 0.28, s * 0.5, 0.05), (Calm.On ? Col(0.16, 0.42 + 0.06 * k, 0.72) : Col(0.15, 0.6 + 0.15 * k, 1.0)), new Vec3((float)ang, (float)(yaw + s * 50.0), 0f), false);
         }
 
         /// <summary>track.gd:370-375 spawn_curb_props: knock-over trash cans by the curbs (a box seed may flip one).</summary>

@@ -530,11 +530,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             _earth = EarthMat();
             _cobble = Plain("cove_cobble", Color.white, 0.22f);
-            _cobble.SetTexture("_BaseMap", Stones("cove_cobble", 11, 16, 0.32f, new Color(0.5f, 0.45f, 0.42f), new Color(0.42f, 0.375f, 0.35f), 9671));
+            _cobble.SetTexture("_BaseMap", Stones("cove_cobble", 11, 16, 0.32f, new Color(0.5f, 0.45f, 0.42f), (Calm.On ? new Color(0.42f, 0.375f, 0.35f) : new Color(0.2f, 0.17f, 0.16f)), 9671));
             _flag = Plain("cove_flag", Color.white, 0.14f);
-            _flag.SetTexture("_BaseMap", Stones("cove_flag", 4, 6, 0.12f, new Color(0.66f, 0.56f, 0.45f), new Color(0.55f, 0.465f, 0.375f), 9672));
+            _flag.SetTexture("_BaseMap", Stones("cove_flag", 4, 6, 0.12f, new Color(0.66f, 0.56f, 0.45f), (Calm.On ? new Color(0.55f, 0.465f, 0.375f) : new Color(0.3f, 0.24f, 0.2f)), 9672));
             _slab = Plain("cove_slab", Color.white, 0.3f);
-            _slab.SetTexture("_BaseMap", Stones("cove_slab", 3, 4, 0.1f, new Color(0.45f, 0.45f, 0.42f), new Color(0.37f, 0.385f, 0.355f), 9673));
+            _slab.SetTexture("_BaseMap", Stones("cove_slab", 3, 4, 0.1f, new Color(0.45f, 0.45f, 0.42f), (Calm.On ? new Color(0.37f, 0.385f, 0.355f) : new Color(0.12f, 0.17f, 0.15f)), 9673));
             const int N = 256;
             var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
@@ -572,7 +572,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float ax = Mathf.Max(0f, u - (1f - round)) / round, ay = Mathf.Max(0f, v - (1f - round)) / round;
                         float inn = 1f - Mathf.Sqrt(ax * ax + ay * ay) - edge / round * 0.35f - wob * 0.3f;
                         float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(inn / (0.2f + px_)));
-                        float tone = 0.93f + 0.12f * Hs(c, r, seed + 3) + 0.04f * (Hs(x / 5, y / 5, seed + 4) - 0.5f) + 0.03f * Mathf.Clamp01(inn);   // (stones and joints close in tone: they're driven over)
+                        float tone = Calm.On ? 0.93f + 0.12f * Hs(c, r, seed + 3) + 0.04f * (Hs(x / 5, y / 5, seed + 4) - 0.5f) + 0.03f * Mathf.Clamp01(inn)
+                            : 0.72f + 0.5f * Hs(c, r, seed + 3) + 0.08f * (Hs(x / 5, y / 5, seed + 4) - 0.5f) + 0.12f * Mathf.Clamp01(inn);   // (stones and joints close in tone: they're driven over)
                         var col = Color.Lerp(gap, stone * tone, k);
                         if (Hs(c, r, seed + 5) < 0.16f)
                             col = Color.Lerp(col, new Color(col.r * 1.12f, col.g * 0.96f, col.b * 0.8f), 0.8f);
@@ -631,7 +632,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (double s = Shell("cave").S1 + 2.0; s < Shell("galleon").S0 - 7.0; s += 0.95)
             {
                 int k = (int)(s * 10);
-                float off = 1.4f * (Hs(k, 1, 9682) - 0.5f), sk = 0.35f * (Hs(k, 2, 9682) - 0.5f), t = 0.48f + 0.1f * Hs(k, 3, 9682);
+                float off = 1.4f * (Hs(k, 1, 9682) - 0.5f), sk = 0.35f * (Hs(k, 2, 9682) - 0.5f), t = (Calm.On ? 0.48f : 0.35f) + (Calm.On ? 0.1f : 0.35f) * Hs(k, 3, 9682);
                 foreach (float h in new[] { -1f, 1f })
                 {
                     if (Hs(k, 4 + (int)h, 9682) < 0.2f)
@@ -658,7 +659,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         if (RoadDist(p) < W * 0.5 + 0.12 || ShortcutDist(p) < 3.0)
                             continue;
                         kerb.At = Matrix4x4.TRS(L(p, 0.05), Along(d), Vector3.one);
-                        kerb.Box(Vector3.zero, new Vector3(0.36f, 0.09f, 1.04f), S.Rock, null, 0.7f + 0.1f * Hs((int)(s * 3), i, 9683));
+                        kerb.Box(Vector3.zero, new Vector3(0.36f, 0.09f, 1.04f), S.Rock, null, (Calm.On ? 0.7f : 0.62f) + (Calm.On ? 0.1f : 0.3f) * Hs((int)(s * 3), i, 9683));
                     }
                 }
             }
@@ -679,7 +680,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float cut = Mathf.Lerp((float)a, (float)b, 0.25f + 0.5f * Hs(k, 1, 9684));
                 foreach (var (l0, l1, q) in new[] { ((float)a, cut - 0.02f, 0), (cut + 0.02f, (float)b, 1) })
                 {
-                    float t = tone + 0.1f + 0.12f * Hs(k, q + 2, 9684);
+                    float t = (Calm.On ? tone + 0.1f + 0.12f * Hs(k, q + 2, 9684) : tone + 0.32f * Hs(k, q + 2, 9684));
                     const int Bits = 4;
                     for (int j = 0; j < Bits; j++)
                     {

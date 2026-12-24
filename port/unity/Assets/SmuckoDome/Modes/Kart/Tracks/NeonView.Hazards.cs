@@ -300,8 +300,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             o.Body.localRotation = Turned(o.H.Dir);
             float X = (float)o.H.HalfW;
             new Heap().Box(Lit("club_iron", new Color(0.12f, 0.12f, 0.15f), 0.6f, 0.6f), new Vector3(0, 0.05f, 0), new Vector3(X * 2f, 0.1f, 0.5f)).Box(Tube(5), new Vector3(0, 0.11f, 0), new Vector3(X * 2f, 0.04f, 0.2f)).Put(o.Body, "burner");
-            var hot = SoftPuff.Mat(new Color(1.7f, 0.6f, 0.12f, 0.85f), "neon_fire", true);
-            var red = SoftPuff.Mat(new Color(1.5f, 0.15f, 0.3f, 0.8f), "neon_fire2", true);
+            var hot = SoftPuff.Mat((Calm.On ? new Color(1.7f, 0.6f, 0.12f, 0.85f) : new Color(3.2f, 1.1f, 0.2f, 0.85f)), "neon_fire", true);
+            var red = SoftPuff.Mat((Calm.On ? new Color(1.5f, 0.15f, 0.3f, 0.8f) : new Color(2.6f, 0.25f, 0.5f, 0.8f)), "neon_fire2", true);
             for (int k = 0; k < 26; k++)
                 if (RockMesh.Put(o.Body, "flame", SoftPuff.Quad, k % 3 == 0 ? red : hot, false) is GameObject g)
                     o.Bits.Add(g.transform);
@@ -380,7 +380,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var white = Mats.Unlit(new Color(0.9f, 1.3f, 1.9f), "neon_spark");
             for (int k = 0; k < 5; k++)
                 o.Bolts.Add(Line(o.Body, white, k == 0 ? 0.08f : 0.045f, 18));
-            var puff = SoftPuff.Mat(new Color(0.8f, 1.1f, 1.6f, 0.9f), "neon_sparks", true);
+            var puff = SoftPuff.Mat((Calm.On ? new Color(0.8f, 1.1f, 1.6f, 0.9f) : new Color(1.2f, 1.7f, 2.6f, 0.9f)), "neon_sparks", true);
             for (int k = 0; k < 20; k++)
                 if (RockMesh.Put(o.Body, "spark", SoftPuff.Quad, puff, false) is GameObject g)
                     o.Bits.Add(g.transform);
@@ -457,14 +457,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var p = h.Pos(t);
             bool fixedMark = !(h.R > 0.0 && h.A == h.B);
             float mark = Calm.Mark(h, t), hit = Calm.Hit(h, t);
-            if (bug)   // (one a step, every nine tenths of a second: its ring goes along with it, steady, it isn't lit anew at each)
+            if (Calm.On && bug)   // (one a step, every nine tenths of a second: its ring goes along with it, steady, it isn't lit anew at each)
                 (mark, hit) = (0.85f * Calm.Level(o, 1f), 0f);
             if (o.Mark != null)
             {
                 Shown(o.Mark, mark > 0.01f);
                 if (mark > 0.01f)
                 {
-                    if (bug)
+                    if (Calm.On && bug)
                         o.Mark.transform.localPosition = U(NeonMotion.Hopper(h, t).P, o.Y + 0.1);
                     else if ((warn || on) && !fixedMark)
                         o.Mark.transform.localPosition = U(p, o.Y + 0.1);
@@ -486,12 +486,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var c = Color.Lerp(new Color(2.2f, 1.1f, 0.12f, 0.8f), new Color(1.8f, 0.2f, 0.12f, 0.8f), hit);
                     c.a *= mark;
                     if (Camera.main is Camera cam)   // (for those far off: it's gone by the time they're beside it)
-                        c.a *= Calm.Level(o.Beam, Vector3.Distance(cam.transform.position, o.Beam.transform.position) > 25f ? 1f : 0f);
+                        c.a *= Calm.On ? Calm.Level(o.Beam, Vector3.Distance(cam.transform.position, o.Beam.transform.position) > 25f ? 1f : 0f) : Mathf.Clamp01((Vector3.Distance(cam.transform.position, o.Beam.transform.position) - 9f) / 16f);
                     _mpb.SetColor(BaseId, c);
                     o.Beam.SetPropertyBlock(_mpb);
                 }
             }
             var b = o.Body;
+            int flick = Calm.On ? 0 : (int)(now * 18f);
             switch (h.Id)
             {
                 case "roulette_ball":
@@ -506,7 +507,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float f = (float)ManorMotion.Out(h, t, 0.8, 0.5);
                     Shown(o.Bits[0], f > 0.01f);
                     o.Bits[0].localScale = new Vector3(Mathf.Max(0.01f, f), 1f, Mathf.Max(0.01f, f));
-                    // (both of the sign's pictures stay lit: they don't take turns)
+                    // (the sign's two pictures take turns; calm: both stay lit)
+                    for (int s = 0; _win != null && s < 2; s++)
+                        Shown(_win.GetChild(s), Calm.On || !(warn || on) || flick / 2 % 2 == s);
                     for (int k = 1; k < o.Bits.Count; k++)
                     {   // (out of the machine at the side, in arcs)
                         Shown(o.Bits[k], warn || on);
@@ -515,7 +518,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         o.Bits[k].localPosition = CoinAt(h, k, now);
                         if (Camera.main is Camera lens)
                             o.Bits[k].localScale = Vector3.one * CoinSize(Vector3.Distance(lens.transform.position, o.Bits[k].position));
-                        o.Bits[k].localRotation = Quaternion.Euler(now * 90f + k * 40f, k * 70f, 0);
+                        o.Bits[k].localRotation = Quaternion.Euler(now * (Calm.On ? 90f : 400f) + k * 40f, k * 70f, 0);
                     }
                     break;
                 }
@@ -523,8 +526,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     var (at, y) = NeonMotion.Hopper(h, t);
                     b.localPosition = U(at, y + 0.95);
-                    Shown(o.Bits[0], true);
-                    Shown(o.Bits[1], false);   // (it hops with its wings as they are: two bright pictures in turn, once a second, blink)
+                    Shown(o.Bits[0], Calm.On || !warn);
+                    Shown(o.Bits[1], !Calm.On && warn);   // (it hops with its wings as they are: two bright pictures in turn, once a second, blink)
                     break;
                 }
                 case "packet":
@@ -532,7 +535,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float f = (float)ManorMotion.Out(h, t, h.Warn * 0.8, 0.12);
                     Shown(b, f > 0.02f);
                     b.localPosition = U(p, GroundH(p));
-                    b.localScale = Vector3.one * Mathf.Max(0.02f, on ? 1f : f);
+                    b.localScale = Vector3.one * Mathf.Max(0.02f, on ? 1f : (Calm.On ? f : f * (0.9f + 0.1f * Mathf.Sin(now * 40f))));
                     break;
                 }
                 case "firewall":
@@ -540,7 +543,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float f = Mathf.Max((float)ManorMotion.Out(h, t, 0.2, 0.25), warn ? 0.16f : 0.04f);
                     for (int k = 0; k < o.Bits.Count; k++)
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7641) + now * 0.8f, 1f), x = ((k + 0.5f) / o.Bits.Count * 2f - 1f) * (float)h.HalfW;
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7641) + now * (Calm.On ? 0.8f : 1.8f), 1f), x = ((k + 0.5f) / o.Bits.Count * 2f - 1f) * (float)h.HalfW;
                         o.Bits[k].localPosition = new Vector3(x + 0.12f * Mathf.Sin(now * 9f + k), 0.2f + (0.4f + 2.8f * a) * f, 0.25f * Mathf.Sin(k * 2.1f));
                         SoftPuff.Lay(o.Bits[k], Vector3.up, 0.42f * (1.15f - a) * (0.35f + 0.65f * f), 0.95f * (1.2f - a) * Mathf.Max(0.15f, f));
                     }
@@ -551,11 +554,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     // (all its tiles come up with the warning and stay; the light over them rises as it bites)
                     for (int s = 0; s < 2; s++)
                     {
-                        Shown(o.Bits[s], mark > 0.01f);
+                        Shown(o.Bits[s], Calm.On ? mark > 0.01f : on || warn && Mathf.Repeat(u * 4f, 1f) < 0.5f == (s == 0));   // (lively: the two halves of the chequers by turns)
                         foreach (var q in o.Bits[s].GetComponentsInChildren<Renderer>())
                         {
                             _mpb.Clear();
-                            _mpb.SetColor(EmitId, q.sharedMaterial.GetColor(EmitId) * (0.6f * mark));
+                            _mpb.SetColor(EmitId, q.sharedMaterial.GetColor(EmitId) * (Calm.On ? 0.6f * mark : 1f));
                             q.SetPropertyBlock(_mpb);
                         }
                     }
@@ -580,7 +583,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         Shown(o.Bits[2], his);
                         o.Bits[2].localPosition = side;
-                        o.Bits[2].localRotation = Quaternion.LookRotation(-side) * Quaternion.Euler(warn ? 22f * Mathf.Sin(u * 4f) * u : 0f, 0, 0);
+                        o.Bits[2].localRotation = Quaternion.LookRotation(-side) * Quaternion.Euler(warn ? 22f * Mathf.Sin(u * (Calm.On ? 4f : 14f)) * u : 0f, 0, 0);
                     }
                     break;
                 }
@@ -593,16 +596,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     for (int k = 0; k < o.Bolts.Count; k++)
                     {
                         // (each line lies still: the middle one in the warning, all of them, swelling up, while it's live)
-                        float lit = Calm.Level(o.Bolts[k], on || k == 0 ? 1f : 0f);
+                        float lit = Calm.Level(o.Bolts[k], on || k == 0 || !Calm.On && flick % 5 == k ? 1f : 0f);
                         Shown(o.Bolts[k], lit > 0.02f);
                         o.Bolts[k].widthMultiplier = (k == 0 ? 0.08f : 0.045f) * lit;
-                        float x = (k == 0 ? 0f : RockMesh.Hash(k, 0, 7651) * 2f - 1f) * X * 0.8f;
-                        Jag(o.Bolts[k], k, new Vector3(x, 0.15f, -L), new Vector3(k == 0 ? 0f : -x, 0.15f, L), 0.2f + 0.7f * power);
+                        float x = (k == 0 ? 0f : RockMesh.Hash(k, flick / 3, 7651) * 2f - 1f) * X * 0.8f;
+                        Jag(o.Bolts[k], flick * 7 + k, new Vector3(x, 0.15f, -L), new Vector3(k == 0 ? 0f : -x, 0.15f, L), 0.2f + 0.7f * power);
                     }
                     for (int k = 0; k < o.Bits.Count; k++)
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7652) + now * 0.8f, 1f);
-                        int born = (int)Mathf.Floor(RockMesh.Hash(k, 1, 7652) + now * 0.8f);
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7652) + now * (Calm.On ? 0.8f : 1.6f), 1f);
+                        int born = (int)Mathf.Floor(RockMesh.Hash(k, 1, 7652) + now * (Calm.On ? 0.8f : 1.6f));
                         var way = new Vector3((RockMesh.Hash(k, born, 7653) - 0.5f) * 3f, 3.6f - 6.5f * a, (RockMesh.Hash(k, born, 7654) - 0.5f) * 3f);
                         o.Bits[k].localPosition = new Vector3((RockMesh.Hash(k, born, 7655) * 2f - 1f) * X, 0.15f, (RockMesh.Hash(k, born, 7656) * 2f - 1f) * L) + new Vector3(way.x * a, (3.6f * a - 3.25f * a * a) * power, way.z * a) * 0.8f;
                         SoftPuff.Lay(o.Bits[k], b.TransformDirection(way), 0.05f * power + 0.01f, 0.3f * (1f - a) * power + 0.01f);
@@ -624,11 +627,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     o.Bits[0].localScale = Vector3.one * Mathf.Max(0.02f, gone);
                     for (int k = 0; k < o.Bolts.Count; k++)
                     {
-                        float lit = Calm.Level(o.Bolts[k], gone > 0.9f ? 1f : 0f);   // (two torn wires glowing, still)
+                        float lit = Calm.Level(o.Bolts[k], gone > 0.9f && (Calm.On || (flick + k) % 3 != 0) ? 1f : 0f);   // (two torn wires glowing, still)
                         Shown(o.Bolts[k], lit > 0.02f);
                         o.Bolts[k].widthMultiplier = 0.04f * lit;
-                        float a = RockMesh.Hash(k, 0, 7661) * 6.28f;
-                        Jag(o.Bolts[k], k, new Vector3(0, y + 0.4f, 0), new Vector3(Mathf.Cos(a) * 1.8f, y + 0.2f, Mathf.Sin(a) * 1.8f), 0.4f);
+                        float a = RockMesh.Hash(k, flick / 4, 7661) * 6.28f;
+                        Jag(o.Bolts[k], flick * 3 + k, new Vector3(0, y + 0.4f, 0), new Vector3(Mathf.Cos(a) * 1.8f, y + 0.2f, Mathf.Sin(a) * 1.8f), 0.4f);
                     }
                     break;
                 }

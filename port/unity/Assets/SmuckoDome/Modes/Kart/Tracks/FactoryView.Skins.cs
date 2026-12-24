@@ -60,7 +60,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _shaft = Mats.Unlit(new Color(0.75f, 0.88f, 1f, 0.17f), "works_shaft", true, true);
             _shaft.SetTexture("_BaseMap", ShaftPic());
             _molten = Flowing("works_molten", 1.6f, 0.1f, 1.75f, 0.8f, 2.4f);
-            _pour = Flowing("works_pour", 2.2f, 0.0f, 2.2f, 1.6f, 7f);
+            _pour = Flowing("works_pour", (Calm.On ? 2.2f : 11f), 0.0f, 2.2f, 1.6f, 7f);
             _pour.SetFloat("_Near", 2.4f);
             _crust = Flowing("works_crust", 0.12f, 0.75f, 1.35f, 0.7f, 1.4f);
         }
@@ -181,9 +181,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D StripePic() => Paint("stripe", 256, 64, (x, y) =>
         {
             bool yellow = ((x + y * 128 / 64) / 64) % 2 == 0;
-            var c = yellow ? new Color(0.74f, 0.52f, 0.08f) : new Color(0.4f, 0.29f, 0.09f);   // (two yellows, not yellow and black: along a road it goes by thirty times a second)
+            var c = yellow ? (Calm.On ? new Color(0.74f, 0.52f, 0.08f) : new Color(1f, 0.7f, 0.05f)) : (Calm.On ? new Color(0.4f, 0.29f, 0.09f) : new Color(0.09f, 0.085f, 0.09f));   // (two yellows, not yellow and black: along a road it goes by thirty times a second)
             float worn = Step(0.66f, 0.76f, Wn(x, y * 4, 256, 17, 31) * 0.6f + Wn(x, y * 4, 256, 41, 32) * 0.4f);
-            return Color.Lerp(c, new Color(0.4f, 0.34f, 0.24f), worn * 0.6f);
+            return Color.Lerp(c, (Calm.On ? new Color(0.4f, 0.34f, 0.24f) : new Color(0.24f, 0.23f, 0.23f)), worn * (Calm.On ? 0.6f : 0.9f));
         });
 
         /// <summary>Works brick, 4 m to a repeat, black with a century of it, run with damp.</summary>

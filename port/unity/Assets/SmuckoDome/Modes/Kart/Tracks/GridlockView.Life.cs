@@ -291,7 +291,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 bool on = x < CrossReach * 2.0;
                 Shown(m.Body, on);
                 if (on)
-                    m.Body.localPosition = U(m.From + m.Way * x, 0.04 + 0.015 * Mathf.Sin(now * 3f + m.Phase));
+                    m.Body.localPosition = U(m.From + m.Way * x, 0.04 + 0.015 * Mathf.Sin(now * (Calm.On ? 3f : 23f) + m.Phase));
             }
             var cam = Camera.main;
             var eye = cam != null ? Root.InverseTransformPoint(cam.transform.position) : Vector3.zero;
@@ -339,7 +339,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     g = Mathf.Clamp01(g);
                     b.localPosition = p + new Vector3(off.x * g, off.y * Mathf.Pow(g, 0.8f), off.z * g);
                     b.localRotation = Quaternion.LookRotation(new Vector3(off.x, 0, off.z) * (f.Up < FlyFor ? 1f : -1f)) * Quaternion.Euler(f.Up < FlyFor ? -25f : 15f, 0, 0);
-                    float flap = 55f * Mathf.Sin(now * 6f + ph);
+                    float flap = 55f * Mathf.Sin(now * (Calm.On ? 6f : 34f) + ph);
                     l.localRotation = Quaternion.Euler(0, 0, flap);
                     r.localRotation = Quaternion.Euler(0, 180f, flap);
                 }

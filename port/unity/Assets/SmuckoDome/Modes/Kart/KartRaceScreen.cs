@@ -88,7 +88,7 @@ namespace SmuckoDome.Modes.Kart
             _m = m;
             _t += dt;
             if (m.Item[0] != _was[0] && m.Item[0] != "")
-                _pop = _pop > 0f ? _pop : 1f;   // (one swell at a time, however fast they come)
+                _pop = Calm.On && _pop > 0f ? _pop : 1f;   // (one swell at a time, however fast they come)
             for (int i = 0; i < 2; i++)
             {
                 var img = i == 0 ? _a : _b;
@@ -100,11 +100,11 @@ namespace SmuckoDome.Modes.Kart
                 }
                 // (a picture fades in and out; one that takes another's place at once does so without going dark in between)
                 bool full = m.Item[i] != "" && KartWeaponIcons.Of(m.Item[i]) != null;
-                _fresh[i] = Mathf.MoveTowards(_fresh[i], full ? 1f : 0f, dt / Calm.Fade);
+                _fresh[i] = Mathf.MoveTowards(_fresh[i], full ? 1f : 0f, dt / (Calm.On ? Calm.Fade : 0.12f));
                 UiShow(img, img.image != null && _fresh[i] > 0.01f);
             }
-            _pop = Mathf.Max(0f, _pop - dt);
-            _a.style.scale = new Scale(Vector3.one * (1f + 0.15f * Mathf.Sin(_pop * Mathf.PI)));
+            _pop = Mathf.Max(0f, _pop - dt * (Calm.On ? 1f : 3.4f));
+            _a.style.scale = new Scale(Vector3.one * (Calm.On ? 1f + 0.15f * Mathf.Sin(_pop * Mathf.PI) : 1f + 0.5f * _pop * _pop + (m.Firing ? 0.06f * Mathf.Sin(_t * 60f) : 0f)));
             _a.style.opacity = _fresh[0];
             _b.style.opacity = 0.9f * _fresh[1];
             MarkDirtyRepaint();
@@ -125,14 +125,14 @@ namespace SmuckoDome.Modes.Kart
         {
             string id = _m.Item[k];
             bool turning = id == "" && _m.Roll[k] >= 0;
-            var ring = turning ? new Color(0.85f, 0.7f, 0.35f) : id != "" ? Kind(id) : new Color(0.45f, 0.42f, 0.55f, 0.55f);
+            var ring = turning ? (Calm.On ? new Color(0.85f, 0.7f, 0.35f) : KartWeaponArt.Of((KartClass)_m.Roll[k])) : id != "" ? Kind(id) : new Color(0.45f, 0.42f, 0.55f, 0.55f);
             KartInk.Dot(p, at + new Vector2(3f, 5f), r + 5f, KartInk.Drop);
             KartInk.Dot(p, at, r + 4f, KartInk.Rim);
             KartInk.Dot(p, at, r - 5f, new Color(0.13f, 0.11f, 0.2f, id == "" && !turning ? 0.55f : 0.9f));
             KartInk.Arc(p, at, r - 1.5f, 0f, 360f, 6f, id == "" && !turning ? ring : Color.Lerp(ring, KartInk.Rim, 0.35f));
             if (turning)
                 for (int i = 0; i < 3; i++)
-                    KartInk.Arc(p, at, r - 1.5f, _t * 60f + i * 120f, _t * 60f + i * 120f + 62f, 6f, Color.Lerp(ring, Color.white, 0.35f));
+                    KartInk.Arc(p, at, r - 1.5f, _t * (Calm.On ? 60f : 620f) + i * 120f, _t * (Calm.On ? 60f : 620f) + i * 120f + 62f, 6f, Color.Lerp(ring, Color.white, 0.35f));
             else if (id != "")
                 KartInk.Arc(p, at, r - 1.5f, 205f, 275f, 6f, Color.Lerp(ring, Color.white, 0.45f));   // (a shine)
             if (k == 0 && id != "")
@@ -189,8 +189,8 @@ namespace SmuckoDome.Modes.Kart
                 (_lap, _laps) = (lap, laps);
                 MarkDirtyRepaint();
             }
-            _punch = Mathf.Max(0f, _punch - dt);
-            style.scale = new Scale(Vector3.one * (1f + 0.12f * Mathf.Sin(_punch * Mathf.PI)));
+            _punch = Mathf.Max(0f, _punch - dt * (Calm.On ? 1f : 2.4f));
+            style.scale = new Scale(Vector3.one * (Calm.On ? 1f + 0.12f * Mathf.Sin(_punch * Mathf.PI) : 1f + 0.35f * _punch * _punch));
         }
 
         void Paint(MeshGenerationContext c)
@@ -237,7 +237,7 @@ namespace SmuckoDome.Modes.Kart
         public KartWaySign()
         {
             name = "kart way sign";
-            style.opacity = 0f;
+            style.opacity = (Calm.On ? 0f : 0.82f);
             pickingMode = PickingMode.Ignore;
             generateVisualContent += Paint;
         }
@@ -253,7 +253,9 @@ namespace SmuckoDome.Modes.Kart
             // (it's only asked while it's up: after a while away it starts from nothing again)
             _t = Time.unscaledTime - _last > 0.5f ? 0f : Mathf.Clamp01(_t + dt / Calm.Fade);
             _last = Time.unscaledTime;
-            style.opacity = 0.82f * _t;
+            style.opacity = 0.82f * (Calm.On ? _t : 1f);
+            if (!Calm.On)
+                style.scale = new Scale(Vector3.one * (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 7f)));   // (it pulses)
         }
 
         void Paint(MeshGenerationContext c)

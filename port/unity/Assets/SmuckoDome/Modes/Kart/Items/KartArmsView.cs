@@ -91,7 +91,7 @@ namespace SmuckoDome.Modes.Kart.Items
             foreach (var r in _inside)
                 if (r != null)
                     r.forceRenderingOff = false;
-            if (_tank != null)
+            if (_tank != null || !_flicker)
                 KartShown(true);
         }
 
@@ -225,7 +225,9 @@ namespace SmuckoDome.Modes.Kart.Items
                 {
                     var m = Muzzle(back);
                     _v.Flash(m, fwd, 1.9f, _root);
-                    for (int i = 0; i < 6; i++)   // (the shot itself: dark lead, spread as wide as it hits)
+                    for (int i = 0; !Calm.On && i < 9; i++)
+                        _v.Tracer(m, m + Quaternion.AngleAxis(_v.R(-20f, 20f), Vector3.up) * fwd * _v.R(7f, 10f));
+                    for (int i = 0; Calm.On && i < 6; i++)   // (the shot itself: dark lead, spread as wide as it hits)
                     {
                         var lead = KartWeaponArt.Shape(_v.Root, "lead", k => k.Box(Vector3.zero, Vector3.one * 0.13f, new Color(0.12f, 0.11f, 0.12f)), false);
                         lead.transform.position = m;
@@ -238,6 +240,8 @@ namespace SmuckoDome.Modes.Kart.Items
                 case "rpg":
                 {
                     var m = Muzzle(back);
+                    if (!Calm.On)
+                        _v.Flash(m, fwd, 1.2f, _root);
                     _v.Flash(Muzzle(!back), -fwd, 1.8f, _root);
                     for (int i = 0; i < 6; i++)
                         _v.Smoke(Muzzle(!back) - fwd * _v.R(0f, 1.6f), -fwd * _v.R(2f, 7f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(0.95f, 0.93f, 0.9f, 0.6f));
@@ -248,10 +252,10 @@ namespace SmuckoDome.Modes.Kart.Items
                     var m = Muzzle(back);
                     bool glow = _v.Flash(m, fwd, 1.7f, _root);
                     var to = Aim(m, fwd, (float)KartRace.RevolverRange, 7f, out bool hit);
-                    if (glow)
+                    for (int i = 0; glow && i < (Calm.On ? 1 : 3); i++)
                         _v.Tracer(m, to);
                     if (hit && glow)
-                        _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 0.6f, Vector3.one * 0.3f, new Color(0.35f, 0.25f, 0.08f), new Color(0.2f, 0.05f, 0f), 1f);
+                        _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * (Calm.On ? 0.6f : 1.3f), Vector3.one * 0.3f, (Calm.On ? new Color(0.35f, 0.25f, 0.08f) : new Color(3f, 2.4f, 0.9f)), (Calm.On ? new Color(0.2f, 0.05f, 0f) : new Color(1.5f, 0.4f, 0f)), (Calm.On ? 1f : 0.14f));
                     _v.Smoke(m, fwd * 2f + Vector3.up, 0.8f, new Color(0.92f, 0.9f, 0.86f, 0.5f));
                     break;
                 }
@@ -323,8 +327,8 @@ namespace SmuckoDome.Modes.Kart.Items
                     l = g.GetComponent<Renderer>();
                 }
                 float now = Calm.Level(l, lit ? 1f : 0f);
-                l.enabled = now > 0.01f;
-                KartKit.Tint(l, new Color(1.2f, 0.05f, 0.03f) * now);
+                l.enabled = now > 0.01f && (Calm.On || Mathf.Repeat(_v.Clock, 0.7f) < 0.4f);
+                KartKit.Tint(l, new Color(Calm.On ? 1.2f : 1.7f, 0.05f, 0.03f) * now);
             }
             Lamp(ref _wait0, _ready, s.Has(KartArmsState.Waits0));
             Lamp(ref _wait1, _stow, s.Has(KartArmsState.Waits1));
@@ -340,8 +344,8 @@ namespace SmuckoDome.Modes.Kart.Items
             _callT += dt;
             float u = Mathf.Clamp01(_callT / 0.22f), ring = _callT < (float)KartRace.PhoneRings ? 1f : 0f;
             u = u * u * (3f - 2f * u);
-            _call.transform.localPosition = Vector3.Lerp(ReadyAt, new Vector3(0.24f, 0.78f, -0.42f), u) + Vector3.up * (0.02f * ring * Mathf.Sin(_callT * 5f));
-            _call.transform.localRotation = Quaternion.Euler(0f, 0f, ring * Mathf.Sin(_callT * 4f) * 7f);
+            _call.transform.localPosition = Vector3.Lerp(ReadyAt, new Vector3(0.24f, 0.78f, -0.42f), u) + Vector3.up * (0.02f * ring * Mathf.Sin(_callT * (Calm.On ? 5f : 95f)));
+            _call.transform.localRotation = Quaternion.Euler(0f, 0f, ring * Mathf.Sin(_callT * (Calm.On ? 4f : 80f)) * 7f);
             if (_callT < 3.4f)   // (she answers; then it goes over the shoulder)
                 return;
             _v.Fling(_call, _vel * 0.7f + Vector3.up * 6f + Tr.right * 3f, 1.3f);
@@ -362,14 +366,14 @@ namespace SmuckoDome.Modes.Kart.Items
             bool firing = s.Has(KartArmsState.Firing);
             // the cylinder: spins up when something drops in, slows, stops; a steady light behind it as long
             int roll = s.Roll[0] >= 0 ? s.Roll[0] : s.Roll[1];
-            float want = roll >= 0 ? 240f : 0f;
+            float want = roll >= 0 ? (Calm.On ? 240f : 1100f) : 0f;
             _spin = roll >= 0 ? Mathf.Lerp(_spin, want, dt * 14f) : Mathf.MoveTowards(_spin, 0f, dt * 2600f);
             _cyl.Rotate(0f, 0f, _spin * dt, Space.Self);
             Waiting(s);
             // (one colour: the kinds go by too fast to be shown in light)
             float glow = Calm.Level(_cylGlow, Calm.Held(_cylGlow, roll >= 0) ? 1f : 0f);
             _cylGlow.enabled = glow > 0.01f;
-            KartKit.Tint(_cylGlow, new Color(0.45f, 0.36f, 0.2f) * glow);
+            KartKit.Tint(_cylGlow, Calm.On ? new Color(0.45f, 0.36f, 0.2f) * glow : KartWeaponArt.Of((KartClass)Mathf.Max(0, roll)) * (0.45f + 0.25f * Mathf.Sin(_v.Clock * 40f)));
             // the ready one: pops out of the cylinder into its mount; muzzle up until it's fired
             _pop = Mathf.Min(1f, _pop + dt * 4.5f);
             _stowPop = Mathf.Min(1f, _stowPop + dt * 5f);
@@ -402,7 +406,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 Fire(dt, side);
             else
                 _burnT = 0f;
-            Steady(firing, flames, side, dt);
+            Steady(Calm.On && firing, flames, side, dt);
             Shield(s.Has(KartArmsState.Shield), dt);
             Flames(s.Has(KartArmsState.Strapped), dt);
             if (s.Has(KartArmsState.Shredded))
@@ -413,11 +417,17 @@ namespace SmuckoDome.Modes.Kart.Items
                     _smokeT = 0.07f;
                     var w = Tr.TransformPoint(new Vector3(_v.R(0f, 1f) < 0.5f ? -0.6f : 0.6f, -0.35f, _v.R(0f, 1f) < 0.5f ? -0.65f : 0.65f));
                     _v.Smoke(w, Vector3.up * 1.2f, _v.R(0.5f, 0.9f), new Color(0.16f, 0.15f, 0.16f, 0.6f), 0.6f);
+                    if (!Calm.On)
+                        _v.Glow(KartKit.Star, w, Quaternion.LookRotation(Vector3.up - Tr.forward), Vector3.one * 0.35f, Vector3.one * 0.1f, new Color(3f, 1.8f, 0.5f), new Color(1f, 0.3f, 0f), 0.09f);
                 }
             }
             Tank(s.Has(KartArmsState.Tank), dt);   // (KartRiotView.cs)
-            // can't be touched: a steady ring of light round it on the road (the kart itself never flickers)
-            float safe = Calm.Level(_root, Calm.Held(_root, s.Has(KartArmsState.Mercy)) && _tank == null ? 1f : 0f);
+            // can't be touched: the kart flickers; or (calm) a steady ring of light round it on the road
+            bool mercy = s.Has(KartArmsState.Mercy) && _tank == null;
+            _blink = mercy ? _blink + dt : 0f;
+            if (_tank == null)
+                Flicker(Calm.On || !mercy || _blink % 0.16f < 0.11f);
+            float safe = Calm.On ? Calm.Level(_root, Calm.Held(_root, mercy) ? 1f : 0f) : 0f;
             if (safe > 0.01f && _safe == null)
             {
                 _safe = KartKit.Put(_root, "untouchable", KartKit.Ring, KartKit.Light, false).GetComponent<Renderer>();
@@ -432,6 +442,16 @@ namespace SmuckoDome.Modes.Kart.Items
         }
 
         Renderer? _safe;
+        float _blink;
+        bool _flicker = true;
+
+        void Flicker(bool on)
+        {
+            if (on == _flicker)
+                return;
+            _flicker = on;
+            KartShown(on);
+        }
 
         void KartShown(bool on)
         {
@@ -457,12 +477,40 @@ namespace SmuckoDome.Modes.Kart.Items
             var m = _ready.TransformPoint(new Vector3(0f, 0.15f, -0.85f));
             var back = -Tr.forward;
             _shotT -= dt;
+            if (!Calm.On)
+            {
+                BurnLively(m, back);
+                return;
+            }
             if (_shotT > 0f || _burnT < (float)KartRace.FlameWarm)
                 return;
             _shotT = 0.11f;
             if (++_shots % 3 == 0)
                 KartMix.At("dl_flame", Tr.position.ToGd(), 0.7, 1.0);
             _v.Smoke(m + back * 5f + Vector3.up, back * 3f + Vector3.up * 3f, 1.6f, new Color(0.14f, 0.12f, 0.12f, 0.5f), 0.8f);
+        }
+
+        /// <summary>The flamer's fire as it was made: a burst of puffs of light, forty-five a second. LARGE for whoever drives in it.</summary>
+        void BurnLively(Vector3 m, Vector3 back)
+        {
+            if (_shotT > 0f)
+                return;
+            _shotT = 0.022f;
+            if (_burnT < (float)KartRace.FlameWarm)
+            {
+                _v.Glow(KartKit.Ball, m, Quaternion.identity, Vector3.one * 0.7f, Vector3.one * 0.3f, new Color(0.3f, 0.8f, 2.6f), new Color(0.05f, 0.1f, 0.6f), 0.08f, _vel);
+                return;
+            }
+            if (++_shots % 12 == 0)
+                KartMix.At("dl_flame", Tr.position.ToGd(), 0.7, 1.0);
+            for (int i = 0; i < 2; i++)
+            {
+                var d = Quaternion.AngleAxis(_v.R(-13f, 13f), Vector3.up) * Quaternion.AngleAxis(_v.R(-4f, 8f), Tr.right) * back;
+                float k = _v.R(1.5f, 2.6f);
+                _v.Glow(KartKit.Puff, m + d * 0.4f, Quaternion.Euler(_v.R(0, 360), _v.R(0, 360), 0), Vector3.one * 0.35f, Vector3.one * k, i == 0 ? new Color(1.5f, 0.85f, 0.22f) : new Color(1.4f, 0.32f, 0.04f), new Color(0.45f, 0.04f, 0f), 0.34f, _vel * 0.55f + d * _v.R(13f, 18f));
+            }
+            if (_shots % 5 == 0)
+                _v.Smoke(m + back * 5f + Vector3.up, back * 3f + Vector3.up * 3f, 1.6f, new Color(0.14f, 0.12f, 0.12f, 0.5f), 0.8f);
         }
 
         readonly Renderer?[] _shine = new Renderer?[7];   // 0..3: a glow and a line for each of two barrels; 4, 5: the flame, 6: its nozzle
@@ -534,6 +582,8 @@ namespace SmuckoDome.Modes.Kart.Items
             if (_shotT > 0f)
                 return;
             _shotT = side ? 0.05f : 0.045f;
+            if (!Calm.On && _frontId == "minigun" && _front != null)
+                _front.transform.GetChild(0).localRotation = Quaternion.Euler(0f, 0f, _v.R(-7f, 7f));
             if (++_shots % 2 == 0)
                 KartMix.At(KartRace.ItemOf(_frontId)!.Sound, Tr.position.ToGd(), 0.9, 1.0);
             foreach (bool left in side ? new[] { false, true } : new[] { false })
@@ -549,7 +599,15 @@ namespace SmuckoDome.Modes.Kart.Items
                     d = Tr.forward * (_aimBack ? -1f : 1f);
                     m = Muzzle(_aimBack);
                 }
-                if (_shots % 3 != 0)
+                if (!Calm.On)
+                {   // (a flash, a tracer and a spark for every round) LARGE for whoever fires it: twenty a second
+                    var to = Aim(m, d, side ? (float)KartRace.UzisSide : (float)KartRace.MinigunRange, side ? 40f : 9f, out bool hit);
+                    _v.Flash(m, d, side ? _v.R(0.55f, 0.85f) : _v.R(0.8f, 1.25f), _root);
+                    _v.Tracer(m, to + new Vector3(_v.R(-0.4f, 0.4f), _v.R(-0.3f, 0.4f), _v.R(-0.4f, 0.4f)));
+                    if (hit)
+                        _v.Glow(KartKit.Star, to + new Vector3(_v.R(-0.5f, 0.5f), _v.R(-0.2f, 0.5f), _v.R(-0.5f, 0.5f)), Quaternion.LookRotation(m - to), Vector3.one * 0.7f, Vector3.one * 0.2f, new Color(3f, 2f, 0.7f), new Color(1.5f, 0.4f, 0f), 0.09f);
+                }
+                else if (_shots % 3 != 0)
                     continue;
                 var brass = KartWeaponArt.Round(_v.Root, false);
                 brass.transform.position = m - d * 0.7f;
@@ -609,7 +667,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 _rocket = null;
             }
             bool boost = (Body.NetFlags & 32) != 0;
-            float j = 1f + 0.05f * Mathf.Sin(_v.Clock * 1.3f);
+            float j = Calm.On ? 1f + 0.05f * Mathf.Sin(_v.Clock * 1.3f) : 0.8f + 0.25f * Mathf.Sin(_v.Clock * 61f) + 0.15f * Mathf.Sin(_v.Clock * 97f);
             for (int i = 0; i < 4; i++)
             {
                 bool on = i < 2 ? boost : strapped, inner = i % 2 == 1;

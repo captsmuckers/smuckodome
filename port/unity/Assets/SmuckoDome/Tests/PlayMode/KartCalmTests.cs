@@ -19,12 +19,18 @@ using UnityEngine.TestTools;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// Nothing in the kart races blinks (2026-12-23; the owner: a matter of health). Two guards: the sources hold none of the ways a clock switches a light
+    /// With "Reduce flashing" on (Calm.On), nothing in the kart races blinks; only that look is tested here, the lively one may do as it likes. Two guards: the sources hold none of the ways a clock switches a light
     /// (what looks like one and isn't is listed here, with its reason), and every track, run through its event and its hazards, has no lamp, glow or thing that
     /// comes and goes more than twice in two seconds. (Not covered: the particles, the shaders, the packs' own explosions, the UI's drawing.)
     /// </summary>
     public class KartCalmTests
     {
+        [SetUp]
+        public void CalmOn() => Calm.Force = true;
+
+        [TearDown]
+        public void AsItWas() => Calm.Force = null;
+
         // ------------------------------------------------------------------ the sources
 
         /// <summary>File, a piece of the line, why it may stay.</summary>
@@ -55,6 +61,79 @@ namespace SmuckoDome.Tests.PlayMode
             new Regex(@"(?:Random\.|_v\.R\(|\bR\().*(?:Tint\(|SetColor|intensity)|(?:Tint\(|SetColor|intensity).*(?:Random\.|_v\.R\(|\bR\()"),
         };
 
+        /// <summary>What of a source runs with "Reduce flashing" on: of Calm.On ? a : b the a; nothing of if (!Calm.On) and of methods called ...Lively. The lines stay where they are.</summary>
+        static string CalmSide(string src)
+        {
+            var t = new System.Text.StringBuilder(string.Join("\n", src.Replace("\r", "").Split('\n').Select(l =>
+            {
+                int cut = l.IndexOf("//", StringComparison.Ordinal);
+                return cut >= 0 ? l.Substring(0, cut) : l;
+            })));
+            void Blank(int from, int to)
+            {
+                for (int i = from; i < to; i++)
+                    if (t[i] != '\n')
+                        t[i] = ' ';
+            }
+            int Find(string what, int from) => t.ToString().IndexOf(what, from, StringComparison.Ordinal);
+            // where an expression (or a statement: stop = ";") ends that begins at i
+            int End(int i, string stop)
+            {
+                int deep = 0, asks = 0;
+                for (; i < t.Length; i++)
+                {
+                    char c = t[i];
+                    if (c is '(' or '[' or '{')
+                        deep++;
+                    else if (c is ')' or ']' or '}')
+                    {
+                        if (--deep < 0)
+                            return i;
+                        if (deep == 0 && c == '}' && stop == ";")
+                            return i + 1;
+                    }
+                    else if (deep == 0 && stop == ":" && c == '?' && !(t[i + 1] is '.' or '[' or '?') && t[i - 1] != '?')
+                        asks++;
+                    else if (deep == 0 && stop == ":" && c == ':' && asks-- > 0)
+                        continue;
+                    else if (deep == 0 && stop.IndexOf(c) >= 0)
+                        return stop == ";" ? i + 1 : i;
+                    else if (deep == 0 && stop != ";" && c is ';' or ',')
+                        if (deep == 0)
+                            return i;
+                }
+                return i;
+            }
+            int at;
+            foreach (Match m in Regex.Matches(t.ToString(), @"\bvoid \w+Lively\([^)]*\)"))
+                Blank(m.Index + m.Length, End(m.Index + m.Length, ";"));
+            while ((at = Find("if (!Calm.On)", 0)) >= 0)
+                Blank(at, End(at + 13, ";"));
+            while ((at = Find("Calm.On ? ", 0)) >= 0)
+            {
+                int mid = End(at + 10, ":");
+                Blank(mid, End(mid + 1, ":"));
+                Blank(at, at + 10);
+            }
+            while ((at = Find("!Calm.On && ", 0)) >= 0)
+                Blank(at, End(at, "?|"));
+            while ((at = Find("Calm.On || ", 0)) >= 0)
+                Blank(at, End(at + 11, "?"));
+            return t.ToString();
+        }
+
+        [Test]
+        public void TheScanReadsTheCalmSideOnly()
+        {
+            string s = CalmSide("float a = Calm.On ? x > 0f ? 1f : 2f : Mathf.Sin(now * 40f);\nif (!Calm.On)\n{\n  Bad();\n}\nelse\n  Good(Calm.On || Repeat(now, 1f) < 0.5f ? 3f : 4f);\nvoid FireLively(int k)\n{\n  Bad();\n}\nGood(!Calm.On && Bad() ? 1f : 5f);");
+            StringAssert.DoesNotContain("Sin", s);
+            StringAssert.DoesNotContain("Bad", s);
+            StringAssert.DoesNotContain("Repeat", s);
+            StringAssert.Contains("x > 0f ? 1f : 2f", s);
+            Assert.AreEqual(2, Regex.Matches(s, "Good").Count);
+            Assert.AreEqual(12, s.Split('\n').Length, "the lines stay where they are");
+        }
+
         [Test]
         public void NothingInTheSourcesSwitchesALightByAClock()
         {
@@ -66,11 +145,12 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 files++;
                 string name = Path.GetFileName(path);
-                var lines = File.ReadAllLines(path);
+                if (name == "Calm.cs")
+                    continue;   // (the measure itself; WhatGoesThroughCalmTakesItsTime)
+                var lines = CalmSide(File.ReadAllText(path)).Split('\n');
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    int cut = lines[i].IndexOf("//", StringComparison.Ordinal);
-                    string s = cut >= 0 ? lines[i].Substring(0, cut) : lines[i];
+                    string s = lines[i];
                     string? why = null;
                     foreach (Match w in Wave.Matches(s))
                     {

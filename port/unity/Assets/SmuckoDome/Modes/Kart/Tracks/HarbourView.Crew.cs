@@ -469,7 +469,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         double out_ = ManorMotion.Out(gun, t, 0.9, 2.2), len = sh.S1 - sh.S0;
                         float dir = h.At.X * 1f < 20f ? -1f : 1f, z = Mathf.Repeat(h.At.X + dir * (float)(KaboomMotion.Into(gun, t) < 0.0 ? 0.0 : (gun.Cycle(t) + ManorMotion.Smooth(0.6, 5.5, KaboomMotion.Into(gun, t))) * 9.0), (float)len - 12f) + 6f;
                         var p = Q(sh.S0 + z, h.At.Y, 4.0);
-                        h.Body.localPosition = U(p, HarbourTrack.GunDeckY + 6.6 + 1.12 + 0.05 * Math.Abs(Math.Sin(now * 7.5 + ph)) * out_);
+                        h.Body.localPosition = U(p, HarbourTrack.GunDeckY + 6.6 + 1.12 + 0.05 * Math.Abs(Math.Sin(now * (Calm.On ? 7.5 : 15) + ph)) * out_);
                         h.Body.localRotation = Along(Going(sh.S0 + z) * dir);
                         break;
                     }
@@ -549,7 +549,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Vector3 p = P(a), q = P(a + (h.K % 2 == 0 ? 0.03f : -0.03f));
             h.Body.localPosition = p;
             h.Body.localRotation = Quaternion.LookRotation(q - p, Vector3.up) * Quaternion.Euler(0, 0, h.K % 2 == 0 ? 22f : -22f);
-            float flap = Mathf.Sin(Beat(h.Body, now, h.Busy > 0.3f ? 12f : 7f, 1) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
+            float flap = Mathf.Sin(Beat(h.Body, now, h.Busy > 0.3f ? (Calm.On ? 12f : 15f) : 7f, 1) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }
@@ -572,7 +572,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var way = h.Body.localPosition - was;
             if (f > 0.05f && way.sqrMagnitude > 1e-6f)
                 h.Body.localRotation = Quaternion.Slerp(h.Body.localRotation, Quaternion.LookRotation(way, Vector3.up), 0.25f);
-            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * 6f + h.K) : -78f;
+            float flap = (h.Body.localPosition - h.Home).sqrMagnitude > 0.05f ? 45f * Mathf.Sin(now * (Calm.On ? 6f : 24f) + h.K) : -78f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }

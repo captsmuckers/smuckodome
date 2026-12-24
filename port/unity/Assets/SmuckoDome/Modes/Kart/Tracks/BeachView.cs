@@ -405,7 +405,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var dash = new RockMesh();
             for (double s = SHome + 2; s < lap + SClimb - 2; s += 5.0)
                 Dash(dash, s, 0.0, 1.9, 0.11, Edge);
-            dash.Commit(Root, "prom dashes", Painted(new Color(0.62f, 0.45f, 0.4f)), false);
+            dash.Commit(Root, "prom dashes", (Calm.On ? Painted(new Color(0.62f, 0.45f, 0.4f)) : _whiteLine), false);
             // over the coaster: boards across, white once
             Ribbon("coaster boards", _deck, SClimb, SFoot, -6, 6, Up, 5f, 5f);
             foreach (double s in new[] { -1.0, 1.0 })
@@ -439,7 +439,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var gd = new RockMesh();
             for (double s = Ghosts.S0 + 1; s < Ghosts.S1 - 1; s += 4.0)
                 Dash(gd, s, 0.55, 1.6, 0.09, Edge);
-            gd.Commit(Root, "ghost dashes", Painted(new Color(0.26f, 0.15f, 0.08f)), false);
+            gd.Commit(Root, "ghost dashes", (Calm.On ? Painted(new Color(0.26f, 0.15f, 0.08f)) : _uvOrange), false);
             // boards over the sand, home
             Ribbon("sand boards", _sandDeck, Ghosts.S1, SHome, -6.2, 6.2, Up, 5f, 5f, null, 1.2);
             foreach (double s in new[] { -1.0, 1.0 })
@@ -582,10 +582,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void BulbFrame(float now)
         {
-            // (steady: no light runs along the strings, and the bad ones are only dim)
+            // (a light runs along the strings and the bad ones stutter; calm: steady, the bad ones only dim)
             for (int k = 0; k < 3; k++)
-                _bulbM[k].SetColor(EmitId, Color.white * BulbLit);
-            _bulbM[4].SetColor(EmitId, Color.white * 0.9f);
+                _bulbM[k].SetColor(EmitId, Color.white * (Calm.On ? BulbLit : Mathf.Repeat(now * 1.6f - k / 3f, 1f) < 0.5f ? 3.4f : 0.7f));
+            float bad = Calm.On ? 0f : Mathf.Sin(now * 17f) + Mathf.Sin(now * 7.3f) + Mathf.Sin(now * 31f);
+            _bulbM[4].SetColor(EmitId, Color.white * (Calm.On ? 0.9f : bad > 0.3f ? 3f : bad > -0.4f ? 1f : 0.12f));
         }
     }
 }

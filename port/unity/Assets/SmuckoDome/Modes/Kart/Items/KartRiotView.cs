@@ -71,11 +71,24 @@ namespace SmuckoDome.Modes.Kart.Items
         {
             Steer(t, l, dt);
             Roll(t, l, KartWeaponArt.CopWheels, dt, 0.06f);
+            // LARGE: red and blue by turns, for whoever drives right behind them
+            if (!Calm.On)
+            {   // (red, blue, red, blue; and each of them stutters)
+                bool red = Mathf.Repeat(_v.Clock, 0.36f) < 0.18f;
+                float hot = Mathf.Repeat(_v.Clock, 0.09f) < 0.06f ? 1f : 0.45f;
+                KartKit.Tint(l.Parts[0], red ? CopRed * hot : Color.black);
+                KartKit.Tint(l.Parts[1], red ? Color.black : CopBlue * hot);
+                KartKit.Tint(l.Parts[2], (red ? CopRed : CopBlue * 0.3f) * 0.3f);
+                KartKit.Tint(l.Parts[3], (red ? CopRed * 0.3f : CopBlue) * 0.3f);
+            }
+            else
+            {
             // (both lamps burn, red and blue side by side: they don't take turns)
             KartKit.Tint(l.Parts[0], Calm.Glow(l.Parts[0], CopRed * 0.8f, true));
             KartKit.Tint(l.Parts[1], Calm.Glow(l.Parts[1], CopBlue * 0.8f, true));
             KartKit.Tint(l.Parts[2], Calm.Glow(l.Parts[2], CopRed * 0.25f, true));
             KartKit.Tint(l.Parts[3], Calm.Glow(l.Parts[3], CopBlue * 0.25f, true));
+            }
             if (l.Loop != null)
                 l.Loop.volume = (float)(0.42 * Volumes.Gain("SFX"));
         }
@@ -212,6 +225,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     Object.Destroy(_tank);
                     _tank = null;
                 }
+                _flicker = true;
                 foreach (Transform c in _root)
                     if (_tank == null || c != _tank.transform)
                         c.gameObject.SetActive(!on);
@@ -232,7 +246,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (_tank == null)
                 return;
             _tankAge += dt;
-            float u = Mathf.Min(1f, _tankAge * 2f), swell = u < 1f ? 1f + 0.25f * Mathf.Sin(u * Mathf.PI) - (1f - u) * 0.8f : 1f;
+            float u = Mathf.Min(1f, _tankAge * (Calm.On ? 2f : 4f)), swell = u < 1f ? 1f + 0.25f * Mathf.Sin(u * Mathf.PI) - (1f - u) * 0.8f : 1f;
             _recoil = Mathf.MoveTowards(_recoil, 0f, dt * 4f);
             _tank.transform.localScale = Vector3.one * (swell * KartRace.TankSize);
             _tank.transform.localRotation = Quaternion.Euler(-7f * _recoil, 0f, 0f);   // (it kicks when it fires; it doesn't shiver)

@@ -418,8 +418,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var s = new RockMesh();
             for (double a = 12; a < 208; a += 1.2)
                 foreach (double r in new[] { 51.25, 54.1 })
-                    s.Quad(L(OnRing(a, r), 0.072), L(OnRing(a + 1.22, r), 0.072), L(OnRing(a + 1.22, r + 0.16), 0.072), L(OnRing(a, r + 0.16), 0.072), Vector3.up);
-            s.Commit(Root, "tram lines", Mats.Lit(new Color(0.6f, 0.45f, 0.12f), "star_tramline"), false);
+                    s.Quad(L(OnRing(a, r), 0.072), L(OnRing(a + (Calm.On ? 1.22 : 0.75), r), 0.072), L(OnRing(a + (Calm.On ? 1.22 : 0.75), r + 0.16), 0.072), L(OnRing(a, r + 0.16), 0.072), Vector3.up);
+            s.Commit(Root, "tram lines", Mats.Lit((Calm.On ? new Color(0.6f, 0.45f, 0.12f) : new Color(0.95f, 0.7f, 0.12f)), "star_tramline"), false);
             _ = h;
         }
 

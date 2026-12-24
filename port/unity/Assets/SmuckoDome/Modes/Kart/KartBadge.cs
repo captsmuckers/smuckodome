@@ -181,7 +181,7 @@ namespace SmuckoDome.Modes.Kart
         {
             // (two karts side by side swap places many times a second: the number changes at most every two seconds, at the finish at once)
             _held += dt;
-            bool changed = m.Place != _place && (_held >= 2f || _place <= 0 || m.Place <= 0 || m.Home);
+            bool changed = m.Place != _place && (!Calm.On || _held >= 2f || _place <= 0 || m.Place <= 0 || m.Home);
             if (changed)
             {
                 if (_place > 0)
@@ -191,10 +191,10 @@ namespace SmuckoDome.Modes.Kart
             if (changed || m.Left != _m.Left || m.Done != _m.Done || m.Laps != _m.Laps || m.Home != _m.Home)
                 MarkDirtyRepaint();
             _m = m;
-            _punch = Mathf.Max(0f, _punch - dt);
-            float swell = Mathf.Sin(_punch * Mathf.PI), k = 1f + 0.12f * swell;
+            _punch = Mathf.Max(0f, _punch - dt * (Calm.On ? 1f : 2.8f));
+            float swell = Mathf.Sin(_punch * Mathf.PI), k = Calm.On ? 1f + 0.12f * swell : 1f + 0.42f * _punch * _punch;
             style.scale = new Scale(new Vector3(k, k, 1f));
-            style.rotate = new Rotate(-3f * swell);
+            style.rotate = new Rotate((Calm.On ? -3f * swell : -7f * _punch * _punch));
         }
 
         void Paint(MeshGenerationContext ctx)
@@ -240,7 +240,7 @@ namespace SmuckoDome.Modes.Kart
             }
             float i = 1f - m.In, slide = -1500f * i * i * i + 1500f * m.Out * m.Out * m.Out;
             style.translate = new Translate(slide, 0f);
-            style.opacity = Mathf.Clamp01(m.In) * Mathf.Clamp01(1f - m.Out);
+            style.opacity = Calm.On ? Mathf.Clamp01(m.In) * Mathf.Clamp01(1f - m.Out) : Mathf.Clamp01(m.In * 3f) * Mathf.Clamp01((1f - m.Out) * 3f);
         }
 
         void Paint(MeshGenerationContext ctx)

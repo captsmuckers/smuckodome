@@ -624,12 +624,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             DancerFrame(t);
             DragonFrame(t);
             CastFrame(t);
+            // LARGE: every light in the town at once
             SetPower((float)NeonMotion.Power(T.Erupt, t));
             for (int k = 0; k < _tiles.Count; k++)
             {
-                // (a slow wave of light over the floor, eight seconds from one to the next: it doesn't beat)
+                double beat = t * 2.0;   // (120 a minute: the floor's change is every 4 beats) LARGE while you're in the club
+                bool on = ((int)Math.Floor(beat) + k) % 4 < 2;
+                float fade = 1f - 0.55f * (float)(beat - Math.Floor(beat));
+                // (calm: a slow wave of light over the floor, eight seconds from one to the next: it doesn't beat)
                 float wave = 0.55f + 0.15f * Mathf.Sin((float)(t % 800.0) * Mathf.PI * 0.25f + k * Mathf.PI * 0.5f);
-                _tiles[k].M.SetColor("_EmissionColor", _tiles[k].C * _power * wave);
+                _tiles[k].M.SetColor("_EmissionColor", (Calm.On ? _tiles[k].C * _power * wave : _tiles[k].C * _power * (on ? 1.25f * fade : 0.08f)));
             }
             for (int k = 0; k < _floorLights.Count; k++)
             {   // the floor's light thrown up on the crowd, drifting from colour to colour, twelve seconds each
@@ -638,6 +642,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Rgba a = Neons[n % 4], b = Neons[(n + 1) % 4];
                 _floorLights[k].color = Color.Lerp(new Color(a.R, a.G, a.B), new Color(b.R, b.G, b.B), (float)(at - n));
                 _floorLights[k].intensity = _power * 260f;
+                if (!Calm.On)
+                {   // (a new colour every bar, and it beats)
+                    double beat = t * 2.0;
+                    var c = Neons[((int)Math.Floor(beat / 4.0) + k * 2) % 4];
+                    _floorLights[k].color = new Color(c.R, c.G, c.B);
+                    _floorLights[k].intensity = _power * (160f + 340f * Mathf.Pow(1f - (float)(beat - Math.Floor(beat)), 1.6f));
+                }
             }
             for (int k = 0; k < _lasers.Count; k++)
                 _lasers[k].localRotation = Quaternion.Euler(38f + 22f * Mathf.Sin((float)t * 0.9f + k), k * 36f + 40f * Mathf.Sin((float)t * 0.6f + k * 0.7f), 0);
