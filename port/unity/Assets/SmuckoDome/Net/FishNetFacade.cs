@@ -335,12 +335,19 @@ namespace SmuckoDome.Net
         void OnServerPacket(NetworkConnection conn, SdPacket p, Channel ch)
         {
             int pid = conn.ClientId + 2;
-            if (!Let(pid, p.Id, p.Body.Count))
-                return;
-            if (p.Seq != 0 && !SeqIn(pid).Accept(p.Stream, p.Seq))
-                return;
-            DeliverServer(pid, p.Id, p.Body);
+            _lost = null;
+            if (Let(pid, p.Id, p.Body.Count) && (p.Seq == 0 || SeqIn(pid).Accept(p.Stream, p.Seq)))
+                DeliverServer(pid, p.Id, p.Body);
+            // (one that isn't reliable is sent again and again anyway: an input, a voice frame)
+            if (_lost is Loss why && ch == Channel.Reliable)
+                Lost?.Invoke(pid, why);
         }
+
+        /// <summary>Why a player's message came to nothing.</summary>
+        public enum Loss { TooLong, TooMany, Failed }
+        Loss? _lost;
+        /// <summary>Server: something a player asked for reliably came to nothing, and their game doesn't know (the session tells them).</summary>
+        public event Action<int, Loss>? Lost;
 
         void OnClientPacket(SdPacket p, Channel ch)
         {
@@ -381,6 +388,7 @@ namespace SmuckoDome.Net
             if (bytes > MessageLimits.MaxBytes(id))
             {
                 TooLong++;
+                _lost = Loss.TooLong;
                 Tell(pid, id, "too long", "is too long (" + bytes + " bytes)");
                 return false;
             }
@@ -389,6 +397,7 @@ namespace SmuckoDome.Net
             if (!b.Take(bytes, Clock.Elapsed.TotalSeconds))
             {
                 TooMany++;
+                _lost = Loss.TooMany;
                 Tell(pid, 0, "too many", "came on top of too many");
                 return false;
             }
@@ -399,6 +408,7 @@ namespace SmuckoDome.Net
                 if (!d.Take(bytes, Clock.Elapsed.TotalSeconds))
                 {
                     TooMany++;
+                    _lost = Loss.TooMany;
                     Tell(pid, id, "too many", "came on top of too many of its kind");
                     return false;
                 }
@@ -464,6 +474,7 @@ namespace SmuckoDome.Net
                 {
                     // (FishNet would throw the sender out for it, or drop the rest of the packet)
                     Faults++;
+                    _lost = Loss.Failed;
                     if (First(pid, id, "fault: " + Where(e)))
                         UnityEngine.Debug.LogException(e);
                 }
@@ -515,6 +526,7 @@ namespace SmuckoDome.Net
                 if (pid != 0)
                 {
                     Unreadable++;
+                    _lost = Loss.Failed;
                     Tell(pid, id, "unreadable", "can't be read (" + e.Message + ")");
                 }
                 else

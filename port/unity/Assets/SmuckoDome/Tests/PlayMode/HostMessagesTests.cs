@@ -110,6 +110,52 @@ namespace SmuckoDome.Tests.PlayMode
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 0, 10, "Ann gone");
         }
 
+        /// <summary>What a player asked for came to nothing: they're told, in plain words and once, and nobody else is. Not for what isn't reliable.</summary>
+        [UnityTest]
+        public IEnumerator WhoeverLosesAMessageIsTold()
+        {
+            ushort port = LabPort.At(13);
+            using var srv = SessionPeer.Server(port);
+            srv.Net.OnServer<PingMsg>((pid, m) => { if (m.N < 0) throw new InvalidOperationException("a handler's own fault"); });
+            var said = new Dictionary<string, List<string>>();
+            var all = new List<SessionPeer>();
+            try
+            {
+                foreach (var n in new[] { "Long", "Fast", "Fault", "Loose", "Fine" })
+                {
+                    var c = SessionPeer.Client(n);
+                    all.Add(c);
+                    var l = said[n] = new List<string>();
+                    c.Session.Announced += (t, big) => l.Add(t);
+                    c.Node.StartClient("127.0.0.1", port);
+                }
+                yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 5 && all.TrueForAll(c => c.Net.MyId != 0), 15, "all in");
+                yield return srv.WaitTicks(0.5);
+                LogAssert.Expect(LogType.Exception, new Regex("a handler's own fault"));
+                LogAssert.Expect(LogType.Exception, new Regex("a handler's own fault"));
+                for (int i = 0; i < 3; i++)
+                {
+                    all[0].Net.ToServer(new ChatSayMsg { Text = new string('x', 12_000) }, Delivery.Reliable);
+                    all[2].Net.ToServer(new PingMsg { N = -1 }, Delivery.Reliable);
+                    all[3].Net.ToServer(new PingMsg { N = -1 }, Delivery.Unreliable);
+                    all[4].Net.ToServer(new PingMsg { N = 1 }, Delivery.Reliable);
+                }
+                for (int i = 0; i < 60; i++)
+                    all[1].Net.ToServer(new VoteMsg { Id = "x" }, Delivery.Reliable);
+                yield return NetHandshakeTests.Until(() => said["Long"].Count > 0 && said["Fast"].Count > 0 && said["Fault"].Count > 0, 10, "they're told");
+                yield return srv.WaitTicks(0.5);
+                Assert.AreEqual(new List<string> { "That was too much to send in one go, so the host didn't get it." }, said["Long"]);
+                Assert.AreEqual(new List<string> { "That was too fast for the host. Wait a moment, then try again." }, said["Fast"]);
+                Assert.AreEqual(new List<string> { "Something went wrong on the host's side and your last action didn't count. Please try again." }, said["Fault"]);
+                Assert.IsEmpty(said["Loose"]);
+                Assert.IsEmpty(said["Fine"]);
+            }
+            finally
+            {
+                foreach (var c in all) c.Dispose();
+            }
+        }
+
         /// <summary>Somebody who wants to know who joins and leaves has a fault: the player still gets their body, and it still goes with them.</summary>
         [UnityTest]
         public IEnumerator AFaultAsTheyJoinOrLeaveStaysThere()

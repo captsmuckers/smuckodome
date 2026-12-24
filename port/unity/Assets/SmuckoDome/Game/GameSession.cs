@@ -110,6 +110,8 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnServer<PrematchAskMsg>((pid, m) => PrematchN?.Ask(pid, m.What)));
                 _subs.Add(net.OnServer<EndAskMsg>((pid, m) => EndRequest(pid)));
                 _subs.Add(net.OnServer<VoteMsg>((pid, m) => VoteIn?.Invoke(pid, m)));
+                if (net is FishNetFacade fn)
+                    fn.Lost += OnLost;
                 _roster.PlayerJoined += OnPlayerJoined;
                 _roster.PlayerLeft += OnPlayerLeft;
                 _roster.LookChanged += OnLookChanged;
@@ -210,6 +212,8 @@ namespace SmuckoDome.Game
             for (int i = 0; i < _subs.Count; i++)
                 _subs[i].Dispose();
             _subs.Clear();
+            if (_net is FishNetFacade fn)
+                fn.Lost -= OnLost;
             _roster.PlayerJoined -= OnPlayerJoined;
             _roster.PlayerLeft -= OnPlayerLeft;
             _roster.LookChanged -= OnLookChanged;
@@ -1072,6 +1076,21 @@ namespace SmuckoDome.Game
                 _net.ToPeer(pid, new ModeHudMsg { H = LastHud }, Delivery.Reliable);
         }
 
+        /// <summary>When each player was last told that something they asked for came to nothing.</summary>
+        readonly Dictionary<int, double> _lostTold = new Dictionary<int, double>();
+
+        /// <summary>Server: what a player asked for came to nothing (FishNetFacade.Lost): their own game can't know, so they're told, once in ten seconds.</summary>
+        void OnLost(int pid, FishNetFacade.Loss why)
+        {
+            double now = StepClock.Elapsed.TotalSeconds;
+            if (_lostTold.TryGetValue(pid, out double t) && now - t < 10.0)
+                return;
+            _lostTold[pid] = now;
+            AnnounceTo(pid, why == FishNetFacade.Loss.TooLong ? "That was too much to send in one go, so the host didn't get it."
+                : why == FishNetFacade.Loss.TooMany ? "That was too fast for the host. Wait a moment, then try again."
+                : "Something went wrong on the host's side and your last action didn't count. Please try again.", false);
+        }
+
         /// <summary>game.gd:342-349 _on_player_left.</summary>
         void OnPlayerLeft(int pid)
         {
@@ -1081,6 +1100,7 @@ namespace SmuckoDome.Game
             _queues.Remove(pid);
             _catchUp.Remove(pid);
             _steps.Remove(pid);
+            _lostTold.Remove(pid);
             if (Mode != null && State != "results")
                 Mode.OnPlayerLeft(pid);
         }
