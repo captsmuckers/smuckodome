@@ -329,7 +329,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Shown(q, seen);
                         if (!seen)
                             continue;
-                        float a = Mathf.Repeat(Hs(k, 1, 9506) + now * 0.85f, 1f), w = k * 2.4f, rr = (0.25f + 1.3f * a * a) * (float)Math.Max(0.4, f);
+                        float a = Mathf.Repeat(Hs(k, 1, 9506) + now * 0.5f, 1f), w = k * 2.4f, rr = (0.25f + 1.3f * a * a) * (float)Math.Max(0.4, f);
                         q.transform.localPosition = L(p) + new Vector3(Mathf.Cos(w) * rr, 0.3f + 8.5f * a * (float)Math.Max(0.22, f), Mathf.Sin(w) * rr);
                         q.transform.localScale = Vector3.one * (0.55f + 1.4f * a) * (float)Math.Max(0.6, f);
                         SoftPuff.Face(q.transform, k * 47f + now * 12f);

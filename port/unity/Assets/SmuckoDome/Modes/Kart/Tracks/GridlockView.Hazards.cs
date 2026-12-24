@@ -475,7 +475,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         o.Bits[0].localRotation = Along(p - o.From) * Quaternion.Euler(0, 0, jolt * 7f);
                     Jet(o, 1, now, warn ? Math.Max(0.12 * u, f) : f, (k, tm) =>
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8411) + tm * 1.7f, 1f);
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8411) + tm * 0.5f, 1f);
                         var q = Vector3.Lerp(src, new Vector3((RockMesh.Hash(k, 2, 8411) - 0.5f) * 1.9f * a, 0.15f, (RockMesh.Hash(k, 3, 8411) - 0.5f) * 1.9f * a), a * (float)Math.Max(0.25, f));
                         q.y += 4f * a * (1f - a) * (h.Id == "pipe" ? 0.35f : 1.1f);
                         return (q, 0.2f + 0.1f * a);

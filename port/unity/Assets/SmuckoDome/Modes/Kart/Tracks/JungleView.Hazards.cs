@@ -359,7 +359,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var to = L(end, 0.7);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7471) + now * 1.9f, 1f), side = (Hs(k, 2, 7471) - 0.5f) * 2f, w = warn ? 0.16f : a;
+                        float a = Mathf.Repeat(Hs(k, 1, 7471) + now * 0.5f, 1f), side = (Hs(k, 2, 7471) - 0.5f) * 2f, w = warn ? 0.16f : a;
                         var at = Vector3.Lerp(o.From, to, warn ? 0.05f * a : a);
                         at += (U(h.Dir) - U(Vec2.Zero)) * (side * 1.05f * w * (float)h.HalfL) + Vector3.up * (0.9f * w * (1f - w) + 0.5f * Hs(k, 3, 7471) * w);
                         Puff(o, k, on && f > 0.02f || warn && k < 7, a, at, (warn ? 0.35f + 0.6f * (float)u : (0.7f + 2.0f * a) * f), k * 40f + now * 90f, on ? 0.9f : 0.7f);
@@ -390,7 +390,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     q.Hind!.localRotation = Quaternion.Euler(-20f * (float)up, 30f * Mathf.Sin(Beat(b, now, on ? 11f : 6f)), 0);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7472) + now * 1.4f, 1f), w = k * 2.4f;
+                        float a = Mathf.Repeat(Hs(k, 1, 7472) + now * 0.5f, 1f), w = k * 2.4f;
                         Puff(o, k, on || warn && k < 5, a, O(at + V(Math.Cos(w), Math.Sin(w)) * (1.2f + 0.9f * a), 0.1 + (on ? 0.8 : 0.3) * a * (1f - a) * 3f), (on ? 0.55f : 0.4f) * (0.6f + a), w * 57f, on ? 0.7f : 0.5f);
                     }
                     break;
@@ -405,7 +405,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var from = U(p + V(0, 5.8), 7.5);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7473) + now * 1.5f, 1f), w = k * 2.4f, r = (float)h.R * 0.75f * Mathf.Sqrt(Hs(k, 2, 7473));
+                        float a = Mathf.Repeat(Hs(k, 1, 7473) + now * 0.5f, 1f), w = k * 2.4f, r = (float)h.R * 0.75f * Mathf.Sqrt(Hs(k, 2, 7473));
                         var to = L(p + V(Math.Cos(w) * r, Math.Sin(w) * r), 0.3);
                         Puff(o, k, on || warn && k < 9, a, Vector3.Lerp(from, to, warn ? a * 0.35f : a) + Vector3.up * (2.4f * a * (1f - a)), 0.7f + 1.0f * a, w * 57f, on ? 1f : 0.6f);
                     }
@@ -539,7 +539,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7480) + now * 1.6f, 1f);
+                        float a = Mathf.Repeat(Hs(k, 1, 7480) + now * 0.5f, 1f);
                         Puff(o, k, there, a, O(at + d * 1.2f + new Vec2(-d.Y, d.X) * (2.2f * (Hs(k, 2, 7480) - 0.5f)), 0.2 + 0.5 * a), 0.7f + 0.7f * a, k * 60f, 0.8f);
                     }
                     break;
@@ -554,7 +554,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var edge = OnRoad(p) + o.Out * 7.5f;
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7481) + now * 1.1f, 1f);
+                        float a = Mathf.Repeat(Hs(k, 1, 7481) + now * 0.5f, 1f);
                         var c = Vec2.Lerp(edge, p - o.Out * (float)(h.HalfW * 0.8), a) + h.Dir * (float)(h.HalfL * 1.8 * (Hs(k, 2, 7481) - 0.5));
                         Puff(o, k, on || warn && k < 5, a, L(c, 0.25 + 2.6 * a * (1.0 - a) * (on ? 1.0 : 0.3)), 0.9f + 0.7f * a, k * 50f, 0.8f);
                     }

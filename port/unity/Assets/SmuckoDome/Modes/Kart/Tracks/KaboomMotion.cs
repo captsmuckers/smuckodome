@@ -35,7 +35,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public static double Since(KartHazard h, double t)
         {
             double c = Into(h, t);
-            return c < 0.0 ? 999.0 : c - h.Warn - h.On;
+            return c < 0.0 ? 999.0 : c - (h.Warn + h.On);   // (as At reckons it, or there's one picture between "on" and "after" with neither: a blink)
         }
 
         static double Smooth(double a, double b, double x)

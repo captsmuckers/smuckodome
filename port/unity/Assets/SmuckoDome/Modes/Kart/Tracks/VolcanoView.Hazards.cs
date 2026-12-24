@@ -361,7 +361,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int i = 0; i < f.Spray.Length; i++)
             {
                 var p = f.Spray[i];
-                float q = Mathf.Repeat((float)t * 1.0f + KaboomMotion.H(i, 11), 1f);
+                float q = Mathf.Repeat((float)t * 0.45f + KaboomMotion.H(i, 11), 1f);
                 p.Show(on);
                 if (!on)
                     continue;
@@ -442,7 +442,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int i = 0; i < r.Dust.Length; i++)
             {
                 var p = r.Dust[i];
-                float f = Mathf.Repeat((float)t * 1.3f + KaboomMotion.H(i, 21), 1f);
+                float f = Mathf.Repeat((float)t * 0.5f + KaboomMotion.H(i, 21), 1f);
                 float puff = Mathf.Sin(f * Mathf.PI);
                 p.Show(warn || on || crash);
                 SoftPuff.Face(p.G.transform, i * 47f + (float)t * 25f);
@@ -757,7 +757,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 // it spits a little all the time; in the eruption it rains round the column (into the lake)
                 float h1 = KaboomMotion.H(i, 51), h2 = KaboomMotion.H(i, 52);
                 bool idle = i < 7;
-                float life = idle ? 1.5f + 2.2f * h1 : 1.5f + 0.5f * h1;
+                float life = idle ? 2.4f + 2.2f * h1 : 2.3f + 0.5f * h1;
                 float f = Mathf.Repeat((float)t / life + h2, 1f);
                 bool on = idle || j > 0.3f;
                 _drops[i].Show(on && f < 0.95f);
