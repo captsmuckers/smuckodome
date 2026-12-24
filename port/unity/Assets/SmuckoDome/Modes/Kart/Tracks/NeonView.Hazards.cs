@@ -457,12 +457,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var p = h.Pos(t);
             bool fixedMark = !(h.R > 0.0 && h.A == h.B);
             float mark = Calm.Mark(h, t), hit = Calm.Hit(h, t);
+            if (bug)   // (one a step, every nine tenths of a second: its ring goes along with it, steady, it isn't lit anew at each)
+                (mark, hit) = (0.85f * Calm.Level(o, 1f), 0f);
             if (o.Mark != null)
             {
                 Shown(o.Mark, mark > 0.01f);
                 if (mark > 0.01f)
                 {
-                    if ((warn || on) && !fixedMark)
+                    if (bug)
+                        o.Mark.transform.localPosition = U(NeonMotion.Hopper(h, t).P, o.Y + 0.1);
+                    else if ((warn || on) && !fixedMark)
                         o.Mark.transform.localPosition = U(p, o.Y + 0.1);
                     _mpb.Clear();
                     _mpb.SetColor(EmitId, Color.Lerp(WarnC, HitC, hit) * mark);

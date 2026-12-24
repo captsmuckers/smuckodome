@@ -97,7 +97,7 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>A hazard's mark on the road: up as its warning starts, steady, a little stronger while it hits, out softly after. 0..1.</summary>
         public static float Mark(KartHazard h, double t)
         {
-            double c = KaboomMotion.Into(h, t), over = c - h.Warn - h.On;
+            double c = KaboomMotion.Into(h, t), over = c - (h.Warn + h.On);
             if (c < 0.0)
                 return 0f;
             // (one that stays in its place and comes round again soon never goes out in between: it stands there faintly, so each round changes it gently)

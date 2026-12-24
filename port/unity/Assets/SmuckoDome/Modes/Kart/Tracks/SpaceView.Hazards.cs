@@ -591,7 +591,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Shown(r, seen);
                         if (!seen)
                             continue;
-                        float f = Mathf.Repeat(Hs(k, 1, 9821) + now * 1.5f, 1f), a = k * 2.399f;
+                        float f = Mathf.Repeat(Hs(k, 1, 9821) + now * 0.5f, 1f), a = k * 2.399f;
                         r.transform.localPosition = U(p + V(Math.Cos(a), Math.Sin(a)) * (1.5f + 4.5f * f), 0.5 + 0.5 * f);
                         r.transform.localScale = Vector3.one * (0.5f + 1.1f * f);
                         SoftPuff.Face(r.transform, k * 40f);
@@ -698,7 +698,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Shown(r, on);
                         if (!on)
                             continue;
-                        float f = Mathf.Repeat(Hs(k, 1, 9823) + now * 0.9f, 1f);
+                        float f = Mathf.Repeat(Hs(k, 1, 9823) + now * 0.5f, 1f);
                         var way = new Vector3(Hs(k, 2, 9823) - 0.5f, 0.5f * Hs(k, 3, 9823), Hs(k, 4, 9823) - 0.5f) * 3f;
                         r.transform.localPosition = L(at, 0.2) + way * f + Vector3.down * f * f * 0.6f;
                         SoftPuff.Lay(r.transform, Root.TransformVector(way), 0.04f, 0.3f);
@@ -815,7 +815,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Shown(r, pf);
                     if (!pf)
                         continue;
-                    float g = Mathf.Repeat(Hs(k2, 1, 9829) + now * 1.4f, 1f);
+                    float g = Mathf.Repeat(Hs(k2, 1, 9829) + now * 0.5f, 1f);
                     r.transform.localPosition = at + face * new Vector3((Hs(k2, 2, 9829) - 0.5f) * 2.4f, (Hs(k2, 3, 9829) - 0.5f) * 2.4f, 0.2f + 1.6f * g);
                     r.transform.localScale = Vector3.one * (0.25f + 0.5f * g);
                     SoftPuff.Face(r.transform, k2 * 60f);

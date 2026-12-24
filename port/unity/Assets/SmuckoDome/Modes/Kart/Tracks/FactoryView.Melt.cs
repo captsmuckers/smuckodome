@@ -135,7 +135,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     LavaOf(r, Mathf.Min(1f, _melt * 1.1f), 2.1f);
             }
             _crust.SetFloat(GlowId, 1.35f + 0.9f * _melt + 0.15f * Mathf.Sin(now * 1.4f));
-            _hot.SetColor(EmitId, new Color(3f, 1.15f, 0.25f) * (1f + 0.6f * _melt + 0.04f * Mathf.Sin(now * 0.9f)));
+            _hot.SetColor(EmitId, new Color(3f, 1.15f, 0.25f) * (1f + 0.25f * _melt + 0.04f * Mathf.Sin(now * 0.9f)));
             foreach (var (l, i, ph) in _fires)
                 l.intensity = i * (0.9f + 0.05f * Mathf.Sin(now * 1.1f + ph) + _melt * 0.7f);
             foreach (var (l, i) in _lamps)
