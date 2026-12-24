@@ -185,7 +185,7 @@ namespace SmuckoDome.Game.World
             bool here = false;
             foreach (var l in _live)   // (hits in a row are one soft cloud, not a flicker of them)
                 here |= l.Go != null && l.Fx == fx && Time.time - l.Born < FxLimit.Fresh && (l.Go.transform.position - pos).sqrMagnitude < NearSq;
-            var cam = Camera.main;
+            var cam = UnityEngine.Camera.main;
             var view = cam == null ? FxView.Near : FxLimit.View(pos, cam.transform.position, cam.transform.forward);
             return limit.Next(view, here, _live.Count < MaxLive, Time.time);
         }
