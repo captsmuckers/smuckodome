@@ -452,7 +452,7 @@ namespace SmuckoDome.Core.Net
                 case 5:
                 {
                     int count = Count(1);
-                    var list = new List<object?>(count);
+                    var list = new List<object?>(Math.Min(count, 16));   // (it grows as they come: a count is only a claim, and each level inside has its own)
                     Down();
                     for (int i = 0; i < count; i++)
                         list.Add(Var());
