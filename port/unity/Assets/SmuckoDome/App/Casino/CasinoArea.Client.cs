@@ -36,7 +36,7 @@ namespace SmuckoDome.App.Lobby
         double _holdT = -1.0;
         int _loadIn = -1;
         Casino? _dying;
-        double _dyingT, _readyT, _visT, _chaseT;
+        double _dyingT, _readyT, _visT;
         bool _yardOff;
         /// <summary>Client: casinos built / freed on this peer, the last build's time (labs).</summary>
         public int Loads, Unloads, ReadySends;
@@ -276,17 +276,15 @@ namespace SmuckoDome.App.Lobby
                 }
             }
             if (FadeAlpha > 0.0)
-                FadeAlpha = Math.Max(0.0, FadeAlpha - dt * 2.5);
+                FadeAlpha = Math.Max(0.0, FadeAlpha - dt * 1.4);
         }
 
-        /// <summary>casino_area.gd:748-755 _marquee: the chaser bulbs and the blinking arrow.</summary>
+        /// <summary>casino_area.gd:748-755 _marquee: the bulbs round the sign, all steadily lit (the owner's safety rule).</summary>
         void Marquee(double dt)
         {
-            _chaseT += dt;
-            int k = (int)(_chaseT * 8.0);
-            for (int i = 0; i < Chasers.Count; i++)
-                if (Chasers[i] != null)
-                    Chasers[i].SetActive((i + k) % 3 != 0);
+            foreach (var b in Chasers)
+                if (b != null && !b.activeSelf)
+                    b.SetActive(true);
         }
 
         /// <summary>casino_area.gd:759-766 led_text: the doors' LED for me: OPEN, or 86'D and how long (the server's

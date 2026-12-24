@@ -73,7 +73,7 @@ namespace SmuckoDome.App.Lobby
 
         void Update()
         {
-            _k = Mathf.MoveTowards(_k, Lit ? 1f : 0f, Time.deltaTime * 8f);
+            _k = Mathf.MoveTowards(_k, Lit ? 1f : 0f, Time.deltaTime / 0.6f);
             _light.enabled = _k > 0f;
             _light.intensity = _energy * _k;
         }
