@@ -187,7 +187,8 @@ namespace SmuckoDome.Tests.PlayMode
             using var one = Join("One", port, null, r => r.LocalBot = true);
             yield return Until(() => In(srv, one), "in");
             Assert.IsFalse(srv.Roster.Players[one.Net.MyId].Bot, "a player like any other");
-            StringAssert.Contains("127.0.0.1", srv.Net.AddressOf(one.Net.MyId), "(where a connection comes from can be told: KickNet.Home)");
+            Assert.IsTrue(System.Net.IPAddress.TryParse(srv.Net.AddressOf(one.Net.MyId), out var from) && System.Net.IPAddress.IsLoopback(from),
+                "(where a connection comes from can be told, as an address with nothing behind it: KickNet.Home)");
             srv.Roster.AllowBots = true;
             using var two = Join("Two", port, null, r => r.LocalBot = true);
             using var three = Join("Three", port);
@@ -229,7 +230,9 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("203.0.113.7", KickNet.Home("::ffff:203.0.113.7"));
             Assert.AreEqual(KickNet.Home("2001:db8:1:2:aaaa::1"), KickNet.Home("2001:db8:1:2:bbbb::9"), "one home, another day");
             Assert.AreNotEqual(KickNet.Home("2001:db8:1:2::1"), KickNet.Home("2001:db8:1:3::1"));
-            foreach (var none in new[] { "127.0.0.1", "::1", "::ffff:127.0.0.1", "", "somewhere" })
+            Assert.AreEqual("172.32.0.1", KickNet.Home("172.32.0.1"));
+            Assert.AreEqual("192.169.0.1", KickNet.Home("192.169.0.1"));
+            foreach (var none in new[] { "127.0.0.1", "::1", "::ffff:127.0.0.1", "", "somewhere", "10.1.2.3", "172.17.0.1", "172.31.0.9", "192.168.1.20", "::ffff:192.168.1.20", "fd00::5", "fe80::1%3" })
                 Assert.AreEqual("", KickNet.Home(none), none);
         }
 
@@ -248,7 +251,7 @@ namespace SmuckoDome.Tests.PlayMode
             var W = srv.Session.Wallets.Wallets;
             var all = new List<SessionPeer>();
             // name: who they say they are; machine: whose computer (its wallet); from: their home. In, or refused?
-            IEnumerator Try(string name, string machine, string from, bool ok, string what)
+            IEnumerator Try(string name, string machine, string from, bool ok, string what, string why = "You were removed from this server. You can rejoin in 5 minutes")
             {
                 next = from;
                 var c = Join(machine, port, null, r => r.LocalName = name);
@@ -259,7 +262,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(ok, c.Roster.Rejected == "", what + ": " + c.Roster.Rejected);
                 if (!ok)
                 {
-                    StringAssert.StartsWith("You were removed from this server. You can rejoin in 5 minutes", c.Roster.Rejected);
+                    StringAssert.StartsWith(why, c.Roster.Rejected);
                     Assert.AreEqual(was + 1, k.Refused.Count);
                     yield return Until(() => !In(srv, c), what + ": gone");
                 }
@@ -276,7 +279,7 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return Try("Ann", "pc2", "198.51.100.2", true, "somebody else");
                 yield return Kick(all[0]);
                 yield return Try("rude", "pc3", "198.51.100.3", false, "the name");
-                yield return Try("Nice", "pc4", "198.51.100.1", false, "the home, another name and computer");
+                yield return Try("Nice", "pc4", "198.51.100.1", false, "the home, another name and computer", "Somebody on your network was removed a moment ago. You can join in 90 seconds.");
                 yield return Try("Nice", "pc1", "198.51.100.4", false, "the computer, another name and network");
                 yield return Try("Cat", "pc5", "198.51.100.5", true, "a friend from elsewhere");
 
@@ -294,8 +297,23 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return Kick(all[all.Count - 1]);
                 yield return Try("Nel", "pc9", "", true, "another by tunnel");
 
+                // the sister was here before and isn't now, and it's the brother who is kicked: she may come all the same
                 now += KickNet.BanTime + 1;
+                yield return Try("Bro", "pc7", "198.51.100.6", true, "the brother, five minutes later");
+                var bro = all[all.Count - 1];
+                var sis = all.FindLast(c => c != bro && In(srv, c) && home[c.Net.MyId] == "198.51.100.6")!;
+                int sp = sis.Net.MyId;
+                sis.Node.Stop();
+                yield return Until(() => !srv.Roster.Players.ContainsKey(sp), "the sister goes");
+                yield return Kick(bro);
+                yield return Try("Sis", "pc6", "198.51.100.6", true, "the sister, a moment after her brother's kick");
+
+                // somebody never seen from the kicked one's home waits a minute and a half, not five
                 yield return Try("Rude", "pc1", "198.51.100.1", true, "five minutes later");
+                yield return Kick(all[all.Count - 1]);
+                now += KickNet.HomeBanTime + 1;
+                yield return Try("Mum", "pc10", "198.51.100.1", true, "from the same home, later");
+                yield return Try("Rude", "pc11", "198.51.100.9", false, "and the name is still shut", "You were removed from this server. You can rejoin in 4 minutes");
             }
             finally
             {

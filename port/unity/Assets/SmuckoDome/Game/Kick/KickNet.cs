@@ -33,13 +33,16 @@ namespace SmuckoDome.Game.Kick
     ///   (everyone but the target; bots don't vote) say yes within VOTE_TIME; it fails as soon as it can't pass, or when
     ///   the time runs out. One vote at a time; each starter waits COOLDOWN before another; it needs MIN_VOTERS.
     /// - A kicked player is told why, dropped, and can't come back for BAN_TIME: not under that name, not from that home
-    ///   (<see cref="Home"/>), not with that wallet. (A connection's number says nothing: it's new each time.) What they share with
-    ///   somebody who is still here (two in one home) isn't held against them: that would shut out the other when their connection drops.
+    ///   (<see cref="Home"/>; <see cref="HomeBanTime"/> only), not with that wallet. (A connection's number says nothing: it's new each time.)
+    ///   What they share with somebody who is still here isn't held against them: that would shut out the other when their connection drops.
+    ///   Nor is a home two players had in common at any time this evening (<see cref="Shared"/>). Somebody whose game crashed isn't banned at all.
     /// Everything is decided on the server; clients only ask and draw the state it sends (twice a second while a vote runs).
     /// </summary>
     public sealed class KickNet : IDisposable
     {
         public const double BanTime = 300.0, Cooldown = 90.0;
+        /// <summary>A home is shut for less long than a name or a wallet: long enough for an angry reconnect, and others may live there.</summary>
+        public const double HomeBanTime = 90.0;
         public const int MinVoters = 2;
         /// <summary>kick.gd vote_time (tests shorten it).</summary>
         public double VoteTime = 30.0;
@@ -57,6 +60,8 @@ namespace SmuckoDome.Game.Kick
         public readonly Dictionary<string, double> Bans = new Dictionary<string, double>();
         /// <summary>Server: a peer's home ("" = can't be told; tests set it).</summary>
         public Func<int, string> HomeOf;
+        /// <summary>Server: homes that two players had at the same time since the start: brothers and sisters, a hostel, a tunnel. Never shut.</summary>
+        public readonly HashSet<string> Shared = new HashSet<string>();
         /// <summary>Names turned away by a ban (tests).</summary>
         public readonly List<string> Refused = new List<string>();
         readonly Dictionary<int, double> _cool = new Dictionary<int, double>();
@@ -100,6 +105,7 @@ namespace SmuckoDome.Game.Kick
                 }));
                 roster.BanReason = BanReason;
                 s.Wallets.Turned = WalletTurned;
+                roster.PlayerJoined += OnJoined;
                 roster.PlayerLeft += OnLeft;
             }
             else
@@ -110,12 +116,23 @@ namespace SmuckoDome.Game.Kick
         {
             foreach (var x in _subs) x.Dispose();
             _subs.Clear();
+            _ro.PlayerJoined -= OnJoined;
             _ro.PlayerLeft -= OnLeft;
             if (_ro.BanReason == BanReason)
                 _ro.BanReason = null;
         }
 
         void OnLeft(int pid) => Check();
+
+        void OnJoined(int pid)
+        {
+            string home = HomeOf(pid);
+            if (home == "")
+                return;
+            foreach (var kv in _ro.Players)
+                if (kv.Key != pid && HomeOf(kv.Key) == home)
+                    Shared.Add(home);
+        }
 
         // ------------------------------------------------------------------ bans
 
@@ -126,9 +143,14 @@ namespace SmuckoDome.Game.Kick
             foreach (var k in new List<string>(Bans.Keys))
                 if (Bans[k] <= now)
                     Bans.Remove(k);
+            if (Bans.TryGetValue("name:" + pname.Trim().ToLowerInvariant(), out var a))
+                return Turn(pname, a, now);
             string home = Bans.Count > 0 ? HomeOf(pid) : "";
-            return Turn(pname, Math.Max(Bans.TryGetValue("name:" + pname.Trim().ToLowerInvariant(), out var a) ? a : 0.0,
-                home != "" && Bans.TryGetValue("home:" + home, out var b) ? b : 0.0), now);
+            if (home == "" || !Bans.TryGetValue("home:" + home, out var b))
+                return "";
+            Refused.Add(pname);   // (perhaps somebody else from there: no blame, and not long)
+            long secs = (long)Math.Ceiling(b - now);
+            return GdFormat.F("Somebody on your network was removed a moment ago. You can join in %d second%s.", secs, secs == 1 ? "" : "s");
         }
 
         /// <summary>The wallet a player opened is a kicked one's: they are back under another name.</summary>
@@ -158,8 +180,8 @@ namespace SmuckoDome.Game.Kick
                 if (key != "" && WalletKey(kv.Key) == key)
                     key = "";
             }
-            if (home != "")
-                Bans["home:" + home] = until;
+            if (home != "" && !Shared.Contains(home))
+                Bans["home:" + home] = Clock() + HomeBanTime;
             if (key != "")
                 Bans["wallet:" + key] = until;
         }
@@ -167,7 +189,7 @@ namespace SmuckoDome.Game.Kick
         string WalletKey(int pid) => _s.Wallets.Wallets.TryGetValue(pid, out var w) ? w.Key : "";
 
         /// <summary>The home an address belongs to: an IPv4 address, or the first half of an IPv6 one (the rest changes from day to day). "" for this very
-        /// computer: friends who come through a tunnel all seem to be here.</summary>
+        /// computer or one in our own network: friends who come through a tunnel or a proxy there all seem to be it.</summary>
         public static string Home(string address)
         {
             if (!System.Net.IPAddress.TryParse(address, out var a))
@@ -177,6 +199,9 @@ namespace SmuckoDome.Game.Kick
             if (System.Net.IPAddress.IsLoopback(a))
                 return "";
             var b = a.GetAddressBytes();
+            if (b.Length == 4 ? b[0] == 10 || b[0] == 172 && (b[1] & 0xF0) == 16 || b[0] == 192 && b[1] == 168
+                : (b[0] & 0xFE) == 0xFC || b[0] == 0xFE && (b[1] & 0xC0) == 0x80)
+                return "";
             return b.Length == 4 ? a.ToString() : BitConverter.ToString(b, 0, 8);
         }
 
