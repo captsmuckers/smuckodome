@@ -110,6 +110,8 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnServer<PrematchAskMsg>((pid, m) => PrematchN?.Ask(pid, m.What)));
                 _subs.Add(net.OnServer<EndAskMsg>((pid, m) => EndRequest(pid)));
                 _subs.Add(net.OnServer<VoteMsg>((pid, m) => VoteIn?.Invoke(pid, m)));
+                if (net is FishNetFacade fn)
+                    fn.Lost += OnLost;
                 _roster.PlayerJoined += OnPlayerJoined;
                 _roster.PlayerLeft += OnPlayerLeft;
                 _roster.LookChanged += OnLookChanged;
@@ -210,6 +212,8 @@ namespace SmuckoDome.Game
             for (int i = 0; i < _subs.Count; i++)
                 _subs[i].Dispose();
             _subs.Clear();
+            if (_net is FishNetFacade fn)
+                fn.Lost -= OnLost;
             _roster.PlayerJoined -= OnPlayerJoined;
             _roster.PlayerLeft -= OnPlayerLeft;
             _roster.LookChanged -= OnLookChanged;
@@ -746,7 +750,9 @@ namespace SmuckoDome.Game
         public ServerInputQueue? InputQueueOf(int pid) => _queues.TryGetValue(pid, out var q) ? q : null;
 
         /// <summary>The last input the server applied for pid (OwnStateMsg.LastSeq).</summary>
-        public uint LastApplied(int pid) => _queues.TryGetValue(pid, out var q) ? q.LastApplied : 0;
+        public uint LastApplied(int pid) =>
+            _catchUp.TryGetValue(pid, out var cu) && cu.Count > 0 ? cu[0].Seq - 1   // (inputs still held back: taken out of the queue, not stepped yet)
+            : _queues.TryGetValue(pid, out var q) ? q.LastApplied : 0;
 
         /// <summary>Server: a kinematic body's state after this tick, to its owner only (unreliable).</summary>
         public void SendOwnState(int pid, in PlayerMoveState st, bool suspended)
@@ -1072,6 +1078,21 @@ namespace SmuckoDome.Game
                 _net.ToPeer(pid, new ModeHudMsg { H = LastHud }, Delivery.Reliable);
         }
 
+        /// <summary>When each player was last told that something they asked for came to nothing.</summary>
+        readonly Dictionary<int, double> _lostTold = new Dictionary<int, double>();
+
+        /// <summary>Server: what a player asked for came to nothing (FishNetFacade.Lost): their own game can't know, so they're told, once in ten seconds.</summary>
+        void OnLost(int pid, FishNetFacade.Loss why)
+        {
+            double now = StepClock.Elapsed.TotalSeconds;
+            if (_lostTold.TryGetValue(pid, out double t) && now - t < 10.0)
+                return;
+            _lostTold[pid] = now;
+            AnnounceTo(pid, why == FishNetFacade.Loss.TooLong ? "That was too much to send in one go, so the host didn't get it."
+                : why == FishNetFacade.Loss.TooMany ? "That was too fast for the host. Wait a moment, then try again."
+                : "Something went wrong on the host's side and your last action didn't count. Please try again.", false);
+        }
+
         /// <summary>game.gd:342-349 _on_player_left.</summary>
         void OnPlayerLeft(int pid)
         {
@@ -1081,6 +1102,8 @@ namespace SmuckoDome.Game
             _queues.Remove(pid);
             _catchUp.Remove(pid);
             _steps.Remove(pid);
+            _lostTold.Remove(pid);
+            FreshInputs.Remove(pid);
             if (Mode != null && State != "results")
                 Mode.OnPlayerLeft(pid);
         }

@@ -50,6 +50,15 @@ namespace SmuckoDome.Core.Tests.Net
         }
 
         [Test]
+        public void ASlowerOneForWhatCostsTheHostMore()
+        {
+            var b = new SendBudget(5, 40);
+            for (int i = 0; i < 40; i++) Assert.IsTrue(b.Take(10, 0), "somebody trying on everything there is");
+            Assert.IsFalse(b.Take(10, 0));
+            for (int i = 0; i < 600; i++) Assert.IsTrue(b.Take(10, 1 + i / 5.0), "five a second for two minutes");
+        }
+
+        [Test]
         public void ManyMessagesPassAndAFloodDoesNot()
         {
             var b = new SendBudget();

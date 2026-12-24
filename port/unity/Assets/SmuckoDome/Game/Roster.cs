@@ -98,6 +98,7 @@ namespace SmuckoDome.Game
         public Roster(INetFacade net)
         {
             _net = net;
+            SilentFor = id => _net is FishNetFacade f ? f.SilentFor(id) : 0.0;
         }
 
         /// <summary>The roster's messages; call on every process before connecting (with every other Register).</summary>
@@ -117,7 +118,7 @@ namespace SmuckoDome.Game
             Dedicated = dedicated;
             audienceSink?.Invoke(() => _audience);
             if (_net is FishNetFacade fn)
-                fn.Joined = Players.ContainsKey;
+                fn.Joined = id => Players.ContainsKey(id) && !(_kicks.Count > 0 && _kicks.Exists(k => k.Pid == id));   // (not in their last second after a kick)
             _subs.Add(_net.OnServer<RegisterMsg>(OnRegister));
             _subs.Add(_net.OnServer<SetLookMsg>((pid, m) => ChangeLook(pid, m.Look)));
             _net.PeerDisconnected += OnPeerDisconnected;
@@ -200,11 +201,16 @@ namespace SmuckoDome.Game
             int n = 2;
             while (NameTaken(pname))
             {
-                pname = GdFormat.F("%s %d", GdStrings.Substr(bas, 0, 13), n);
+                pname = GdFormat.F("%s %d", Chat.ChatNet.Cut(bas, 13), n);
                 n += 1;
             }
             AddPlayer(id, pname, m.Bot && AllowBots);
         }
+
+        /// <summary>Server: how long nothing has come from a player (seconds; tests set it).</summary>
+        public Func<int, double> SilentFor;
+        /// <summary>Server: nothing has come from them for a while: their game crashed or their line is down, and only their body still stands here.</summary>
+        public bool OutOfTouch(int id) => SilentFor(id) > 3.0;
 
         /// <summary>Server: kick.gd's ban check at register (name, peer -&gt; why not, "" = they may join).</summary>
         public Func<string, int, string>? BanReason;
@@ -230,7 +236,7 @@ namespace SmuckoDome.Game
         /// <summary>A name as everyone gets to see it: chat's clean-up (one line, no hidden marks) and no angle brackets, which the screens read as
         /// markup; at most this long. Before anything is logged or answered with it.</summary>
         static string CleanName(string s, int most) =>
-            GdStrings.StripEdges(GdStrings.Substr(GdStrings.StripEdges(Chat.ChatNet.Clean(s.Replace("<", "").Replace(">", ""))), 0, most));
+            GdStrings.StripEdges(Chat.ChatNet.Cut(GdStrings.StripEdges(Chat.ChatNet.Clean(s.Replace("<", "").Replace(">", ""))), most));
 
         /// <summary>net.gd:285-289 _name_taken (case-insensitive).</summary>
         bool NameTaken(string pname)
@@ -253,7 +259,8 @@ namespace SmuckoDome.Game
             _colorI += 1;
             LogLine(GdFormat.F("%s joined (peer %d). %d player(s) online.", pname, id, Players.Count));
             Sync();
-            PlayerJoined?.Invoke(id);
+            if (!Each(PlayerJoined, id) && id != 1)
+                _net.ToPeer(id, new AnnounceMsg { Text = "Something went wrong while you were joining. If you can't play, please leave and join again." }, Delivery.Reliable);
         }
 
         /// <summary>net.gd:313-324 _pick_host.</summary>
@@ -361,7 +368,26 @@ namespace SmuckoDome.Game
             _audience.Remove(id);
             PickHost();
             Sync();
-            PlayerLeft?.Invoke(id);
+            Each(PlayerLeft, id);
+        }
+
+        /// <summary>Everybody who wants to know hears of it, also when one of them has a fault: or the player would be in the room without a body, or
+        /// gone and their body still there. False: one had.</summary>
+        static bool Each(Action<int>? all, int id)
+        {
+            bool ok = true;
+            if (all != null)
+                foreach (Action<int> one in all.GetInvocationList())
+                    try
+                    {
+                        one(id);
+                    }
+                    catch (Exception e)
+                    {
+                        ok = false;
+                        UnityEngine.Debug.LogException(e);
+                    }
+            return ok;
         }
 
         // ------------------------------------------------------------------ client
