@@ -30,7 +30,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _slime.SetFloat("_Smoothness", 0.25f);
             _train = Paint("city_train", new Color(0.62f, 0.66f, 0.7f), 0.6f, 0.55f);
             _seat = Paint("city_seat", new Color(0.9f, 0.42f, 0.1f), 0.4f);
-            _glassLit = Mats.Glowing(new Color(0.5f, 0.6f, 0.62f), new Color(0.75f, 0.95f, 0.95f), "city_train_glass");
+            _glassLit = Mats.Glowing(new Color(0.58f, 0.56f, 0.52f), new Color(0.13f, 0.1f, 0.06f), "city_train_glass");   // (warm and low, near the body's own tone: you ride right beside it, white panes flashed a dozen times a second over half the picture)
             _rail = Paint("city_rail", new Color(0.6f, 0.58f, 0.55f), 0.7f, 0.7f);
         }
 
