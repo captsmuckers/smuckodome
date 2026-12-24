@@ -22,7 +22,6 @@ namespace SmuckoDome.Tests.PlayMode
         static readonly (string Dir, string Why)[] LeftOut =
         {
             ("Modes/Kart/", "calmed on its own branch at the same time: take it in when that's merged"),
-            ("Modes/CritterCourt/", "calmed on its own branch at the same time: take it in when that's merged"),
             ("Modes/Sentai/", "tabled 2026-12-23, can't be started; must be fixed before it comes back (the list is at the top of SentaiMode.cs)"),
         };
 
