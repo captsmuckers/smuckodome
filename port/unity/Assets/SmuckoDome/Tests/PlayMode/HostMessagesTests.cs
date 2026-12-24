@@ -196,6 +196,32 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Greater(Vec3.Distance(was, body.Position), 0.5f, "and then walks on as ever");
         }
 
+        /// <summary>A game whose aim is no number for a while: its player still walks, jumps and is heard (each input message was dropped whole,
+        /// with the two inputs it repeats, for as long as it lasted).</summary>
+        [UnityTest]
+        public IEnumerator AnOddAimStopsNobody()
+        {
+            ushort port = LabPort.At(9);
+            using var srv = SessionPeer.Server(port, true, new PredictModes());
+            srv.Session.RequestMode("predlab");
+            using var cl = Hand("Odd", port, new PredictModes());
+            yield return NetHandshakeTests.Until(() => cl.Net.MyId != 0 && srv.Session.PlayersByPeer.ContainsKey(cl.Net.MyId), 10, "a body");
+            yield return srv.WaitTicks(1.0);
+            var body = srv.Session.PlayersByPeer[cl.Net.MyId];
+            var was = body.Position;
+            var msg = new InputMsg { Count = 1 };
+            for (uint k = 0; k < 60; k++)
+            {
+                msg.Frames[0] = Go(101 + k);
+                msg.Frames[0].Aim = new Vec3(float.NaN, float.NaN, float.NaN);
+                cl.Net.ToServer(msg, Delivery.Reliable);
+                yield return srv.WaitTicks(1.0 / 60);
+            }
+            Assert.Greater(Vec3.Distance(was, body.Position), 2f, "walks all the while");
+            Assert.AreEqual(0, srv.Net.Unreadable);
+            Assert.GreaterOrEqual(srv.Net.NotNumbers, 3 * 50, "and the host knows");
+        }
+
         /// <summary>k inputs a tick for everybody's one: how fast the body walks (m/s), once what was saved up is used.</summary>
         static IEnumerator Speed(ushort port, int k, Action<double> done)
         {

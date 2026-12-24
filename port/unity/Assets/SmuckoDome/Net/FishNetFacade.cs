@@ -354,6 +354,8 @@ namespace SmuckoDome.Net
 
         /// <summary>Messages dropped: from somebody who hasn't joined, too long, too many, unreadable; and faults in handlers.</summary>
         public long FromStrangers, TooLong, TooMany, Unreadable, Faults;
+        /// <summary>Numbers in clients' messages that weren't numbers: read as 0, the message counts.</summary>
+        public long NotNumbers;
 
         bool Let(int pid, ushort id, int bytes)
         {
@@ -436,7 +438,14 @@ namespace SmuckoDome.Net
             }
             try
             {
-                m.Read(new NetReader(body, finite: pid != 0));
+                var r = new NetReader(body, finite: pid != 0);
+                m.Read(r);
+                if (r.NotNumbers > 0)
+                {
+                    NotNumbers += r.NotNumbers;
+                    if (_told.Add((pid, id, "odd")))   // (an honest game sent it: a fault of ours to find)
+                        UnityEngine.Debug.LogWarning("SmuckoDome.Net: message " + id + " from peer " + pid + " has a number that isn't one, read as 0");
+                }
             }
             catch (Exception e)
             {
