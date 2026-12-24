@@ -173,7 +173,7 @@ namespace SmuckoDome.Modes.LunchWars
             bool big = Array.IndexOf(Big, kind) >= 0;
             var go = Prim(PrimitiveType.Sphere, from, Mat(ShotCol(kind)));
             go.transform.localScale = Vector3.one * (big ? 0.36f : 0.18f);
-            _shots.Add(new Shot { Go = go, From = from, To = to, Dur = Math.Max(0.05, dur), Arc = Array.IndexOf(Arc, kind) >= 0, Kind = kind });
+            _shots.Add(new Shot { Go = go, From = from, To = to, Dur = Math.Max(0.3, dur), Arc = Array.IndexOf(Arc, kind) >= 0, Kind = kind });
             foreach (var (ev, size, pitch, along) in ShotSfx(kind, dur))
             {
                 Sounds.Add(ev);
@@ -251,8 +251,8 @@ namespace SmuckoDome.Modes.LunchWars
                 if (s.Go != null)
                 {
                     s.Go.transform.position = p.ToUnity();
-                    if (M.Feel != null && s.Kind != "brick")   // (a short trail: thrown things read as shots, not dots)
-                        M.Feel.Trail(p, ShotCol(s.Kind), Array.IndexOf(Big, s.Kind) >= 0 ? 1.6 : 1.0);
+                    if (M.Feel != null && Array.IndexOf(Big, s.Kind) >= 0)   // (the big ones pull a faint trail; the small ones, dozens at once in a fight, don't)
+                        M.Feel.Trail(p, ShotCol(s.Kind), 1.6);
                 }
                 if (f >= 1.0)
                 {
@@ -267,7 +267,7 @@ namespace SmuckoDome.Modes.LunchWars
             double now = Now;
             foreach (var z in _zones)
                 if (z.Go != null)
-                    z.Mat.color = new Color(z.C.r, z.C.g, z.C.b, z.C.a * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01((float)(now - z.Born) / 0.6f)));
+                    z.Mat.color = new Color(z.C.r, z.C.g, z.C.b, z.C.a * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01((float)(now - z.Born) / 0.6f)) * Mathf.Lerp(0.3f, 1f, Mathf.Clamp01((float)(z.Until - now) / 0.4f)));
             for (int i = _zones.Count - 1; i >= 0; i--)
                 if (now >= _zones[i].Until)
                 {

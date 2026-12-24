@@ -22,4 +22,56 @@ namespace SmuckoDome.Game.World
             return Mathf.SmoothStep(0f, 1f, V);
         }
     }
+
+    /// <summary>
+    /// The same for a thing that has to go when it's told to (a name over somebody who hides, a bottle that has been thrown): it
+    /// fades out at once, and doesn't come back sooner than a second and a half after that.
+    /// </summary>
+    public struct CalmShow
+    {
+        public const float Fade = 0.5f, Rest = 1.5f;
+        /// <summary>How visible it is now, 0..1.</summary>
+        public float V;
+        float _rest;
+        bool _up;
+
+        public float Step(bool on, float dt)
+        {
+            _rest = Mathf.Max(0f, _rest - dt);
+            if (_up && !on)
+                _rest = Rest;
+            _up = on && _rest <= 0f;
+            V = Mathf.MoveTowards(V, _up ? 1f : 0f, dt / Fade);
+            return V;
+        }
+    }
+
+    /// <summary>
+    /// How many effects of a kind may start within some seconds, however much happens at once (many zombies, a fight of ten, a
+    /// row of explosions): single soft ones close together add up to a flicker. What's over the limit isn't drawn; its sound,
+    /// number and damage are there as always.
+    /// </summary>
+    public sealed class CalmBudget
+    {
+        readonly int _most;
+        readonly float _secs;
+        readonly System.Collections.Generic.Queue<float> _at = new System.Collections.Generic.Queue<float>();
+
+        public CalmBudget(int most, float secs = 2f)
+        {
+            _most = most;
+            _secs = secs;
+        }
+
+        /// <summary>May one start now (seconds)? Counts it if so.</summary>
+        public bool Take(float now)
+        {
+            while (_at.Count > 0 && (now - _at.Peek() >= _secs || now < _at.Peek()))
+                _at.Dequeue();
+            if (_at.Count >= _most)
+                return false;
+            _at.Enqueue(now);
+            return true;
+        }
+    }
 }

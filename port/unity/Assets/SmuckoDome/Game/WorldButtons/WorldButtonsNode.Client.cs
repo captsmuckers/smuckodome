@@ -24,6 +24,9 @@ namespace SmuckoDome.Game.WorldButtons
             public double AnimT = -1;
             public float Dip;
             public GameObject? Hl;
+            public bool HlOn;
+            public float HlK;
+            public Material? HlMat;
             public Material[] On = null!, Off = null!;
             public Material Hot = null!;
             public bool Lit = true;
@@ -168,12 +171,7 @@ namespace SmuckoDome.Game.WorldButtons
         {
             if (key == "" || !_looks.TryGetValue(key, out var lk) || lk.Hl == null)
                 return;
-            lk.Hl.SetActive(on);
-            var r = lk.Hl.GetComponent<Renderer>();
-            if (r != null)
-                r.sharedMaterial = lk.Lit ? _hlOn : _hlOff;
-            if (lk.Top != null && lk.On.Length > 1)
-                lk.Top.sharedMaterial = on && lk.Lit ? lk.Hot : (lk.Lit ? lk.On[1] : lk.Off[1]);
+            lk.HlOn = on;   // (HlTick brings it up and away: sweeping the crosshair over a row of buttons doesn't make them blink)
         }
 
         // ------------------------------------------------------------------ presses (world_buttons.gd:640-700)
@@ -233,8 +231,29 @@ namespace SmuckoDome.Game.WorldButtons
             return (float)(-d * (1.0 - f));
         }
 
+        /// <summary>The outlines of the buttons under the crosshair, now and just before: from dark to bright and back, half a
+        /// second each way.</summary>
+        void HlTick(float dt)
+        {
+            foreach (var lk in _looks.Values)
+            {
+                if (lk.Hl == null || (!lk.HlOn && lk.HlK <= 0f))
+                    continue;
+                lk.HlK = Mathf.MoveTowards(lk.HlK, lk.HlOn ? 1f : 0f, dt / 0.5f);
+                bool show = lk.HlK > 0f;
+                if (lk.Hl.activeSelf != show)
+                    lk.Hl.SetActive(show);
+                if (!show || !lk.Hl.TryGetComponent<Renderer>(out var r))
+                    continue;
+                if (lk.HlMat == null)
+                    r.sharedMaterial = lk.HlMat = new Material(_hlOn!);
+                lk.HlMat.color = Color.Lerp(new Color(0.12f, 0.11f, 0.08f), lk.Lit ? _hlOn!.color : _hlOff!.color, lk.HlK);
+            }
+        }
+
         void AnimTick(double dt)
         {
+            HlTick((float)dt);
             foreach (var lk in _looks.Values)
             {
                 if (lk.AnimT < 0 || lk.Cap == null)
@@ -291,7 +310,7 @@ namespace SmuckoDome.Game.WorldButtons
                     if (lk.Mesh != null && lk.Top != null && lk.On.Length > 1)
                     {
                         lk.Mesh.sharedMaterial = lit ? lk.On[0] : lk.Off[0];
-                        lk.Top.sharedMaterial = lit ? (kv.Key == _hover ? lk.Hot : lk.On[1]) : lk.Off[1];
+                        lk.Top.sharedMaterial = lit ? lk.On[1] : lk.Off[1];
                     }
                     if (kv.Key == _hover)
                         ShowHl(kv.Key, true);

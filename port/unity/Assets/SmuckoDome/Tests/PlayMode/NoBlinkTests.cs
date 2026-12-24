@@ -21,7 +21,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>Folders left out, and why.</summary>
         static readonly (string Dir, string Why)[] LeftOut =
         {
-            ("Modes/Kart/", "calmed on its own branch at the same time: take it in when that's merged"),
+            ("Modes/Kart/", "calmed by its own helper on its own branch; this scan finds some 215 lines there, nearly all of them somebody's arms and legs: to be read before it comes in"),
             ("Modes/Sentai/", "tabled 2026-12-23, can't be started; must be fixed before it comes back (the list is at the top of SentaiMode.cs)"),
         };
 
@@ -44,6 +44,11 @@ namespace SmuckoDome.Tests.PlayMode
             ("Game/Entities/Lilith.cs", "Mathf.Sin(_t * 4.2f)", "she nods by two degrees: movement"),
             ("Game/World/PourStream.cs", "Mathf.Sin(t * 90f - since * 3f)", "ripples along a poured drink: t is the place on it, they creep"),
             ("Game/World/FxTable.cs", "Models.Load(\"fx/\"", "the one place the packs' effects come through, calmed there"),
+            ("Modes/CritterCourt/CcAnimalLooks.cs", "Math.Sin(t * 6.0) * 0.6", "wings beat once a second: movement"),
+            ("Modes/CritterCourt/CcAnimalLooks.cs", "Math.Sin(t * 12.0 + i * 1.7)", "legs lift by six centimetres at a walk: movement"),
+            ("Modes/CritterCourt/CcAnimalLooks.cs", "Math.Sin(t * 6.0) * 0.25", "a tail wags once a second: movement"),
+            ("Modes/CritterCourt/CritterCourtMode.Server.cs", "S.Bt % 0.5 < dt", "when the teams are evened out"),
+            ("Modes/CritterCourt/CritterCourtMode.View.cs", "Mathf.Sin(now * 4f + i)", "a golden egg floats up and down by ten centimetres: movement"),
             ("Modes/Deadline/DeadlineMode.Shoot.cs", "(S.Now * 10.0) %", "when a spray's damage is sent; nothing is drawn of it"),
             ("Modes/DrivewayAvalanche/DrivewayAvalancheMode.cs", "(t * 30.0) % 2", "a bot's thumb"),
             ("Modes/DrivewayAvalanche/DrivewayAvalancheMode.cs", "(t * 20.0) % 2", "a bot's thumb"),
@@ -215,6 +220,35 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 if (period <= 1.7)
                     Assert.AreEqual(1f, was, "a quick blink is one steady light, period " + period);
+            }
+        }
+
+        /// <summary>A hundred explosions at once are two within two seconds.</summary>
+        [Test]
+        public void ManyAtOnceDontAddUp()
+        {
+            var b = new CalmBudget(2);
+            var at = new List<float>();
+            for (int i = 0; i < 600; i++)
+                if (b.Take(i / 60f))
+                    at.Add(i / 60f);
+            Assert.GreaterOrEqual(at.Count, 8);
+            for (int i = 2; i < at.Count; i++)
+                Assert.GreaterOrEqual(at[i] - at[i - 2], 1.99f);
+            Assert.IsTrue(FxTable.IsBig("fire_explosion"));
+            Assert.IsFalse(FxTable.IsBig("blood"));
+
+            var s = new CalmShow();
+            float was = 0f, wentAt = -10f;
+            for (int i = 0; i < 1200; i++)
+            {
+                float t = i / 60f, v = s.Step((i / 7) % 2 == 0, 1f / 60f);
+                if (v > was && was == 0f)
+                {
+                    Assert.GreaterOrEqual(t - wentAt, 1.4f, "it doesn't come back at once");
+                    wentAt = t;
+                }
+                was = v;
             }
         }
 

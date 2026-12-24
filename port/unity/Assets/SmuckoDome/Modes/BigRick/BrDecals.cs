@@ -55,7 +55,6 @@ namespace SmuckoDome.Modes.BigRick
                 if (i >= decs.Count)
                 {
                     mk.Visible = false;
-                    Show(mk);
                     continue;
                 }
                 var d = decs[i].D;
@@ -111,38 +110,58 @@ namespace SmuckoDome.Modes.BigRick
                         mk.FillVisible = false;
                         break;
                 }
-                Show(mk);
+                Show(mk, decs[i].D, (float)decs[i].Age);
+            }
+            _done.Clear();
+            foreach (var v in _views)
+                if (!v.Value.Seen)
+                    _done.Add(v.Key);
+                else
+                    v.Value.Seen = false;
+            foreach (var d in _done)
+            {
+                if (_views[d].Node != null)
+                    UnityEngine.Object.Destroy(_views[d].Node);
+                _views.Remove(d);
             }
         }
 
+        /// <summary>The meshes of one mark on the ground: they stay its own for as long as it lies there (they used to be handed on
+        /// down the list whenever one ended, and changed colour with that).</summary>
+        sealed class View { public GameObject Node = null!, Fill = null!; public bool Seen; }
+        readonly Dictionary<BrDecalMsg, View> _views = new Dictionary<BrDecalMsg, View>();
+        readonly List<BrDecalMsg> _done = new List<BrDecalMsg>();
+
         // ------------------------------------------------------------------ drawing (a human client only)
 
-        void Show(Mark mk)
+        void Show(Mark mk, BrDecalMsg d, float age)
         {
             if (!Looks.Draws)
                 return;
-            if (mk.Node == null)
+            if (!_views.TryGetValue(d, out var v))
             {
-                mk.Node = NewMesh("Decal");
-                mk.Node.transform.SetParent(_root, false);
-                mk.Fill = NewMesh("Fill");
-                mk.Fill.transform.SetParent(mk.Node.transform, false);
+                _views[d] = v = new View { Node = NewMesh("Decal"), Fill = NewMesh("Fill") };
+                v.Node.transform.SetParent(_root, false);
+                v.Fill.transform.SetParent(v.Node.transform, false);
             }
-            mk.Node.SetActive(mk.Visible);
-            if (!mk.Visible)
-                return;
+            v.Seen = true;
+            mk.Node = v.Node;
+            mk.Fill = v.Fill;
+            float up = Mathf.Lerp(0.5f, 1f, Mathf.Clamp01(age / 0.5f));   // (there at once, and coming up for half a second)
             var mesh = MeshFor(mk.Mesh, mk.HalfDeg);
             mk.Node.GetComponent<MeshFilter>().sharedMesh = mesh;
             mk.Node.transform.localPosition = mk.Pos.ToUnity();
             mk.Node.transform.localRotation = Quat.CreateFromAxisAngle(Vec3.UnitY, (float)mk.Yaw).ToUnity();
             mk.Node.transform.localScale = new Vector3(mk.Scale.X, mk.Scale.Y, mk.Scale.Z);
-            mk.Node.GetComponent<MeshRenderer>().material.color = mk.Color.ToUnity();
+            mk.Node.GetComponent<MeshRenderer>().material.color = Up(mk.Color.ToUnity(), up);
             mk.Fill!.SetActive(mk.FillVisible);
             mk.Fill.GetComponent<MeshFilter>().sharedMesh = mesh;
             mk.Fill.transform.localPosition = new Vector3(0, 0.01f, (float)-mk.FillZ);
             mk.Fill.transform.localScale = new Vector3(mk.FillScale.X, mk.FillScale.Y, mk.FillScale.Z);
-            mk.Fill.GetComponent<MeshRenderer>().material.color = mk.FillColor.ToUnity();
+            mk.Fill.GetComponent<MeshRenderer>().material.color = Up(mk.FillColor.ToUnity(), up);
         }
+
+        static Color Up(Color c, float k) => new Color(c.r, c.g, c.b, c.a * k);
 
         static GameObject NewMesh(string name)
         {

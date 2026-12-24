@@ -14,6 +14,7 @@ namespace SmuckoDome.Game.World
         const float BlobUp = 0.4f, BlobDown = 0.8f;
         static readonly List<CalmFx> _lines = new List<CalmFx>();
         static readonly List<CalmFx> _blobs = new List<CalmFx>();
+        static readonly CalmBudget _bursts = new CalmBudget(2), _puffs = new CalmBudget(6);
         Material? _m;
         Color _c;
         bool _line;
@@ -75,7 +76,7 @@ namespace SmuckoDome.Game.World
             foreach (var l in _blobs)
                 if (l.transform.parent == parent && (l._from - p).sqrMagnitude < r * r)
                     return;
-            if (_blobs.Count >= 24)
+            if (_blobs.Count >= 24 || !(peak > 0.4f ? _bursts : _puffs).Take(Time.time))
                 return;
             var f = Make(parent, PrimitiveType.Sphere, c, "burst");
             f._from = p;

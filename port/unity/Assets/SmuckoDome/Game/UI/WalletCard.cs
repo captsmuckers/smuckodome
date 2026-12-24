@@ -40,6 +40,8 @@ namespace SmuckoDome.Game.UI
         /// <summary>The chip row's win flash (seconds left), big or not; the card's bump.</summary>
         public double Flash, Bump;
         CalmLamp _lit;
+        /// <summary>The lamps of the numbers beside the rows.</summary>
+        public readonly Dictionary<string, CalmLamp> PopLit = new Dictionary<string, CalmLamp>();
         /// <summary>How lit the chip row is, 0..1.</summary>
         public float Lit;
         public bool FlashBig;
@@ -90,6 +92,12 @@ namespace SmuckoDome.Game.UI
             foreach (var p in Pops)
                 p.T += dt;
             Pops.RemoveAll(p => p.T >= 1.6);
+            foreach (var k in new[] { "coins", "chips" })
+            {
+                var l = PopLit.TryGetValue(k, out var had) ? had : default;
+                l.Step(Pops.Exists(p => p.Row == k), (float)dt);
+                PopLit[k] = l;
+            }
             Lit = _lit.Step(Flash > 0.0, (float)dt);
             Flash = Math.Max(0.0, Flash - dt);
             Bump = Math.Max(0.0, Bump - dt * 3.0);
@@ -183,11 +191,17 @@ namespace SmuckoDome.Game.UI
                 foreach (var p in c.Pops)
                     if (p.Row == kv.Key)
                         last = p;
-                kv.Value.Pop.text = last?.Text ?? "";
+                float popLit = c.PopLit.TryGetValue(kv.Key, out var pl) ? pl.V : 0f;
+                if (last != null)
+                {
+                    kv.Value.Pop.text = last.Text;
+                    kv.Value.Pop.style.color = last.Up ? new Color(0.2f, 0.65f, 0.3f) : new Color(0.85f, 0.25f, 0.2f);
+                }
+                else if (popLit <= 0f)
+                    kv.Value.Pop.text = "";
                 // (a long number and a long "-5,000" don't both fit beside the name: the name steps aside for as long as it shows. Until 2026-12-23 "4,000" broke in two.)
-                S.Show(_names[kv.Key], Fits(kv.Value.Num.text, last?.Text ?? "", _names[kv.Key].text));
-                kv.Value.Pop.style.color = last != null && last.Up ? new Color(0.2f, 0.65f, 0.3f) : new Color(0.85f, 0.25f, 0.2f);
-                kv.Value.Pop.style.opacity = last != null ? (float)Math.Max(0.0, 1.0 - last.T / 1.6) : 0f;
+                S.Show(_names[kv.Key], Fits(kv.Value.Num.text, kv.Value.Pop.text, _names[kv.Key].text));
+                kv.Value.Pop.style.opacity = popLit;   // (one that comes up, stays while there are more, and fades)
                 if (kv.Key == "chips")
                 {
                     // (one soft fade up and away, never a blink: CalmLamp)

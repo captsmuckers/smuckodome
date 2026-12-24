@@ -127,12 +127,12 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 float wordY = World(word).Y;
                 foreach (var tw in root.GetComponentsInChildren<FxTween>())
-                    tw.Step(1.0f);
+                    tw.Step(1.6f);   // (they take longer now: nothing flashes)
                 yield return null;
                 int left = 0;
                 foreach (var t in boom) if (t != null) left++;
                 foreach (var t in sparks) if (t != null) left++;
-                Debug.Log(GdFormat.F("PCLAB sentai_fx: boom 3, sparks 11, word y 2.00 -> %.2f at 0.45 s; left after 1.45 s: %d", (double)wordY, (long)left));
+                Debug.Log(GdFormat.F("PCLAB sentai_fx: boom 3, sparks 10, word y 2.00 -> %.2f at 0.45 s; left after 2.05 s: %d", (double)wordY, (long)left));
                 Assert.Greater(wordY, 3.0f, "the word floats up");
                 Assert.AreEqual(0, left, "the fx free themselves");
                 Assert.IsTrue(beam == null, "the beam faded out");

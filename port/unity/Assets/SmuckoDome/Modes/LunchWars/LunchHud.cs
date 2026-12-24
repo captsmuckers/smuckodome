@@ -547,6 +547,8 @@ namespace SmuckoDome.Modes.LunchWars
             public VisualElement Root = null!, Fill = null!, Shield = null!, Badge = null!;
             public Label Lv = null!;
             public readonly VisualElement[] Pips = new VisualElement[4];
+            public SmuckoDome.Game.World.CalmShow Show;
+            public float A = 0.8f;
         }
         readonly Dictionary<(bool, int), BarView> _bars = new Dictionary<(bool, int), BarView>();
         /// <summary>(labs / shots) the bars on screen now, and how many the HUD hid (the clutter rule).</summary>
@@ -663,16 +665,21 @@ namespace SmuckoDome.Modes.LunchWars
                 bool covered = front && LunchHudModel.Covered(_rects, sp.x, sp.y);
                 bool on = front && !b.Hidden && !covered;
                 if (covered) BarsCovered++;
-                v.Root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!on)
+                if (on)
+                    BarsShown++;
+                // (it fades in and out and doesn't come back at once: walking past a card or a hiding kid doesn't make it blink)
+                float vis = v.Show.Step(on, Time.unscaledDeltaTime);
+                v.Root.style.display = front && vis > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!front || vis <= 0f)
                     continue;
-                BarsShown++;
+                v.A = Mathf.MoveTowards(v.A, b.Alpha, Time.unscaledDeltaTime * 0.4f);
+                v.Root.style.opacity = vis * v.A;
                 float w = (b.Kid ? 0.12f : 0.06f) * PxUnit;
                 v.Root.style.left = sp.x - w * 0.5f - 1f;
                 v.Root.style.top = sp.y - (b.Kid ? 0.032f * PxUnit : 0f);
-                v.Root.style.backgroundColor = new Color(0.05f, 0.04f, 0.08f, 0.8f * b.Alpha);
+                v.Root.style.backgroundColor = new Color(0.05f, 0.04f, 0.08f, 0.8f);
                 v.Fill.style.width = w * (float)Math.Clamp(b.Pct, 0.0, 1.0);
-                v.Fill.style.backgroundColor = C(b.Fill);
+                v.Fill.style.backgroundColor = new Color(b.Fill.R, b.Fill.G, b.Fill.B, 1f);
                 v.Shield.style.display = b.Shield ? DisplayStyle.Flex : DisplayStyle.None;
                 if (b.Shield)
                     v.Shield.style.left = 1f + w * (float)Math.Clamp(b.Pct, 0.0, 1.0) - w * 0.3f;

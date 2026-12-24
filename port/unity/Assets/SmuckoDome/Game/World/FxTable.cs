@@ -82,6 +82,11 @@ namespace SmuckoDome.Game.World
         /// <summary>At most this many effects at once (a busy Tower Wars lane fires dozens a second).</summary>
         public const int MaxLive = 24;
         const float NearSq = 2.5f * 2.5f;
+        /// <summary>Within any two seconds, everywhere together: two explosions, four of the rest, six handfuls of chips.</summary>
+        static readonly CalmBudget _big = new CalmBudget(2), _small = new CalmBudget(4), _chips = new CalmBudget(6);
+
+        /// <summary>An explosion or a burst of fire: large and bright.</summary>
+        public static bool IsBig(string fx) => fx.Contains("explosion") || fx.StartsWith("fire_");
 
         /// <summary>(labs, shots) effects started from the table.</summary>
         public static int Played;
@@ -122,7 +127,7 @@ namespace SmuckoDome.Game.World
                 if (!Build.Draws)
                     return false;
                 Sweep();
-                if (_live.Count < MaxLive)
+                if (_live.Count < MaxLive && _chips.Take(Time.time))
                 {
                     _live.Add((FxGrit.Throw(pos, Mathf.Max(0.05f, size * row.Scale), tint), Time.time + FxGrit.Life, row.Fx));
                     Played++;
@@ -138,6 +143,8 @@ namespace SmuckoDome.Game.World
             foreach (var l in _live)   // (one is playing here: hits in a row are one soft cloud, not a flicker of them)
                 if (l.Go != null && l.Fx == row.Fx && (l.Go.transform.position - pos).sqrMagnitude < NearSq)
                     return true;
+            if (!(IsBig(row.Fx) ? _big : _small).Take(Time.time))
+                return true;   // (enough of them have started in the last two seconds)
             var rot = dir.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(dir.normalized) : Quaternion.identity;
             var go = Object.Instantiate(prefab, pos, rot);
             go.transform.localScale = prefab.transform.localScale * Mathf.Max(0.05f, size * row.Scale);
