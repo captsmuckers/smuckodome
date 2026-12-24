@@ -281,15 +281,14 @@ namespace SmuckoDome.Game.UI
             GUILayout.EndHorizontal();
         }
 
-        /// <summary>P4-S-RM-04: a pulsing down-arrow in the corner (no words, owner answer 2); filling while downloading.</summary>
+        /// <summary>P4-S-RM-04: a steady yellow down-arrow in the corner (no words, owner answer 2); filling while downloading.</summary>
         void UpdateSymbol(float w)
         {
             if (UpdateAvailable == null || !UpdateAvailable())
                 return;
-            float pulse = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 4f);
             var rect = new Rect(w - 84, 14, 64, 64);
             var old = GUI.color;
-            GUI.color = new Color(1f, 0.82f, 0.2f, pulse);
+            GUI.color = new Color(1f, 0.82f, 0.2f, 0.95f);
             float p = UpdateProgress != null ? UpdateProgress() : -1f;
             string glyph = p >= 0f ? (p >= 1f ? "↻" : "▼") : "⬇";   // ↻ ready to restart, ▼ downloading, ⬇ available
             var style = new GUIStyle(GUI.skin.button) { fontSize = 36 };

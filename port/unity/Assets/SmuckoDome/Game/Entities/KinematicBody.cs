@@ -20,24 +20,24 @@ namespace SmuckoDome.Game.Entities
 
         // kinematic.gd:13-15, :61-65 _tint: bit 0 of net_flags tints every drawn part towards yellow.
         readonly System.Collections.Generic.List<(Renderer R, Color Base)> _meshes = new System.Collections.Generic.List<(Renderer, Color)>();
-        int _shown;
+        float _shown;   // (how far the tint is on: it fades over most of a second, whatever switches the bit)
 
         public override void Step(double dt)
         {
             base.Step(dt);
-            Tint();
+            Tint((float)dt);
         }
 
         /// <summary>kinematic.gd:61-65 _tint (drawing peers only; runs every tick, cheap when unchanged).</summary>
-        public void Tint()
+        public void Tint(float dt = 1f)
         {
-            int f = NetFlags & 1;
+            float f = NetFlags & 1;
             if (f == _shown || _meshes.Count == 0)
                 return;
-            _shown = f;
+            _shown = Mathf.MoveTowards(_shown, f, dt / 0.7f);
             foreach (var (r, c) in _meshes)
                 if (r != null)
-                    r.material.color = f != 0 ? Color.Lerp(c, new Color(1.0f, 0.85f, 0.2f), 0.65f) : c;
+                    r.material.color = Color.Lerp(c, new Color(1.0f, 0.85f, 0.2f), 0.65f * _shown);
         }
 
         public override void Setup(GdDict<string, object?> d)
