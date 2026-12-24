@@ -371,7 +371,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _drop += Time.deltaTime * Mathf.Lerp(0.35f, 0.5f, _flood)   /* (light and dark bands going by: under one in two seconds) */;
             _water.SetVector(MapSt, new Vector4(1f, 1f, 0.02f * Mathf.Sin(now * 0.7f), -_run * 0.6f));
             _foam.SetVector(MapSt, new Vector4(1f, 1f, 0f, -_run));
-            _foam.SetColor(BaseId, Color.Lerp(new Color(0.94f, 1f, 0.95f, 0.5f), new Color(1f, 0.92f, 0.74f, 0.98f), _flood));
+            _foam.SetColor(BaseId, Color.Lerp(new Color(0.6f, 0.86f, 0.77f, 0.35f), new Color(0.7f, 0.57f, 0.36f, 0.7f), _flood)   /* (close to the water's own tone) */);
             _fallBack.SetVector(MapSt, new Vector4(1f, 1f, 0f, _drop * 0.8f));
             _fallFront.SetVector(MapSt, new Vector4(1f, 1f, 0.01f * Mathf.Sin(now * 2f), _drop));
             _farFall.SetVector(MapSt, new Vector4(1f, 1f, 0f, _drop * 0.35f));
