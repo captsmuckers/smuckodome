@@ -393,7 +393,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     continue;
                 }
                 o.T.localRotation = Quaternion.Euler(0, a * 57f + 90f * Mathf.Sin(a * 1.7f), 0);
-                float f = 48f * Mathf.Sin(now * 15f + o.Seed * 5f) + 14f;
+                float f = 48f * Mathf.Sin(now * 7.5f + o.Seed * 5f) + 14f;
                 o.L!.localRotation = Quaternion.Euler(0, 0, f);
                 o.R!.localRotation = Quaternion.Euler(0, 0, -f);
             }

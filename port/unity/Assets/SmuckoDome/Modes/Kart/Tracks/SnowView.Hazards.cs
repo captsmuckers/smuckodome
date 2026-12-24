@@ -354,7 +354,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     b.localPosition = L(p, 0.02) + Vector3.up * (0.02f * Mathf.Sin(now * 3f));
                     b.localRotation = Along(d) * Quaternion.Euler(0, 0, 0.8f * jolt);
                     o.Side!.localRotation = Quaternion.identity;
-                    o.Part!.localRotation = Quaternion.Euler(6f * Mathf.Sin(now * 13.4f), 180f, 0);   // (nodding along)
+                    o.Part!.localRotation = Quaternion.Euler(6f * Mathf.Sin(now * 6.7f), 180f, 0);   // (nodding along)
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
                         float f = Mathf.Repeat(now * 0.5f + k * 0.13f, 1f);
@@ -400,7 +400,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var d = Vec2.Normalize(h.B - h.A);
                     if (there)
                     {
-                        b.localPosition = L(at, 0.05 + 0.05 * Math.Abs(Math.Sin(now * 12.0)));
+                        b.localPosition = L(at, 0.05 + 0.05 * Math.Abs(Math.Sin(now * 6)));
                         b.localRotation = Along(d) * Quaternion.Euler(0, 0, 5f * Mathf.Sin(now * 8f));
                     }
                     for (int k = 0; k < o.Puffs.Count; k++)

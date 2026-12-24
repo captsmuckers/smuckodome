@@ -335,7 +335,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     g = Mathf.Clamp01(g);
                     b.localPosition = p + new Vector3(off.x * g, off.y * Mathf.Pow(g, 0.8f), off.z * g);
                     b.localRotation = Quaternion.LookRotation(new Vector3(off.x, 0, off.z) * (f.Up < FlyFor ? 1f : -1f)) * Quaternion.Euler(f.Up < FlyFor ? -25f : 15f, 0, 0);
-                    float flap = 55f * Mathf.Sin(now * 12f + ph);
+                    float flap = 55f * Mathf.Sin(now * 6f + ph);
                     l.localRotation = Quaternion.Euler(0, 0, flap);
                     r.localRotation = Quaternion.Euler(0, 180f, flap);
                 }

@@ -408,13 +408,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             face = Vec2.Normalize(to - b.Home);
                         }
                         float hop = Mathf.Max(herd, Mathf.Max(b.Busy, chase > 0f ? 1f : 0f));
-                        b.Body.localPosition = U(p, Lie(p) + 0.14 * hop * Math.Abs(Math.Sin(now * 11.0 + ph)) + 0.5 * Math.Sin(Math.PI * b.Busy) + (b.K < 6 && b.Slot == "tourist" ? 0.14 : 0.0));
-                        b.Body.localRotation = Along(face) * Quaternion.Euler(-50f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, b.Busy)) + 3f * Mathf.Sin(now * 1.3f + ph), 6f * Mathf.Sin(now * 0.6f + ph), hop * 8f * Mathf.Sin(now * 11f + ph));
+                        b.Body.localPosition = U(p, Lie(p) + 0.14 * hop * Math.Abs(Math.Sin(now * 5.5 + ph)) + 0.5 * Math.Sin(Math.PI * b.Busy) + (b.K < 6 && b.Slot == "tourist" ? 0.14 : 0.0));
+                        b.Body.localRotation = Along(face) * Quaternion.Euler(-50f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, b.Busy)) + 3f * Mathf.Sin(now * 1.3f + ph), 6f * Mathf.Sin(now * 0.6f + ph), hop * 8f * Mathf.Sin(now * 5.5f + ph));
                         break;
                     }
                     case "ranger":
                     {
-                        b.Body.localPosition = U(b.Home, Lie(b.Home) + (b.K == 1 ? 0.14 : 0.0) + 0.08 * herd * Math.Abs(Math.Sin(now * 12.0)));
+                        b.Body.localPosition = U(b.Home, Lie(b.Home) + (b.K == 1 ? 0.14 : 0.0) + 0.08 * herd * Math.Abs(Math.Sin(now * 6)));
                         b.Body.localRotation = Along(b.Face) * Quaternion.Euler(0, 9f * Mathf.Sin(now * 0.9f), 3f * Mathf.Sin(now * 2f));
                         if (b.Head != null)
                             b.Head.localRotation = Quaternion.Euler(0, 0, 38f * Mathf.Sin(Beat(b.Head, now, 4f + 5f * herd)));

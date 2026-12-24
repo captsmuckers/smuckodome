@@ -21,7 +21,6 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>Folders left out, and why.</summary>
         static readonly (string Dir, string Why)[] LeftOut =
         {
-            ("Modes/Kart/", "calmed by its own helper on its own branch; this scan finds some 215 lines there, nearly all of them somebody's arms and legs: to be read before it comes in"),
             ("Modes/Sentai/", "tabled 2026-12-23, can't be started; must be fixed before it comes back (the list is at the top of SentaiMode.cs)"),
         };
 
@@ -30,7 +29,6 @@ namespace SmuckoDome.Tests.PlayMode
         {
             ("App/Casino/BalloonLook.cs", "Mathf.Cos(_beat * 5.2f)", "the pump's handle goes up and down as somebody pumps: movement"),
             ("App/Casino/Casino.cs", "_ticks % 30 == 0", "when a message is sent"),
-            ("App/Casino/CasinoRoom.Lounge.cs", "(i % 2 == 0 ? 0.1f : 0.02f)", "a curtain's folds, not a clock"),
             ("App/Casino/SlotsTable.cs", "_ticks % 30 == 0", "when a message is sent"),
             ("App/Casino/CigarLook.cs", "Mathf.Cos(t * 3.1f) * 0.004f", "a wisp of smoke drifts by four millimetres"),
             ("App/Casino/ClimbLook.cs", "Mathf.Cos(t * 10f)", "a rung breaks and hangs: one swing, damped"),
@@ -67,6 +65,50 @@ namespace SmuckoDome.Tests.PlayMode
             ("Modes/FuseBox/FuseBoxMode.cs", "tick % 2 == 0", "a bot's thumb"),
             ("Modes/FuseBox/FuseBoxMode.cs", "(tick + j * 20) % 40", "a test's bots"),
             ("Modes/FuseBox/FuseBoxMode.cs", "(tick + j * 24) % 48", "a test's bots"),
+            ("Modes/Kart/KartFlag.cs", "0.006f * Mathf.Sin(v * 6.5f + _t * 2.3f)", "a flag's cloth waves by six millimetres"),
+            ("Modes/Kart/Items/KartLilithView.cs", "_v += new Vector3(Mathf.Sin(_t * 7f", "a bat's way through the air"),
+            ("Modes/Kart/Items/KartLilithView.cs", "_nodV += ", "a figure on a spring nods"),
+            ("Modes/Kart/Items/KartLilithView.cs", "var rest = sh + ", "her hand at rest moves by a centimetre and a half"),
+            ("Modes/Kart/Tracks/BeachMotion.cs", "FPosMod(t / secs + from, 1.0)", "a round of the wheel or the coaster: where a car is"),
+            ("Modes/Kart/Tracks/BeachView.Fun.cs", "1.45f + 0.35f * Mathf.Sin(now * 3f)", "the hall of mirrors: one glass stretches you slowly, once in two seconds"),
+            ("Modes/Kart/Tracks/BeachView.Fun.cs", "(Time.frameCount + i) % 3 == 0", "every third picture the mirrored figure's pose is taken again; it's drawn in every one"),
+            ("Modes/Kart/Tracks/CoveMotion.cs", "GdMath.FPosMod(t, e.Period)", "a hazard's timetable"),
+            ("Modes/Kart/Tracks/HarbourView.Hazards.cs", "0.7f + 0.3f * Mathf.Sin(now * 5f + k)", "how far out a brawler staggers"),
+            ("Modes/Kart/Tracks/HarbourView.Hazards.cs", "1f + 0.04f * Mathf.Sin(now * 4f)", "a full net sags by four hundredths as it swings"),
+            ("Modes/Kart/Tracks/HarbourView.Hazards.cs", "(int)(t / 3.0)) % 3 != 1", "which of three places a ball goes to"),
+            ("Modes/Kart/Tracks/HarbourView.Kraken.cs", "u.P[j] += Way(h.Dir)", "an arm of the kraken winds"),
+            ("Modes/Kart/Tracks/JungleView.Hazards.cs", "O(at, 0.25 + 0.3 * Math.Abs(Math.Sin(now * 6.0 + k)))", "how high the water jumps; the third value of Puff is its look"),
+            ("Modes/Kart/Tracks/JungleView.Hazards.cs", "Time.frameCount > 5", "figures out of sight are moved every eighth picture"),
+            ("Modes/Kart/Tracks/JungleView.Snakes.cs", "o.Body.Skin(", "a snake breathes and its arches sway"),
+            ("Modes/Kart/Tracks/KaboomMotion.cs", "GdMath.FPosMod(t - h.Phase, h.Period)", "a hazard's timetable"),
+            ("Modes/Kart/Tracks/KitView.cs", "GdMath.FMod(c.T, cyc)", "a figure's walk: where it is on its round"),
+            ("Modes/Kart/Tracks/NeonView.Stars.cs", "_steps.Cycle(t) % 2 == k", "which of her two feet comes next: the tread under it goes through Calm.Level"),
+            ("Modes/Kart/Tracks/NeonView.Stars.cs", "_whiskers[k].SetPosition", "the dragon's whiskers wave"),
+            ("Modes/Kart/Tracks/SnowMotion.cs", "GdMath.FPosMod(t - e.Phase + Lead, e.Period)", "a hazard's timetable"),
+            ("Modes/Kart/Tracks/SnowView.Hazards.cs", "AudioSystem.At(\"lw_swing_pillow\"", "a sound"),
+            ("Modes/Kart/Tracks/SnowView.cs", "Mathf.PingPong(y, 256)", "a picture made once"),
+            ("Modes/Kart/Tracks/SpaceView.Halls.cs", "0.12f * Mathf.Sin(t * 19f)", "a mesh made once: t is the place along it"),
+            ("Modes/Kart/Tracks/SpaceView.Hazards.cs", "1f + 0.02f * Mathf.Sin(now * 6f)", "a puddle's edge moves by two hundredths"),
+            ("Modes/Kart/Tracks/SpeedwayView.Live.cs", "++_tick % 5 != 0", "how often the board is looked at"),
+            ("Modes/Kart/Tracks/VolcanoView.Hazards.cs", "Mathf.Repeat(time * 0.45f", "a puff's way up, over two seconds"),
+            ("Modes/Kart/Tracks/WildMesh.cs", "Mathf.PingPong(u, 1f)", "a mesh made once"),
+            ("Modes/Kart/Tracks/WorksMotion.cs", "GdMath.FPosMod(", "where a crane or a belt is on its round"),
+            ("Modes/Kart/Tracks/BeachView.Hazards.cs", "0.1f * Mathf.Sin(now * 6f + k)", "a crab's place"),
+            ("Modes/Kart/Tracks/BeachView.Hazards.cs", "0.09f * Mathf.Abs(Mathf.Sin(now * 3.1f))", "a jammed door pushes a little"),
+            ("Modes/Kart/Tracks/FactoryView.People.cs", "Mathf.PingPong(now * 0.6f", "a rat runs to and fro"),
+            ("Modes/Kart/Tracks/GridlockView.People.cs", "Mathf.PingPong(way, len)", "somebody walks to and fro"),
+            ("Modes/Kart/Tracks/HarbourView.Crew.cs", "Mathf.PingPong(u, span)", "a gunner walks to and fro"),
+            ("Modes/Kart/Tracks/HarbourView.Crew.cs", "0.35 * Math.Sin(now * 5 + h.K)", "a parrot's way through the air"),
+            ("Modes/Kart/Tracks/HarbourView.Hazards.cs", "float spin = 190f", "which way a loose cannon turns this time"),
+            ("Modes/Kart/Tracks/JungleView.Beasts.cs", "Mathf.Sin(now * 9f + ph) : -78f", "a bird's wings"),
+            ("Modes/Kart/Tracks/JungleView.Beasts.cs", "1.3 * Math.Sin(now * 5.0 + ph)", "a bat's place"),
+            ("Modes/Kart/Tracks/JungleView.Beasts.cs", "0.5 * Math.Sin(now * 7.0 + ph)", "how high a bat flies"),
+            ("Modes/Kart/Tracks/JungleView.Beasts.cs", "Mathf.Sin(now * 6f + ph) : -80f", "a bat's wings"),
+            ("Modes/Kart/Tracks/JungleView.Places.cs", "48f * Mathf.Sin(now * 7.5f", "a butterfly's wings"),
+            ("Modes/Kart/Tracks/SnowView.People.cs", "y = Lie(at) + 3.4", "a sledge bounces down its run"),
+            ("Modes/Kart/Tracks/SpaceView.Life.cs", "Mathf.PingPong(now * 1.1f", "somebody walks to and fro"),
+            ("Modes/Kart/Tracks/SpaceView.Life.cs", "Mathf.PingPong(way, len)", "somebody walks to and fro"),
+            ("Modes/Kart/Tracks/VolcanoView.Hazards.cs", "float wob = 0.12f", "the edge of falling lava, by twelve centimetres"),
             ("Modes/LunchWars/LunchWarsMode.cs", "Debugging && R.Clock % 10.0", "a line in the log"),
             ("Modes/NeighborSiege/NeighborSiegeMode.Server.cs", "_tick % 15 == 0", "when a message is sent"),
             ("Modes/TugOfWar/TugOfWarMode.cs", "(int)(_clock * 2.0) % 4", "a creak of the rope: a sound"),
@@ -85,11 +127,29 @@ namespace SmuckoDome.Tests.PlayMode
         static readonly Regex Wave = new Regex(@"(?:Sin|Cos)\(");
         static readonly Regex Rate = new Regex(@"(?<![\w.])(?:\((?:float|double)\)\s*)?\(?" + W + @"(?![\w.(])(?:\s*[-+]\s*[\w.]+\))?\s*\*\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)[fd]?\s*\*\s*(?:\((?:float|double)\)\s*)?" + W + @"(?![\w.(])");
 
+        // Somebody or something that moves: a position, a rotation or a limb's angle gets the sine. Kart has a few hundred of them
+        // (crews, crowds, beasts), so they're let through together: only up to ten radians a second (faster is a tremble), and never a
+        // line that has anything to do with light, colour, size or being there at all.
+        static readonly Regex Moves = new Regex(@"local(?:Rotation|Position|EulerAngles)\b|\.(?:position|rotation)\b|\b(?:Turn|Swing|Go)\(|\b(?:float|double)?\s*\w*(?:[bB]ob|[aA]rm|[lL]eg|[hH]ead|[sS]way|[rR]oll|[lL]ean|[fF]lap|[hH]op|[nN]od|[lL]ift|[jJ]olt|[sS]hake|[gG]ape|[rR]each|[cC]heer)\w*\s*=(?!=)");
+        static readonly Regex Seen = new Regex(@"[cC]olor|Rgba|[eE]mi[st]|[iI]ntensity|[aA]lpha|[gG]low|[lL]ight|\b[lL]it|SetActive|enabled|localScale|[tT]int|[oO]pacity|[sS]hown?\(|[vV]isible|[pP]uls|[bB]right|[fF]lick|[sS]park|[fF]lash|[fF]lame|Mats\.|Paint|Glare");
+        const double Tremble = 10.0;
+
         /// <summary>From here on a sine of a clock counts as fast (radians a second: 3 is a wave in two seconds).</summary>
         const double Fast = 2.9;
 
+        /// <summary>A clock with a remainder (not "now * (k % 2 == 0 ? 9 : -7)": there it's an index that has one).</summary>
+        static bool Clocked(string s)
+        {
+            foreach (Match m in Remainder.Matches(s))
+                if (!Index.IsMatch(m.Value))
+                    return true;
+            return false;
+        }
+
+        static readonly Regex Index = new Regex(@"\(\s*[ijk]\s*%");
+
         /// <summary>What's wrong with a line of source, or "".</summary>
-        static string Look(string line)
+        static string Look(string line, bool crowd = false)
         {
             string s = line.Trim();
             if (s.StartsWith("//", StringComparison.Ordinal))
@@ -97,8 +157,9 @@ namespace SmuckoDome.Tests.PlayMode
             int c = s.IndexOf("   //", StringComparison.Ordinal);
             if (c >= 0)
                 s = s.Substring(0, c);
-            if (Remainder.IsMatch(s) || AgePart.IsMatch(s) || Mod.IsMatch(s)) return "a clock with a remainder";
-            if (PingPong.IsMatch(s)) return "to and fro (PingPong)";
+            if (Clocked(s) || AgePart.IsMatch(s) || Mod.IsMatch(s)) return "a clock with a remainder";
+            bool moves = crowd && Moves.IsMatch(s) && !Seen.IsMatch(s);
+            if (PingPong.IsMatch(s) && !moves) return "to and fro (PingPong)";
             if (Repeats.IsMatch(s)) return "a clock that starts over (Repeat)";
             if (Dice.IsMatch(s)) return "a random value on something visible";
             if (Gone.IsMatch(s)) return "gone within half a second";
@@ -114,7 +175,7 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (Match q in Rate.Matches(s.Substring(from, Math.Max(0, j - 1 - from))))
                 {
                     string n = q.Groups[1].Success ? q.Groups[1].Value : q.Groups[2].Value;
-                    if (double.Parse(n, CultureInfo.InvariantCulture) >= Fast)
+                    if (double.Parse(n, CultureInfo.InvariantCulture) is double r && (moves ? r > Tremble : r >= Fast))
                         return "a fast sine of a clock";
                 }
             }
@@ -151,7 +212,7 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (var line in File.ReadLines(path))
                 {
                     n++;
-                    string why = Look(line);
+                    string why = Look(line, file.StartsWith("Modes/Kart/", StringComparison.Ordinal));
                     if (why == "")
                         continue;
                     int ok = -1;
@@ -189,6 +250,9 @@ namespace SmuckoDome.Tests.PlayMode
                 "float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 8f);",
             })
                 Assert.AreNotEqual("", Look(l), l);
+            foreach (var l in new[] { "float glow = Mathf.Sin(now * 9f);", "b.localRotation = Quaternion.Euler(0, 0, 3f * Mathf.Sin(now * 17f));", "_lamp.localScale = Vector3.one * Mathf.Sin(now * 5f);" })
+                Assert.AreNotEqual("", Look(l, true), "not even in a crowd: " + l);
+            Assert.AreEqual("", Look("b.Body.localRotation = Quaternion.Euler(9f * Mathf.Sin(now * 5f), 0, 0);", true), "somebody walks");
             foreach (var l in new[] { "float br = Mathf.Sin(_t * 1.36f);", "int k = i % 2 == 0 ? 1 : 0;", "// t % 2 == 0" })
                 Assert.AreEqual("", Look(l), l);
         }

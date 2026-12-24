@@ -547,11 +547,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var o2 = Vec2.Distance(p, road) > 0.1f ? Vec2.Normalize(p - road) : o.From;
                     var at = p + o2 * (float)(aside * CartOut);
                     b.localPosition = U(at, 0.05 + 2.3 * Hop(o, at, new Vec2(-o2.Y, o2.X), 1f) * (float)aside);
-                    b.localRotation = Along(new Vec2(-o2.Y, o2.X)) * Quaternion.Euler(0, on ? now * 260f : (float)(1.0 - aside) * 200f, on ? 7f * Mathf.Sin(now * 17f) : 0f);
+                    b.localRotation = Along(new Vec2(-o2.Y, o2.X)) * Quaternion.Euler(0, on ? now * 260f : (float)(1.0 - aside) * 200f, on ? 7f * Mathf.Sin(now * 8.5f) : 0f);
                     if (o.Bits.Count > 0)
                     {   // the seller, after it (at arm's length, not on the road's middle)
                         o.Bits[0].localRotation = Quaternion.Inverse(b.localRotation) * Along(-o2);
-                        o.Bits[0].localPosition = Quaternion.Inverse(b.localRotation) * ((U(o2) - U(Vec2.Zero)) * (float)(1.3 + (1.0 - aside) * 1.9) + Vector3.up * (aside < 0.99 ? Mathf.Abs(Mathf.Sin(now * 11f)) * 0.3f : 0f));
+                        o.Bits[0].localPosition = Quaternion.Inverse(b.localRotation) * ((U(o2) - U(Vec2.Zero)) * (float)(1.3 + (1.0 - aside) * 1.9) + Vector3.up * (aside < 0.99 ? Mathf.Abs(Mathf.Sin(now * 5.5f)) * 0.3f : 0f));
                     }
                     break;
                 }
