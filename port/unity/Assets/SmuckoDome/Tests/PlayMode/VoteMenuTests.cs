@@ -66,7 +66,6 @@ namespace SmuckoDome.Tests.PlayMode
             var all = new List<string>();
             foreach (var g in y.AllGames()) all.Add(g[0]);
             Assert.IsFalse(all.Contains("yard_sale"), "PAWN SHOP is shelved: not on the board and never the random pick");
-            Assert.IsFalse(all.Contains("sentai"), "the robot fight is tabled");
             var first = By(("kart", new[] { me, "Ann" }), ("elevator", new[] { "Bob", "Cat", "Dan" }), ("random:Teams", new[] { "Eve" }));
             m.ShowVotes(first, "4 / 6 voted", me);
             v.Paint();

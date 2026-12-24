@@ -397,7 +397,7 @@ namespace SmuckoDome.App
                     Players = m != null ? new[] { m.MinPlayers, m.MaxPlayers } : null, Quick = m?.Quick ?? false,
                 });
             }
-            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = BotsOn, Installed = Reg.Has };
+            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = BotsOn, Installed = id => Reg.Has(id) && System.Array.IndexOf(YardVote.Tabled, id) < 0 };
         }
 
         /// <summary>The yard as the vote sees it: bodies, roster, host, announce / log / load.</summary>
