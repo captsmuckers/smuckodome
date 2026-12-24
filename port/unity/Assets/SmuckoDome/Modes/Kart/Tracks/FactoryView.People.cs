@@ -301,7 +301,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var to = V(18.9, 32.5 - k * 0.4);
                 p = Vec2.Lerp(p, to, flee);
                 Shown(tr, flee < 0.985f);
-                tr.localPosition = L(p, 0.03 + 0.04 * hold * Mathf.Abs(Mathf.Sin(now * 20f + k)));
+                tr.localPosition = L(p, 0.03 + 0.04 * hold * Mathf.Abs(Mathf.Sin(now * (Calm.On ? 6f : 20f) + k)));
                 tr.localRotation = Along(flee > 0.01f ? to - a : fwd ? b - a : a - b);
             }
             foreach (var (tr, post, k) in _dogs)
@@ -321,7 +321,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (Vec2.Distance(was, post) > 6f)
                     pos = want;
                 var look = run ? want - post : pos - was;
-                tr.localPosition = L(pos, run ? 0.12f * Mathf.Abs(Mathf.Sin(now * 13f)) : 0f);
+                tr.localPosition = L(pos, run ? 0.12f * Mathf.Abs(Mathf.Sin(now * (Calm.On ? 6.5f : 13f))) : 0f);
                 if (look.LengthSquared() > 1e-6f)
                     tr.localRotation = Quaternion.Slerp(tr.localRotation, Along(look), 1f - Mathf.Exp(-9f * Time.deltaTime)) ;
             }

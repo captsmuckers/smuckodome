@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SmuckoDome.Game.Feel;
 using UnityEngine;
 
 namespace SmuckoDome.Game.World.Signs
@@ -7,6 +8,8 @@ namespace SmuckoDome.Game.World.Signs
     /// What moves on the signs (one of these per track, drawing peers only): tubes lit in turn, a bad tube's stutter, bulbs that
     /// chase, video walls. Tubes swap between two shared materials and a video wall moves its picture's offset, so nothing is
     /// made per frame. Twenty steps a second are plenty.
+    /// Reduce flashing: they stand still. Every tube and bulb is steadily lit (of a figure drawn in two places, '1' lit and '2' dark,
+    /// so it reads as one drawing), a video wall shows one picture.
     /// </summary>
     public sealed class SignMotion : MonoBehaviour
     {
@@ -26,31 +29,35 @@ namespace SmuckoDome.Game.World.Signs
         /// <summary>A flipbook picture: frames in a square sheet, `across` a side.</summary>
         public void AddScreen(Material m, int across, float fps, float phase) => _screens.Add(new Screen { M = m, Across = across, Frames = across * across, Fps = fps, Phase = phase });
 
+        /// <summary>Is a tube lit at t? The calm look doesn't ask the time.</summary>
+        bool IsLit(Tube u, float t, bool calm)
+        {
+            if (calm)
+                return u.Act != '2';
+            if (u.Act == 'f')
+            {
+                // (mostly lit, now and then a burst of stutters)
+                if (t < u.Next)
+                    return u.Lit;
+                bool lit = !u.Lit;
+                u.Next = t + (lit ? (_rnd.NextDouble() < 0.6 ? 0.05f + 0.12f * (float)_rnd.NextDouble() : 1.5f + 5f * (float)_rnd.NextDouble()) : 0.05f + 0.1f * (float)_rnd.NextDouble());
+                return lit;
+            }
+            return u.Act >= '3' ? Mathf.FloorToInt(t * 7f + u.Phase) % 3 == u.Act - '3' : Mathf.FloorToInt(t * 1.8f + u.Phase) % 2 == u.Act - '1';
+        }
+
         void Update()
         {
             float t = Time.time;
             if (t < _step)
                 return;
             _step = t + 0.05f;
+            bool calm = Flashing.Reduced;
             foreach (var u in _tubes)
             {
                 if (u.R == null)
                     continue;
-                bool lit;
-                if (u.Act == 'f')
-                {
-                    // (mostly lit, now and then a burst of stutters)
-                    lit = u.Lit;
-                    if (t >= u.Next)
-                    {
-                        lit = !u.Lit;
-                        u.Next = t + (lit ? (_rnd.NextDouble() < 0.6 ? 0.05f + 0.12f * (float)_rnd.NextDouble() : 1.5f + 5f * (float)_rnd.NextDouble()) : 0.05f + 0.1f * (float)_rnd.NextDouble());
-                    }
-                }
-                else if (u.Act >= '3')
-                    lit = Mathf.FloorToInt(t * 7f + u.Phase) % 3 == u.Act - '3';
-                else
-                    lit = Mathf.FloorToInt(t * 1.8f + u.Phase) % 2 == u.Act - '1';
+                bool lit = IsLit(u, t, calm);
                 if (lit == u.Lit)
                     continue;
                 u.Lit = lit;
@@ -58,7 +65,7 @@ namespace SmuckoDome.Game.World.Signs
             }
             foreach (var s in _screens)
             {
-                int f = Mathf.FloorToInt((t + s.Phase) * s.Fps) % s.Frames;
+                int f = calm ? 0 : Mathf.FloorToInt((t + s.Phase) * s.Fps) % s.Frames;
                 if (f == s.Now || s.M == null)
                     continue;
                 s.Now = f;

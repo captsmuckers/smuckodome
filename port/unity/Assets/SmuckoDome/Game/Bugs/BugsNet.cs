@@ -203,7 +203,9 @@ namespace SmuckoDome.Game.Bugs
         /// <summary>bugs.gd:202-208 send_report (follow_n &gt; 0: a note on that auto report).</summary>
         public void SendReport(string cat, string text, GdDict<string, object?> ctx, long followN = 0)
         {
-            var m = new BugReportMsg { Cat = cat, Text = text.Length > BugRules.MaxText ? text.Substring(0, BugRules.MaxText) : text, Ctx = GdJson.Stringify(ctx), Re = followN };
+            if (text.Length > BugRules.MaxText)
+                text = text.Substring(0, BugRules.MaxText);
+            var m = new BugReportMsg { Cat = cat, Text = text, Ctx = BugRules.FitContext(ctx, cat, text), Re = followN };
             KeepMine(m, 0);
             if (_net.IsServer)
                 Receive(_net.MyId, m);
@@ -218,7 +220,7 @@ namespace SmuckoDome.Game.Bugs
             if (_net.IsServer)
                 DoUnstuck(_net.MyId, ctx);
             else
-                _net.ToServer(new UnstuckAskMsg { Ctx = GdJson.Stringify(ctx) }, Delivery.Reliable);
+                _net.ToServer(new UnstuckAskMsg { Ctx = BugRules.FitContext(ctx) }, Delivery.Reliable);
         }
 
         void KeepMine(BugReportMsg m, long n)

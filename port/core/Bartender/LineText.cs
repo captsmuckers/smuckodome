@@ -147,7 +147,8 @@ namespace SmuckoDome.Core.Bartender
             if (s.StartsWith("Another", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(s, @"^one\s+more\b", RegexOptions.IgnoreCase))
                 return true;
             return player != "" && s.Length > player.Length && s.StartsWith(player, StringComparison.OrdinalIgnoreCase)
-                && !char.IsLetterOrDigit(s[player.Length]);
+                && !char.IsLetterOrDigit(s[player.Length]) && s[player.Length] != '\'' && s[player.Length] != '’'
+                && !(s[player.Length] == ' ' && s.Length > player.Length + 1 && char.IsLetter(s[player.Length + 1]));   // ("Vinny usually orders that": its subject; "Vinny's night?")
         }
 
         static List<string> WordsOf(string s) => new List<string>(Normalize(s).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
@@ -576,7 +577,9 @@ namespace SmuckoDome.Core.Bartender
         public static string StripName(string say, string player)
         {
             string s = say.TrimStart();
-            if (player == "" || !s.StartsWith(player, StringComparison.OrdinalIgnoreCase) || s.Length <= player.Length || char.IsLetterOrDigit(s[player.Length]))
+            if (player == "" || !s.StartsWith(player, StringComparison.OrdinalIgnoreCase) || s.Length <= player.Length || char.IsLetterOrDigit(s[player.Length])
+                || s[player.Length] == '\'' || s[player.Length] == '’'
+                || (s[player.Length] == ' ' && s.Length > player.Length + 1 && char.IsLetter(s[player.Length + 1])))
                 return say;
             string rest = s.Substring(player.Length).TrimStart('.', ',', '?', ';', ':', ' ');
             if (rest == "")
@@ -594,6 +597,7 @@ namespace SmuckoDome.Core.Bartender
         /// long is cut at the limit).</summary>
         public static string Clean(string s, int maxWords = 30)
         {
+            s = Regex.Replace(s, @"(?<=[A-Za-z,] )\*([\w']+)\*", "$1");   // ("you mean *my* shot": a word leaned on, not a stage direction)
             s = StageDirections.Replace(s, "");
             // (2026-12-22: "It was just... a mirror." was split at the dots and lost its end)
             s = Regex.Replace(s, @"\b(so|very|too|such|just|a|an|the|your|my|how)\s*(?:…|\.{2,})\s*(?=[a-z])", "$1 ", RegexOptions.IgnoreCase);

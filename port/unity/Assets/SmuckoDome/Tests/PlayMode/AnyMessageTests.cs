@@ -295,6 +295,7 @@ namespace SmuckoDome.Tests.PlayMode
                 long t0 = srv.Ticks;
                 int sent = 0;
                 bad.Facade.Register<Raw>(9999);
+                srv.Net.DearKept = 1000;   // (every example has to be read: how many a second is HostMessagesTests')
                 srv.Roster.RoomPass = "sesame";
                 var order = new List<(ushort Id, string What, Func<IEnumerable<INetMessage>> Some)>(All);
                 order.Add(order[0]);   // (the request to join last: refused, that is the end of the connection)

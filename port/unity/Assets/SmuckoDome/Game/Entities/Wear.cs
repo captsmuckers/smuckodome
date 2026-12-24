@@ -65,6 +65,13 @@ namespace SmuckoDome.Game.Entities
                 holder.localRotation = Quaternion.Euler(0f, (float)-it.Yaw, 0f);
                 rig.Worn[slot] = id;
                 on.Add(id);
+                if (id == SmuckoDome.Game.World.VisorModel.Id && SmuckoDome.Game.World.VisorModel.Put(holder) is GameObject visor)
+                {
+                    // (a band round the forehead, not a cap on top of the head: smaller, and further down than the catalogue has the cap)
+                    visor.transform.localScale = Vector3.one * 0.335f;
+                    visor.transform.localPosition = new Vector3(0f, -0.185f, 0f);
+                    continue;
+                }
                 if (prefab == null)
                     continue;   // (the model isn't synced: the anchor still says what's worn)
                 var m = UnityEngine.Object.Instantiate(prefab, holder, false).transform;

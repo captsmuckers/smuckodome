@@ -141,8 +141,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Commute(w, jam!, t, now);
                     continue;
                 }
-                float len = Vec2.Distance(w.A, w.B), go = len < 0.1f ? 0f : Mathf.PingPong(now * run + ph * 3f, len);
-                bool back = len > 0.1f && Mathf.Repeat(now * run + ph * 3f, len * 2f) > len;
+                float len = Vec2.Distance(w.A, w.B), way = Beat(w.Body, now, run) + ph * 3f, go = len < 0.1f ? 0f : Mathf.PingPong(way, len);
+                bool back = len > 0.1f && Mathf.Repeat(way, len * 2f) > len;
                 var at = len < 0.1f ? w.A : Vec2.Lerp(w.A, w.B, go / len);
                 bool near = _karts.Exists(k => Vec2.DistanceSquared(k, at) < (w.Slot.Id == "rat" ? 100f : 49f));
                 w.Hop = Mathf.MoveTowards(w.Hop, near ? 1f : 0f, Time.deltaTime * (near ? 6f : 1.2f));

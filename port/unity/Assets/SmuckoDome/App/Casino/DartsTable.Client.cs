@@ -264,7 +264,7 @@ namespace SmuckoDome.App.Lobby
                     }
                     continue;
                 }
-                float quiver = d.T < 3f ? Mathf.Sin((d.T += dt * 4f) * 40f) * Mathf.Exp(-(d.T - 1f) * 3f) * 1.5f : 0f;
+                float quiver = d.T < 3f ? Mathf.Sin((d.T += dt * 4f) * 40f) * Mathf.Exp(-(d.T - 1f) * 3f) * (SmuckoDome.Game.Feel.Flashing.Reduced ? 0f : 1.5f) : 0f;
                 d.Go.transform.SetPositionAndRotation(to + along * 0.012f, Quaternion.LookRotation(along) * Quaternion.Euler(d.Tail + quiver, d.Side, 0));
             }
         }
@@ -589,7 +589,7 @@ namespace SmuckoDome.App.Lobby
             get
             {
                 Vector3 at = _camAt.ToUnity(), f = (_camTo - _camAt).ToUnity().normalized, r = Vector3.Cross(Vector3.up, f).normalized, u = Vector3.Cross(f, r);
-                float shake = _press >= 0 && _t - _press > DartHand.Sweet1 ? Mathf.Sin((float)_t * 55f) * 0.0012f : 0f;
+                float shake = _press >= 0 && _t - _press > DartHand.Sweet1 ? (SmuckoDome.Game.Feel.Flashing.Reduced ? Mathf.Sin((float)_t * 3f) * 0.002f : Mathf.Sin((float)_t * 55f) * 0.0012f) : 0f;
                 double hx = _sx - _ax, hy = _sy - _ay;
                 return at + f * (0.60f - 0.07f * (float)_draw + 0.09f * LetGo) + r * (0.205f + (float)hx * 0.35f) + u * (-0.112f + shake + (float)hy * 0.35f + 0.02f * LetGo);
             }

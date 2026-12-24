@@ -20,8 +20,10 @@ namespace SmuckoDome.Game.World
     /// </summary>
     public static class Build
     {
+        /// <summary>(tests) build what's only seen all the same, to measure where it is.</summary>
+        public static bool Forced;
         /// <summary>Something draws (not -batchmode / a null graphics device).</summary>
-        public static bool Draws => !Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+        public static bool Draws => Forced || !Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
 
         /// <summary>A Godot rotation_degrees (YXZ) as a Unity rotation.</summary>
         public static Quaternion EulerDeg(Vec3 deg)

@@ -330,7 +330,7 @@ namespace SmuckoDome.App
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);
             if (KartFilm.On)
                 KartFilm.Attach(gameObject, s);   // (--kart-film: it steps the game itself, a picture at a time)
-            else if (SmuckoDome.App.Yard.YardFilm.On)
+            else if (SmuckoDome.App.Yard.YardFilm.On && node.Facade.IsServer && !SmuckoDome.App.Yard.YardFilm.Live)
                 SmuckoDome.App.Yard.YardFilm.Attach(gameObject, s);   // (--yard-film: pictures of the yard, by a script)
             else if (SmuckoDome.App.Lobby.LoungeFilm.On && !SmuckoDome.App.Lobby.LoungeFilm.Live)
                 SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-film: the same, the host's own player by a script)
@@ -340,6 +340,8 @@ namespace SmuckoDome.App
                 s.TickClock = () => node.TickPercent;   // (what's drawn between two ticks)
                 if (SmuckoDome.App.Lobby.LoungeFilm.On)
                     SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-live: only the player's hands)
+                if (SmuckoDome.App.Yard.YardFilm.On)
+                    SmuckoDome.App.Yard.YardFilm.Attach(gameObject, s);   // (--yard-film on a joined player: the game at its own pace)
             }
             if (SmuckoDome.App.Lobby.LilithDemo.On)
                 s.LocalBot = SmuckoDome.App.Lobby.LilithDemo.Input;   // (--lilith-demo: the host's own player is the scene's customer; wins over the sampler)
@@ -442,6 +444,8 @@ namespace SmuckoDome.App
             }
             if (Args.Has("perf-log"))
                 PerfLog();
+            if (Args.Has("mesh-check"))
+                SmuckoDome.Game.World.MeshCheck.Frame();
             if (_showSettings != "" && Session != null && Session.Mode != null && GetComponent<ClientUi>() is ClientUi cui && cui.Ui != null)
             {
                 cui.Ui.Settings.Open();

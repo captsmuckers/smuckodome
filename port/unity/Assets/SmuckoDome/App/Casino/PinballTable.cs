@@ -87,7 +87,7 @@ namespace SmuckoDome.App.Lobby
             Limit = Prices[Prices.Length - 1];
         }
 
-        public override string PlayName() => Help.Tables.TryGetValue(Tid, out var h) ? h.Name : "COSMIC COOKOUT";
+        public override string PlayName() => Help.Tables.TryGetValue(Tid, out var h) ? h.Name : "MOONSHINE RUN";
 
         // ------------------------------------------------------------------ geometry (Godot space)
 
@@ -254,7 +254,7 @@ namespace SmuckoDome.App.Lobby
             if (HsAdd(nm, score))
                 SaveHs();
             if (pay >= Price * 3)
-                Casino.Callout(GdFormat.F("%s scored %s on COSMIC COOKOUT!", nm, PS.Fmt(score)));
+                Casino.Callout(GdFormat.F("%s scored %s on MOONSHINE RUN!", nm, PS.Fmt(score)));
             if (_closing)
                 return;   // (the lobby is closing: nobody to show it to)
             SendView(true);
@@ -527,9 +527,9 @@ namespace SmuckoDome.App.Lobby
                     return;
                 }
             }
-            Hs.Add(("DAD", 400000));
-            Hs.Add(("GRANDMA", 250000));
-            Hs.Add(("UNCLE RICK", 150000));
+            Hs.Add(("VIC", 400000));
+            Hs.Add(("THE COUNTESS", 250000));
+            Hs.Add(("ROSA", 150000));
             Hs.Add(("LILITH", 100000));
             Hs.Add(("DALE", 50000));
         }

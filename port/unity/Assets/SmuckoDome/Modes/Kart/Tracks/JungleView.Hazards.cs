@@ -60,7 +60,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var warn = Mats.Glowing(new Color(0.2f, 0.07f, 0.02f), WarnC, "jungle_warn");
             var spray = SoftPuff.Mat(new Color(0.94f, 1f, 0.97f, 0.7f), "jungle_spray");
             var brown = SoftPuff.Mat(new Color(0.86f, 0.74f, 0.52f, 0.75f), "jungle_brown_spray");
-            var spark = Mats.Glowing(new Color(0.5f, 1f, 0.9f), new Color(1.6f, 4.2f, 3.6f), "jungle_spark");
+            var spark = Mats.Glowing(new Color(0.5f, 1f, 0.9f), (Calm.On ? new Color(0.7f, 1.9f, 1.6f) : new Color(1.6f, 4.2f, 3.6f)), "jungle_spark");
             var wet = Mats.Lit(new Color(0.62f, 0.9f, 0.85f, 0.6f), "jungle_wet");
             wet.SetFloat("_Smoothness", 0.95f);
             var silt = Mats.Lit(new Color(0.5f, 0.36f, 0.17f, 0.82f), "jungle_silt");
@@ -335,18 +335,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var p = h.Pos(t);
             if (o.Mark != null)
             {
-                Shown(o.Mark, warn || on);
-                if (warn || on)
+                float mark = Calm.Mark(h, t);
+                Shown(o.Mark, mark > 0.01f);
+                if (mark > 0.01f)
                 {
                     _mpb!.Clear();
-                    _mpb.SetColor(EmitId, WarnC * (on ? 1f : (0.4f + 0.6f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f))));
+                    _mpb.SetColor(EmitId, WarnC * mark);
                     o.Mark.SetPropertyBlock(_mpb);
-                    if (h.R > 0.0 && h.A == h.B)
+                    if ((warn || on) && h.R > 0.0 && h.A == h.B)
                         o.Mark.transform.localPosition = O(p, 0.13);
                 }
             }
             var b = o.Body;
-            float jolt = warn ? Mathf.Sin(now * 46f) * (float)u : 0f;
+            float jolt = warn ? Mathf.Sin(now * (Calm.On ? 3f : 46f)) * (float)u : 0f;
             var d = h.A == h.B ? h.Dir : Vec2.Normalize(h.B - h.A);
             switch (h.Id)
             {
@@ -358,7 +359,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var to = L(end, 0.7);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7471) + now * 1.9f, 1f), side = (Hs(k, 2, 7471) - 0.5f) * 2f, w = warn ? 0.16f : a;
+                        float a = Mathf.Repeat(Hs(k, 1, 7471) + now * (Calm.On ? 0.5f : 1.9f), 1f), side = (Hs(k, 2, 7471) - 0.5f) * 2f, w = warn ? 0.16f : a;
                         var at = Vector3.Lerp(o.From, to, warn ? 0.05f * a : a);
                         at += (U(h.Dir) - U(Vec2.Zero)) * (side * 1.05f * w * (float)h.HalfL) + Vector3.up * (0.9f * w * (1f - w) + 0.5f * Hs(k, 3, 7471) * w);
                         Puff(o, k, on && f > 0.02f || warn && k < 7, a, at, (warn ? 0.35f + 0.6f * (float)u : (0.7f + 2.0f * a) * f), k * 40f + now * 90f, on ? 0.9f : 0.7f);
@@ -384,12 +385,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     b.localPosition = O(at, GdMath.Lerp(low, stray ? 0.1 : 0.0, up) + (on ? 0.16 * Math.Abs(Math.Sin(now * 9.0)) : 0.0));
                     // (its middle on the spot, its length kept to the disc: it rears and thrashes round)
                     b.localScale = Vector3.one * 0.85f;
-                    b.localRotation = Along(face) * Quaternion.Euler(-26f * (float)up * (stray ? 0.4f : 1f), on ? 34f * Mathf.Sin(now * 7f) : 6f * Mathf.Sin(now * 8f), on && stray ? 16f * Mathf.Sin(now * 11f) : 0f);
+                    b.localRotation = Along(face) * Quaternion.Euler(-26f * (float)up * (stray ? 0.4f : 1f), on ? 34f * Mathf.Sin(now * 7f) : 6f * Mathf.Sin(now * 8f), on && stray ? 16f * Mathf.Sin(now * (Calm.On ? 5.5f : 11f)) : 0f);
                     q.Head!.localRotation = Quaternion.Euler(-(8f + 44f * (float)up * Mathf.Abs(Mathf.Sin(now * 9f))), 0, 0);
-                    q.Hind!.localRotation = Quaternion.Euler(-20f * (float)up, 30f * Mathf.Sin(now * (on ? 11f : 6f)), 0);
+                    q.Hind!.localRotation = Quaternion.Euler(-20f * (float)up, 30f * Mathf.Sin(Beat(b, now, on ? 11f : 6f)), 0);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7472) + now * 1.4f, 1f), w = k * 2.4f;
+                        float a = Mathf.Repeat(Hs(k, 1, 7472) + now * (Calm.On ? 0.5f : 1.4f), 1f), w = k * 2.4f;
                         Puff(o, k, on || warn && k < 5, a, O(at + V(Math.Cos(w), Math.Sin(w)) * (1.2f + 0.9f * a), 0.1 + (on ? 0.8 : 0.3) * a * (1f - a) * 3f), (on ? 0.55f : 0.4f) * (0.6f + a), w * 57f, on ? 0.7f : 0.5f);
                     }
                     break;
@@ -404,7 +405,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var from = U(p + V(0, 5.8), 7.5);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7473) + now * 1.5f, 1f), w = k * 2.4f, r = (float)h.R * 0.75f * Mathf.Sqrt(Hs(k, 2, 7473));
+                        float a = Mathf.Repeat(Hs(k, 1, 7473) + now * (Calm.On ? 0.5f : 1.5f), 1f), w = k * 2.4f, r = (float)h.R * 0.75f * Mathf.Sqrt(Hs(k, 2, 7473));
                         var to = L(p + V(Math.Cos(w) * r, Math.Sin(w) * r), 0.3);
                         Puff(o, k, on || warn && k < 9, a, Vector3.Lerp(from, to, warn ? a * 0.35f : a) + Vector3.up * (2.4f * a * (1f - a)), 0.7f + 1.0f * a, w * 57f, on ? 1f : 0.6f);
                     }
@@ -447,7 +448,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 case "falling_block":
                 {
                     double high = VaultRoof - Lie(p) - 0.35, y = JungleMotion.BlockY(h, t, high, out double shake);
-                    b.localPosition = O(p, y + 0.02) + new Vector3(0.05f * Mathf.Sin(now * 51f), 0, 0.05f * Mathf.Sin(now * 43f)) * (float)shake;
+                    b.localPosition = O(p, y + 0.02) + new Vector3(0.05f * Mathf.Sin(now * (Calm.On ? 3f : 51f)), 0, 0.05f * Mathf.Sin(now * (Calm.On ? 2.3f : 43f))) * (float)shake;
                     b.localRotation = Along(h.Dir);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
@@ -463,10 +464,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float r = (float)h.R * (on ? 1f : 0.55f + 0.3f * (float)f);
                     o.Pool!.transform.localScale = new Vector3(r, 1f, r);
                     _mpb!.Clear();
-                    _mpb.SetColor(BaseId, new Color(0.12f, 0.9f, 0.7f, 0.5f) * (float)(f * (on ? 1.6 + 0.9 * Math.Sin(now * 47.0) : 1.0 + 0.2 * Math.Sin(now * 3.0))));
+                    _mpb.SetColor(BaseId, Calm.Glow(o.Pool, new Color(0.12f, 0.9f, 0.7f, 0.5f) * (float)(f * (on ? Calm.On ? 1.5 : 1.6 + 0.9 * Math.Sin(now * 47.0) : 1.0)), true));
                     o.Pool.SetPropertyBlock(_mpb);
                     var q = o.Beasts[0];
-                    float a = now * (on ? 4.5f : 1.1f);
+                    float a = Beat(b, now, on ? 4.5f : 1.1f);
                     q.Body.localPosition = new Vector3(Mathf.Cos(a) * 0.85f, on ? 0.02f + 0.25f * Mathf.Abs(Mathf.Sin(now * 6f)) : -0.3f, Mathf.Sin(a) * 0.85f);
                     q.Body.localRotation = Quaternion.Euler(0, -a * 57.3f, 0);
                     q.Body.localScale = Vector3.one * 0.62f;
@@ -474,11 +475,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     q.Hind!.localRotation = Quaternion.Euler(0, 26f * Mathf.Sin(now * 7f - 1f), 0);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        int beat = (int)(now * 15f) + k * 3;
-                        bool lit = Hs(beat, k, 7475) < (on ? 0.75f : warn ? 0.28f * (float)u : 0f);
-                        Shown(o.Puffs[k], lit);
-                        if (lit)
+                        // (its arcs stand round it, a few in the warning, most of them while it bites; they grow and shrink, they don't crackle)
+                        int beat = (Calm.On ? 0 : (int)(now * 15f)) + k * 3;
+                        float lit = Calm.Level(o.Puffs[k], Hs(beat, k, 7475) < (on ? 0.75f : warn ? Calm.On ? 0.35f : 0.28f * (float)u : 0f) ? 1f : 0f);
+                        Shown(o.Puffs[k], lit > 0.02f);
+                        if (lit > 0.02f)
                         {
+                            o.Puffs[k].transform.localScale = Vector3.one * lit;
                             o.Puffs[k].transform.localRotation = Quaternion.Euler(0, Hs(beat, k, 7476) * 360f, 0);
                             o.Puffs[k].transform.localPosition = new Vector3(0, 0.25f + 0.35f * Hs(beat, k, 7477), 0);
                         }
@@ -536,7 +539,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7480) + now * 1.6f, 1f);
+                        float a = Mathf.Repeat(Hs(k, 1, 7480) + now * (Calm.On ? 0.5f : 1.6f), 1f);
                         Puff(o, k, there, a, O(at + d * 1.2f + new Vec2(-d.Y, d.X) * (2.2f * (Hs(k, 2, 7480) - 0.5f)), 0.2 + 0.5 * a), 0.7f + 0.7f * a, k * 60f, 0.8f);
                     }
                     break;
@@ -551,7 +554,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var edge = OnRoad(p) + o.Out * 7.5f;
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
-                        float a = Mathf.Repeat(Hs(k, 1, 7481) + now * 1.1f, 1f);
+                        float a = Mathf.Repeat(Hs(k, 1, 7481) + now * (Calm.On ? 0.5f : 1.1f), 1f);
                         var c = Vec2.Lerp(edge, p - o.Out * (float)(h.HalfW * 0.8), a) + h.Dir * (float)(h.HalfL * 1.8 * (Hs(k, 2, 7481) - 0.5));
                         Puff(o, k, on || warn && k < 5, a, L(c, 0.25 + 2.6 * a * (1.0 - a) * (on ? 1.0 : 0.3)), 0.9f + 0.7f * a, k * 50f, 0.8f);
                     }
@@ -635,13 +638,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 if (!f.A.isVisible && !f.B.isVisible && Time.frameCount > 5 && (Time.frameCount + (int)(f.Seed * 10f)) % 8 != 0)
                     continue;
-                float k = 0.88f + 0.12f * Mathf.Sin(now * 13f + f.Seed * 5f) + 0.07f * Mathf.Sin(now * 29f + f.Seed);
+                float k = (Calm.On ? 0.88f + 0.04f * Mathf.Sin(now * 1.3f + f.Seed * 5f) : 0.88f + 0.12f * Mathf.Sin(now * 13f + f.Seed * 5f) + 0.07f * Mathf.Sin(now * 29f + f.Seed));
                 f.A.transform.localPosition = f.At;
                 f.A.transform.localScale = new Vector3(0.75f, 1.25f, 1f) * (f.Size * k);
-                f.B.transform.localPosition = f.At + new Vector3(0.05f * Mathf.Sin(now * 7f + f.Seed), 0.22f + 0.1f * k, 0) * f.Size;
+                f.B.transform.localPosition = f.At + new Vector3(0.05f * Mathf.Sin(now * (Calm.On ? 1.4f : 7f) + f.Seed), 0.22f + 0.1f * k, 0) * f.Size;
                 f.B.transform.localScale = new Vector3(0.42f, 0.95f, 1f) * (f.Size * (1.9f - k));
-                SoftPuff.Face(f.A.transform, 6f * Mathf.Sin(now * 5f + f.Seed));
-                SoftPuff.Face(f.B.transform, -9f * Mathf.Sin(now * 6f + f.Seed));
+                SoftPuff.Face(f.A.transform, 6f * Mathf.Sin(now * (Calm.On ? 1.2f : 5f) + f.Seed));
+                SoftPuff.Face(f.B.transform, -9f * Mathf.Sin(now * (Calm.On ? 1.4f : 6f) + f.Seed));
             }
         }
 
@@ -680,8 +683,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (q.X > 48f && q.X < 108f && q.Y > -163f && q.Y < -144.5f && at.y < 18f)
                     dark = 0.35f;
             }
-            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * 2.2f);
-            _deep = Mathf.MoveTowards(_deep, deep, Time.deltaTime * 2.2f);
+            _dark = Mathf.MoveTowards(_dark, dark, Time.deltaTime * (Calm.On ? 1.2f : 2.2f));
+            _deep = Mathf.MoveTowards(_deep, deep, Time.deltaTime * (Calm.On ? 1.2f : 2.2f));
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))

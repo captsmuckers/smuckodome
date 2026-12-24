@@ -86,6 +86,14 @@ namespace SmuckoDome.App
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
         /// <summary>SMUCKO'S is indoors: the camera keeps off its walls (CameraRig.SideClear).</summary>
         public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.App.Lobby.CasinoRoom.InCasino(focus);
+        /// <summary>Up in the yard the camera stays inside its walls: they're drawn 3 m high but solid only to 1.2 m, so from the bowling lane's
+        /// near end it looked in over the coping. (Down in SMUCKO'S: its own walls.)</summary>
+        public override SmuckoDome.Core.Gd.Aabb CamRoom(Vec3 focus)
+            => focus.X > YardGames.X0 - 1f && focus.X < YardGames.X1 + 1f && focus.Z > YardGames.Z0 - 1f && focus.Z < YardGames.Z1 + 1f
+                ? new SmuckoDome.Core.Gd.Aabb(new Vec3(YardGames.X0, -5f, YardGames.Z0), new Vec3(YardGames.X1 - YardGames.X0, 65f, YardGames.Z1 - YardGames.Z0)) : default;
+        public override float CamArm(Vec3 from, Vec3 dir, float len) => YardLayout.GarageArm(from, dir, len);
+        /// <summary>The evening over the yard (this machine's; off while its viewer is down in SMUCKO'S).</summary>
+        public YardLook Look = null!;
         YardPart[] _parts = Array.Empty<YardPart>();
         /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
         public double Clock;
@@ -109,6 +117,7 @@ namespace SmuckoDome.App
             new SmuckoDome.App.Yard.Mirror(WorldBtns).Build(transform);   // P4-YARD-17
             Area = new SmuckoDome.App.Lobby.CasinoArea(this);
             Area.Build();
+            Look = new YardLook(transform);
         }
 
         /// <summary>lobby.gd:167-183 server_start: the parts' toys, then the loose junk (trash cans, two big balls, a
@@ -124,11 +133,19 @@ namespace SmuckoDome.App
             Area?.ServerStart();
         }
 
+        /// <summary>The next game starts from the usual day: SMUCKO'S light off (I may be down there), then the evening.</summary>
+        public override void Leaving()
+        {
+            Casino?.SetEnv(false);
+            Look?.Dispose();
+        }
+
         void OnDestroy()
         {
             foreach (var pt in _parts)
                 pt.Dispose();
             Titles?.Dispose();
+            Look?.Dispose();
             Area?.Shutdown();   // (casino.gd _exit_tree: every bet paid back before the yard goes)
             if (Game is GameSession gs)
                 gs.VoteIn -= OnVoteMsg;
@@ -181,7 +198,14 @@ namespace SmuckoDome.App
         {
             Toys?.DrawTick(dt);
             Titles?.Frame();
+            bool down = Area != null && Area.ViewerIn();
+            if (down)
+                Look?.Set(false);   // (before the casino saves the light it finds)
             Area?.ClientFrame(dt);   // (casino_area.gd _process: the client's casino, the fade, the marquee)
+            if (!down && Casino?.EnvOn != true)
+                Look?.Set(true);
+            if (!down && Look?.On == true)
+                SmuckoDome.Game.World.PlanarMirror.Active = Game is GameSession g && g.PlayersByPeer.TryGetValue(g.Net.MyId, out var me) && me != null && me.Valid && YardBoards.AtMirror(me.Position);
         }
 
         // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)
@@ -208,7 +232,7 @@ namespace SmuckoDome.App
             }
         }
 
-        /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits the 6.5 x 6 m board.</summary>
+        /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits its slate.</summary>
         public override void ShowBoard(string text) => SetHallBoard(text);
 
         /// <summary>The Hall of Fame text this peer shows (labs; the label holds it where something draws).</summary>
@@ -221,7 +245,7 @@ namespace SmuckoDome.App
             if (SmuckoDome.Game.World.WorldText.Of(b != null ? b.gameObject : null) is SmuckoDome.Game.World.WorldText w)
             {
                 w.Text = text;
-                w.Size = SmuckoDome.Game.World.Build.FitFont(text, new System.Numerics.Vector2(5.9f, 5.4f), w.PixelSize, 18, 64);
+                w.Size = SmuckoDome.Game.World.Build.FitFont(text, SmuckoDome.App.Yard.YardBoards.HallText, w.PixelSize, 14, 56);
             }
         }
 
@@ -373,7 +397,7 @@ namespace SmuckoDome.App
                     Players = m != null ? new[] { m.MinPlayers, m.MaxPlayers } : null, Quick = m?.Quick ?? false,
                 });
             }
-            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = BotsOn, Installed = Reg.Has };
+            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = BotsOn, Installed = id => Reg.Has(id) && System.Array.IndexOf(YardVote.Tabled, id) < 0 };
         }
 
         /// <summary>The yard as the vote sees it: bodies, roster, host, announce / log / load.</summary>

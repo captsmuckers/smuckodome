@@ -21,7 +21,7 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>The rescue's screen dip (0 = none): black over the screen as my kart is put back, clearing in
         /// <see cref="RescueFadeT"/> s (ClientUi shows it on the shared fade).</summary>
         public double FadeAlpha;
-        public const double RescueFadeT = 0.6;
+        public static double RescueFadeT => Calm.On ? 1.4 : 0.6;
         double _rescueT = 99.0;
         bool _offWas;
         /// <summary>The badge and the title, as data (tests read it).</summary>
@@ -46,7 +46,7 @@ namespace SmuckoDome.Modes.Kart
                 _rescueT = 0.0;
             _offWas = off;
             _rescueT += dt;
-            FadeAlpha = _rescueT < RescueFadeT ? 0.85 * (1.0 - _rescueT / RescueFadeT) : 0.0;
+            FadeAlpha = _rescueT < RescueFadeT ? (Calm.On ? 0.6 * Calm.Swell((float)_rescueT, 0.5f, 0.9f) : 0.85 * (1.0 - _rescueT / RescueFadeT)) : 0.0;
         }
 
         /// <summary>Server: how long the rest have.</summary>

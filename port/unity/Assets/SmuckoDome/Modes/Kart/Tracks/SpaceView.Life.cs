@@ -99,14 +99,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>Its legs going: run 0 (standing, fidgeting) .. 1.</summary>
-        static void Scuttle(Critter c, float now, float run, Vector3? look = null)
+        void Scuttle(Critter c, float now, float run, Vector3? look = null)
         {
-            c.Trunk.localPosition = new Vector3(0, 1.15f + 0.07f * Mathf.Sin(now * (3f + 11f * run)), 0);
-            c.Trunk.localRotation = Quaternion.Euler(4f * Mathf.Sin(now * 5f) * run, 0, 5f * Mathf.Sin(now * (2f + 8f * run)));
+            c.Trunk.localPosition = new Vector3(0, 1.15f + 0.07f * Mathf.Sin(Beat(c.Trunk, now, 3f + 11f * run)), 0);
+            c.Trunk.localRotation = Quaternion.Euler(4f * Mathf.Sin(now * 5f) * run, 0, 5f * Mathf.Sin(Beat(c.Trunk, now, 2f + 8f * run, 1)));
+            float legs = Beat(c.Trunk, now, 2.4f + 15f * run, 2);
             for (int k = 0; k < c.Legs.Count; k++)
             {
                 var (hip, knee, way) = c.Legs[k];
-                float ph = now * (2.4f + 15f * run) + k * 2.2f, amp = 6f + 24f * run;
+                float ph = legs + k * 2.2f, amp = 6f + 24f * run;
                 hip.localRotation = Quaternion.Euler(0, way * amp * Mathf.Sin(ph), way * 0.6f * amp * Mathf.Max(0, Mathf.Cos(ph)));
                 knee.localRotation = Quaternion.Euler(0, 0, -way * 0.5f * amp * Mathf.Max(0, Mathf.Cos(ph)));
             }
@@ -317,7 +318,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var at = U(s.A, s.Y + 0.3f * Mathf.Sin(now * 0.7f + ph) + 0.8f * s.Spin);
                         s.Body.localPosition = at;
                         s.Body.localRotation = Quaternion.Euler(20f * Mathf.Sin(now * 0.4f + ph) + s.Yaw * 0.6f * s.Spin, s.Yaw, 12f * Mathf.Sin(now * 0.55f + ph));
-                        Shown(s.Extra, s.Spin < 0.1f && Mathf.Sin(now * 31f + ph * 9f) > 0.1f && Mathf.Sin(now * 1.3f + ph) > -0.3f);
+                        Shown(s.Extra, s.Spin < 0.1f && (Calm.On || Mathf.Sin(now * 31f + ph * 9f) > 0.1f && Mathf.Sin(now * 1.3f + ph) > -0.3f));
                         var root = U(s.B, Lie(s.B) + 2.0);
                         for (int q = 0; q < 9; q++)
                         {
@@ -342,10 +343,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     case "barfly":
                     {
                         float f = (float)breach;
-                        s.Body.localPosition = U(s.A, s.Y + 0.05f * f * Mathf.Sin(now * 38f + ph));
+                        s.Body.localPosition = U(s.A, s.Y + 0.05f * f * Mathf.Sin(now * (Calm.On ? 3f : 38f) + ph));
                         bool near = _karts.Exists(k => Vec2.DistanceSquared(k, s.A) < 500f);
                         s.Fright = Mathf.MoveTowards(s.Fright, near ? 1f : 0f, dt * 2.5f);
-                        s.Body.localRotation = Quaternion.Euler(0, s.Yaw + 180f * (1f - s.Fright) + 25f * s.Fright * Mathf.Sin(now * 1.3f + ph), 0) * Quaternion.Euler(10f * s.Fright, 0, 5f * Mathf.Sin(now * 1.7f + ph) + 9f * f * Mathf.Sin(now * 21f + ph));
+                        s.Body.localRotation = Quaternion.Euler(0, s.Yaw + 180f * (1f - s.Fright) + 25f * s.Fright * Mathf.Sin(now * 1.3f + ph), 0) * Quaternion.Euler(10f * s.Fright, 0, 5f * Mathf.Sin(now * 1.7f + ph) + 9f * f * Mathf.Sin(now * (Calm.On ? 2.6f : 21f) + ph));
                         break;
                     }
                     case "gardener":
@@ -360,16 +361,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float len = Vec2.Distance(s.A, s.B), go = Mathf.PingPong(now * 1.1f + ph * 2f, len);
                         bool back = Mathf.Repeat(now * 1.1f + ph * 2f, len * 2f) > len, near = _karts.Exists(k => Vec2.DistanceSquared(k, s.A) < 64f);
                         s.Fright = Mathf.MoveTowards(s.Fright, near ? 1f : 0f, dt * 5f);
-                        s.Body.localPosition = L(Vec2.Lerp(s.A, s.B, go / len), 0.05 + 0.12 * s.Fright * Math.Abs(Math.Sin(now * 22f)));
-                        s.Body.localRotation = Along(back ? s.A - s.B : s.B - s.A) * Quaternion.Euler(0, 200f * s.Fright * Mathf.Sin(now * 12f), 0);
+                        s.Body.localPosition = L(Vec2.Lerp(s.A, s.B, go / len), 0.05 + 0.12 * s.Fright * Math.Abs(Math.Sin(now * (Calm.On ? 6f : 22f))));
+                        s.Body.localRotation = Along(back ? s.A - s.B : s.B - s.A) * Quaternion.Euler(0, (Calm.On ? 60f : 200f) * s.Fright * Mathf.Sin(now * (Calm.On ? 3f : 12f)), 0);
                         break;
                     }
                     default:
                     {
                         float len = Vec2.Distance(s.A, s.B);
                         bool still = len < 0.1f;
-                        float go = still ? 0f : Mathf.PingPong(now * (1.1f + 2.6f * (float)breach) + ph * 3f, len);
-                        bool back = !still && Mathf.Repeat(now * (1.1f + 2.6f * (float)breach) + ph * 3f, len * 2f) > len;
+                        float way = Beat(s.Body, now, 1.1f + 2.6f * (float)breach) + ph * 3f, go = still ? 0f : Mathf.PingPong(way, len);
+                        bool back = !still && Mathf.Repeat(way, len * 2f) > len;
                         s.Body.localPosition = U(still ? s.A : Vec2.Lerp(s.A, s.B, go / len), s.Y + 0.05 * Math.Abs(Math.Sin(now * (still ? 1.5 : 7) + ph)));
                         s.Body.localRotation = (still ? Quaternion.Euler(0, s.Yaw + 30f * Mathf.Sin(now * 0.6f + ph), 0) : Along(back ? s.A - s.B : s.B - s.A)) * Quaternion.Euler(0, 0, 4f * Mathf.Sin(now * (still ? 1.1f : 7f) + ph));
                         break;

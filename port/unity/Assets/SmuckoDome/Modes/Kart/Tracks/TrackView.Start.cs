@@ -110,7 +110,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
         readonly Renderer?[] _lens = new Renderer?[3], _halo = new Renderer?[3];
         readonly Material?[] _lensOn = new Material?[3], _lensOff = new Material?[3];
         Renderer? _bar;
-        KartLight? _shown;
         static Texture2D? _haloPic;
 
         /// <summary>The signal heads and their lamps: one mesh a colour for all the heads' lenses, so turning a light is a change
@@ -175,22 +174,46 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return _haloPic;
         }
 
-        /// <summary>The light on the gate now (KartRaceMode.Lights.cs: every frame, on a peer that draws).</summary>
+        readonly MaterialPropertyBlock _lampB = new MaterialPropertyBlock();
+        static readonly int LampEmit = Shader.PropertyToID("_EmissionColor"), LampBase = Shader.PropertyToID("_BaseColor");
+
+        /// <summary>The light on the gate now (KartRaceMode.Lights.cs: every frame, on a peer that draws). Each lamp comes up as its time begins and goes out over half a
+        /// second (Calm.cs), once a race.</summary>
         public void ShowLight(KartLight l)
         {
-            if (_shown == l)
-                return;
-            _shown = l;
             int on = (int)l - 1;   // (Off, Red, Yellow, Green)
+            var bar = Color.black;
             for (int c = 0; c < 3; c++)
             {
-                if (_lens[c] is Renderer r)
-                    r.sharedMaterial = c == on ? _lensOn[c]! : _lensOff[c]!;
-                if (_halo[c] is Renderer h)
-                    h.enabled = c == on;
+                if (!(_lens[c] is Renderer r) || r == null)
+                    continue;
+                float lit = Calm.Level(r, c == on ? 1f : 0f);
+                bar += LampColors[c] * (LampPower[c] * lit);
+                bool shows = lit > 0.01f;
+                r.sharedMaterial = shows ? _lensOn[c]! : _lensOff[c]!;
+                _lampB.Clear();
+                if (shows)
+                {
+                    _lampB.SetColor(LampEmit, LampColors[c] * (LampPower[c] * lit));
+                    _lampB.SetColor(LampBase, Color.Lerp(_lensOff[c]!.GetColor(LampBase), _lensOn[c]!.GetColor(LampBase), lit));
+                }
+                r.SetPropertyBlock(_lampB);
+                if (_halo[c] is Renderer h && h != null)
+                {
+                    h.enabled = shows;
+                    _lampB.Clear();
+                    _lampB.SetColor(LampBase, new Color(LampColors[c].r, LampColors[c].g, LampColors[c].b, 0.55f) * lit);
+                    h.SetPropertyBlock(_lampB);
+                }
             }
-            if (_bar is Renderer b)
-                b.sharedMaterial = on >= 0 ? _lensOn[on]! : _lensOff[0]!;
+            if (_bar is Renderer b && b != null && _lensOn[0] is Material m)
+            {
+                b.sharedMaterial = m;
+                _lampB.Clear();
+                _lampB.SetColor(LampEmit, bar);
+                _lampB.SetColor(LampBase, bar * 0.2f);
+                b.SetPropertyBlock(_lampB);
+            }
         }
 
         // ------------------------------------------------------------------ pictures

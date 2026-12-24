@@ -435,7 +435,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 bool own = s.Slot == "wheel_rider" || s.Slot == "flyer" || s.Slot == "sunbather";
                 if (s.Slot != "wheel_rider" && s.Slot != "flyer")
                 {
-                    bool there = (s.Body.localPosition - eye).sqrMagnitude < 85f * 85f;
+                    bool there = (s.Body.localPosition - eye).sqrMagnitude < (s.Body.gameObject.activeSelf ? 93f * 93f : 85f * 85f);   // (not in and out at the edge)
                     Shown(s.Body, there);
                     if (!there)
                         continue;
@@ -461,7 +461,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Turn(s.ArmR, Mathf.Lerp(-82f - 38f * sip, -158f + 9f * Mathf.Sin(now * 9f + ph), s.Near), 0, -8f);
                         Turn(s.ArmL, Mathf.Lerp(-14f, -34f, s.Near), 0, 12f + 5f * Mathf.Sin(now * 1.2f + ph));
                         Turn(s.Head, -14f * s.Near - 16f * sip + 3f * Mathf.Sin(now * 0.9f + ph), 14f * Mathf.Sin(now * 0.4f + ph), 6f * Mathf.Sin(now * 0.8f + ph));
-                        s.Body.localRotation = s.Face * Quaternion.Euler(0, 0, 3.5f * Mathf.Sin(now * (0.8f + 1.8f * s.Near) + ph));
+                        s.Body.localRotation = s.Face * Quaternion.Euler(0, 0, 3.5f * Mathf.Sin(Beat(s.Body, now, 0.8f + 1.8f * s.Near) + ph));
                         break;
                     }
                     case "crooner":
@@ -476,7 +476,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Turn(s.Head, 16f + 4f * Mathf.Sin(now * 2.48f + ph));
                         break;
                     case "fortune_teller":   // no. No. No.
-                        Turn(s.Head, 6f, (4f + 22f * s.Near) * Mathf.Sin(now * (1f + 6f * s.Near)));
+                        Turn(s.Head, 6f, (4f + 18f * s.Near) * Mathf.Sin(Beat(s.Body, now, 1f + 2.6f * s.Near)));
                         Turn(s.ArmL, -72f + 8f * Mathf.Sin(now * 1.3f), 0, 6f);
                         Turn(s.ArmR, -72f + 8f * Mathf.Sin(now * 1.3f + 2f), 0, -6f);
                         break;
@@ -511,7 +511,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     g.localRotation = Quaternion.Euler(-6f, id * 77f + 25f * Mathf.Sin(now * 0.5f + id), 0);
                 }
                 g.localPosition = p;
-                float flap = flies ? (Mathf.Repeat(now * 0.22f + id * 0.3f, 1f) < 0.35f ? 34f * Mathf.Sin(now * 11f + id) : 7f) : 46f * Mathf.Sin(now * 15f + id);
+                float flap = flies ? (Mathf.Repeat(now * 0.22f + id * 0.3f, 1f) < 0.35f ? 34f * Mathf.Sin(now * (Calm.On ? 5.5f : 11f) + id) : 7f) : 46f * Mathf.Sin(now * (Calm.On ? 7.5f : 15f) + id);
                 bool folded = !flies && up < 0.03f;
                 l.localRotation = folded ? Quaternion.Euler(0, 70f, 24f) : Quaternion.Euler(0, 0, -flap);
                 r.localRotation = folded ? Quaternion.Euler(0, -70f, -24f) : Quaternion.Euler(0, 0, flap);

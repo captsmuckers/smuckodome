@@ -86,22 +86,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 Pics.Rows(N, y =>
                 {
+                    RockMesh.Scatter big = new RockMesh.Scatter(stackalloc double[50], C, 8211, 0f, 1f), small = new RockMesh.Scatter(stackalloc double[50], C * 3, 8221, 0f, 1f);
                     for (int x = 0; x < N; x++)
                     {
                         float a = 0.2f;
-                        foreach (var (c, wide, much, seed) in new[] { (C, 0.02f, 0.85f, 8211), (C * 3, 0.03f, 0.35f, 8221) })
+                        for (int q = 0; q < 2; q++)
                         {
-                            float fx = x * (float)c / N, fy = y * (float)c / N, d1 = 9f, d2 = 9f;
-                            int cx = (int)fx, cy = (int)fy;
-                            for (int j = -2; j <= 2; j++)
-                                for (int i = -2; i <= 2; i++)
-                                {
-                                    int gx = (cx + i + c) % c, gy = (cy + j + c) % c;
-                                    float dx = cx + i + Hs(gx, gy, seed) - fx, dy = cy + j + Hs(gx, gy, seed + 1) - fy, d = Mathf.Sqrt(dx * dx + dy * dy);
-                                    if (d < d1) { d2 = d1; d1 = d; }
-                                    else if (d < d2) d2 = d;
-                                }
-                            float e = d2 - d1;
+                            var (c, wide, much) = q == 0 ? (C, 0.02f, 0.85f) : (C * 3, 0.03f, 0.35f);
+                            float fx = x * (float)c / N, fy = y * (float)c / N, e;
+                            if (q == 0) { big.At(fx, fy); e = big.D2 - big.D1; }
+                            else { small.At(fx, fy); e = small.D2 - small.D1; }
                             a = Mathf.Max(a, much * Mathf.Clamp01(1f - e / wide));
                             a = Mathf.Max(a, 0.2f + 0.22f * much * Mathf.Pow(Mathf.Clamp01(1f - e / 0.3f), 2f));
                         }

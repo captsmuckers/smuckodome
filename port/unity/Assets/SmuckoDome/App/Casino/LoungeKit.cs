@@ -145,6 +145,7 @@ namespace SmuckoDome.App.Lobby
             m.SetVertices(v);
             m.SetTriangles(t, 0);
             m.RecalculateNormals();
+            SmuckoDome.Game.World.MeshCheck.Heal(m);
             m.RecalculateBounds();
             return m;
         }

@@ -181,7 +181,8 @@ namespace SmuckoDome.Core.Bartender
                     return false;
                 }
                 var p = _procs.Start(spec);
-                _running.Add(p);
+                if (!Keep(p))
+                    return false;
                 var sw = Stopwatch.StartNew();
                 while (!await Healthy(spec, ct).ConfigureAwait(false))
                 {
@@ -336,11 +337,33 @@ namespace SmuckoDome.Core.Bartender
             return true;
         }
 
+        /// <summary>It's ours now, and is ended with us. False: we're being stopped already (the start runs beside the game, Stop comes from its main
+        /// thread), and then it is ended here, or it would stay on the player's PC with the graphics memory it holds.</summary>
+        bool Keep(IRunningProcess p)
+        {
+            lock (_running)
+                if (!Stopping)
+                {
+                    _running.Add(p);
+                    return true;
+                }
+            p.Stop();
+            return false;
+        }
+
+        /// <summary>Ends all of them, also when a start is still adding some (until 2026-12-23 that broke off with "Collection was modified" and the rest ran
+        /// on), and also when one can't be ended.</summary>
         void StopProcesses()
         {
-            foreach (var p in _running)
-                p.Stop();
-            _running.Clear();
+            IRunningProcess[] all;
+            lock (_running)
+            {
+                all = _running.ToArray();
+                _running.Clear();
+            }
+            foreach (var p in all)
+                try { p.Stop(); }
+                catch (Exception e) { _log("bartender: " + p.Name + " could not be ended: " + e.Message); }
         }
 
         /// <summary>Ends the processes it started and cancels a start or pre-render in progress (a clean cancel).</summary>

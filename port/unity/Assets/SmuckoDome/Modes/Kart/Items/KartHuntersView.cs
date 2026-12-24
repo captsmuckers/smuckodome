@@ -64,7 +64,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 l.Beep = 0f;
                 KartMix.At("kart_lock", to.ToGd(), t.Target == _v.M.MyPid ? 1.0 : 0.45, 0.9 + 0.45 * near);
             }
-            float on = l.Beep < 0.45f ? 1f : 0.25f;
+            float on = Calm.On ? 0.75f : l.Beep < 0.45f ? 1f : 0.25f;   // (the beeps are for the ears only)
             var nose = l.T.position + l.T.forward * 0.8f;
             var way = to + Vector3.up * 0.4f - nose;
             var b = l.Parts[2].transform;
@@ -72,16 +72,16 @@ namespace SmuckoDome.Modes.Kart.Items
             if (way.sqrMagnitude > 0.01f)
                 b.rotation = Quaternion.LookRotation(way);
             b.localScale = new Vector3(0.05f, 0.05f, way.magnitude) * 1f;
-            KartKit.Tint(l.Parts[2], new Color(1.5f, 0.05f, 0.03f) * (0.35f + 0.65f * near) * on);
+            KartKit.Tint(l.Parts[2], Calm.Glow(l.Parts[2], new Color(1.5f, 0.05f, 0.03f) * (0.35f + 0.65f * near) * on, true));
             var glow = l.Parts[3].transform;
             glow.position = to - there.rotation * Vector3.forward * 1.5f + Vector3.up * 0.35f;
             glow.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.5f, near) * (0.75f + 0.35f * on);
-            KartKit.Tint(l.Parts[3], Hot * (0.18f + 0.5f * near) * on);
+            KartKit.Tint(l.Parts[3], Calm.Glow(l.Parts[3], Hot * (0.18f + 0.5f * near) * on, true));
             var ring = l.Parts[4].transform;
             ring.position = to + Vector3.down * 0.3f;
             ring.rotation = Lay(to);
             ring.localScale = Vector3.one * Mathf.Lerp(2.9f, 1.5f, near);
-            KartKit.Tint(l.Parts[4], Hot * (0.4f + 0.6f * near) * on);
+            KartKit.Tint(l.Parts[4], Calm.Glow(l.Parts[4], Hot * (0.4f + 0.6f * near) * on, true));
         }
 
         /// <summary>A thing the server steers: drawn after where it's said to be, without the steps.</summary>
@@ -140,9 +140,9 @@ namespace SmuckoDome.Modes.Kart.Items
                 l.Loop.volume = (float)(0.5 * Volumes.Gain("SFX"))   /* (the engines are quiet: it needn't shout) */;
                 l.Loop.pitch = 0.95f + 0.1f * Mathf.Sin(_v.Clock * 0.8f);
             }
-            bool blink = Mathf.Repeat(_v.Clock, 0.7f) < 0.35f;
-            l.Parts[4].enabled = blink;
-            l.Parts[5].enabled = !blink;
+            bool one = Calm.On || Mathf.Repeat(_v.Clock, 0.7f) < 0.35f, two = Calm.On || !one;   // (its lamps blink by turns; calm: both burn)
+            l.Parts[4].enabled = one;
+            l.Parts[5].enabled = two;
             var o = _v.M.KartOf(t.Target);
             bool lit = o != null && t.Age > 0.8 && !t.Lost;
             for (int i = 1; i < 4; i++)
@@ -204,9 +204,9 @@ namespace SmuckoDome.Modes.Kart.Items
         void FrameStrike(KartThing t, Look l, float dt)
         {
             bool safe = t.Kind == "safedrop";
-            float u = Mathf.Clamp01((float)(t.Age / t.Life)), r = (float)t.R, on = Mathf.Repeat(u * u * 9f, 1f) < 0.6f ? 1f : 0.45f;
+            float u = Mathf.Clamp01((float)(t.Age / t.Life)), r = (float)t.R, on = Calm.On ? 0.9f * Calm.Level(l, 1f) : Mathf.Repeat(u * u * 9f, 1f) < 0.6f ? 1f : 0.45f;   // (up once, steady till it lands)
             l.Parts[1].transform.localScale = Vector3.one * (r * u);
-            KartKit.Tint(l.Parts[1], (safe ? Warm : Hot) * (0.28f + 0.3f * u));
+            KartKit.Tint(l.Parts[1], (safe ? Warm : Hot) * ((0.28f + 0.3f * u) * (Calm.On ? on : 1f)));
             for (int i = 2; i < 7; i++)
                 KartKit.Tint(l.Parts[i], (safe ? Warm : Hot) * on);
             if (safe)   // (a shadow, darker and darker)
@@ -287,7 +287,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 l.Beep = 0f;
                 KartMix.At("dl_tick", l.T.position.ToGd(), t.Target == _v.M.MyPid ? 1.1 : 0.55, 0.9 + 0.7 * u);
             }
-            float f = l.Beep < 0.4f ? 1f : 0f;
+            float f = Calm.On ? 0.5f : l.Beep < 0.4f ? 1f : 0f;   // (it swells and reddens as it burns down; it ticks for the ears only)
             l.Turn!.localScale = Vector3.one * (1f + 0.28f * f * (0.4f + u) + 0.35f * u);
             l.Turn.localRotation = Quaternion.Euler(0f, _v.Clock * 90f, 0f);
             l.Parts[0].transform.localScale = Vector3.one * (1.1f + 0.8f * u) * (0.6f + 0.5f * f);
@@ -297,9 +297,10 @@ namespace SmuckoDome.Modes.Kart.Items
             ring.position = under;
             ring.rotation = Lay(under);
             ring.localScale = Vector3.one * (float)KartRace.BlastR;
-            l.Parts[1].enabled = left < 2f;
-            KartKit.Tint(l.Parts[1], Hot * (0.4f + 0.6f * f));
-            if (l.Jump >= 1f && _v.R(0f, 1f) < dt * 20f)
+            float reach = Calm.Level(l, left < 2f ? 1f : 0f);
+            l.Parts[1].enabled = reach > 0.01f;
+            KartKit.Tint(l.Parts[1], Hot * (Calm.On ? 0.8f * reach : 0.4f + 0.6f * f));
+            if (!Calm.On && l.Jump >= 1f && _v.R(0f, 1f) < dt * 20f)
                 _v.Glow(KartKit.Star, l.T.position + Vector3.up * 0.55f, Quaternion.LookRotation(Vector3.up), Vector3.one * 0.35f, Vector3.one * 0.1f, new Color(3f, 2f, 0.6f), new Color(1f, 0.3f, 0f), 0.1f);
         }
 

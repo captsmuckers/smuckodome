@@ -182,6 +182,8 @@ namespace SmuckoDome.Modes.Deadline
         public override void ClientFrame(double dt)
         {
             double now = ClNow();
+            var eye = UnityEngine.Camera.main;
+            UnityEngine.Vector3? lens = eye != null ? eye.transform.position : (UnityEngine.Vector3?)null;
             foreach (var v in ClZeds.Values)
             {
                 if (v.Go == null)
@@ -189,6 +191,8 @@ namespace SmuckoDome.Modes.Deadline
                 var p = ClDrawn(v, now);
                 v.Go.transform.localPosition = p.ToUnity();
                 v.Go.transform.localRotation = GdSpace.YawToUnity(v.Yaw + Math.PI);
+                if (lens is UnityEngine.Vector3 le && (le - v.Go.transform.position).sqrMagnitude < 9f)
+                    SmuckoDome.Game.Camera.LensClear.Check(v.Go, v.Go.transform.position + UnityEngine.Vector3.up * 0.85f, le);   // (down on the floor, the camera is among them: the one it's in isn't drawn)
                 if (v.Look == null && !v.LookChecked)
                 {
                     v.Look = v.Go.GetComponent<ZedLook>();
@@ -263,10 +267,16 @@ namespace SmuckoDome.Modes.Deadline
             float len = d.Length();
             if (len < 0.05f)
                 return null;
+            var col = vis == 3 ? new Rgba(1f, 0.5f, 0.2f) : vis == 2 ? new Rgba(0.55f, 0.35f, 0.2f) : new Rgba(1f, 0.92f, 0.6f);
+            if (SmuckoDome.Game.Feel.Flashing.Reduced)
+            {
+                // (one soft line a shooter, it follows the shots: never a line a shot, CalmFx)
+                SmuckoDome.Game.World.CalmFx.Line(transform, from.ToUnity(), to.ToUnity(), new Color(col.R * 0.9f, col.G * 0.87f, col.B * 0.83f), 0.025f);
+                return null;
+            }
             var go = new GameObject("Tracer");
             go.transform.SetParent(transform, false);
-            var col = vis == 3 ? new Rgba(1f, 0.5f, 0.2f) : vis == 2 ? new Rgba(0.55f, 0.35f, 0.2f) : new Rgba(1f, 0.92f, 0.6f);
-            var part = Looks.Part(go.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(0.025f, 0.025f, len), col);
+            Looks.Part(go.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(0.025f, 0.025f, len), col);
             go.transform.localPosition = ((from + to) * 0.5f).ToUnity();
             go.transform.localRotation = Quaternion.LookRotation(d.ToUnity());
             Destroy(go, (float)life);

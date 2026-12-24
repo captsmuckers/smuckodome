@@ -28,8 +28,8 @@ namespace SmuckoDome.Editor
     /// (ThirdPartySetup.KartItems.cs).</item>
     /// <item>LILITH'S lounge (2026-12-20): the gothic room's chandelier, sconces, candles, paintings, drapes, armchairs and stools,
     /// mirror, vanity and its wallpaper and floor (ThirdPartySetup.Lounge.cs).</item>
-    /// <item>The casino floor (2026-12-23): slot cabinets, chips, dice, a safe, cash, columns, palms (ThirdPartySetup.Casino.cs).</item>
     /// <item>THE YARD (2026-12-23): the free models and each area's pieces (ThirdPartySetup.Yard*.cs).</item>
+    /// <item>The casino floor (2026-12-23): slot cabinets, chips, dice, a safe, cash, columns, palms (ThirdPartySetup.Casino.cs).</item>
     /// </list>
     /// </summary>
     public static partial class ThirdPartySetup
@@ -37,9 +37,13 @@ namespace SmuckoDome.Editor
         const string Root = "Assets/ThirdParty";
         const string AvatarOut = Root + "/Resources/Models/avatar/base.prefab";
 
+        /// <summary>The models whose source isn't on this machine ("name <- files"), of the last Run.</summary>
+        public static readonly System.Collections.Generic.List<string> Missing = new System.Collections.Generic.List<string>();
+
         [MenuItem("SmuckoDome/Wire third-party packs")]
         public static void Run()
         {
+            Missing.Clear();
             Fetch();
             Adopt();
             Avatar();
@@ -53,11 +57,12 @@ namespace SmuckoDome.Editor
             KartItems();  // Kart's weapons (ThirdPartySetup.KartItems.cs)
             BartenderProps();
             Lounge();     // LILITH'S lounge: the gothic room's pieces and surfaces (ThirdPartySetup.Lounge.cs)
-            Casino();     // the casino floor's slot cabinets, chips, dice, safe, palm... (ThirdPartySetup.Casino.cs)
             YardPieces();   // THE YARD: the free models and each area's own (ThirdPartySetup.Yard*.cs)
+            Casino();     // the casino floor's slot cabinets, chips, dice, safe, palm... (ThirdPartySetup.Casino.cs)
             AssetDatabase.SaveAssets();
             SetupCheck.Write();   // (which sources made this: a build refuses older ones)
             AssetDatabase.Refresh();
+            SetupCheck.Say(Missing);
         }
 
         /// <summary>Packs that import to their own root folder (Assets/BoZo_*, Assets/triangle_*, Assets/Brick Project Studio) move under Assets/ThirdParty (GUIDs kept),

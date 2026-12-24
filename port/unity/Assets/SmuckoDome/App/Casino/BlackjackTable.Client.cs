@@ -64,10 +64,25 @@ namespace SmuckoDome.App.Lobby
                 var to = L.At(BjSeats.Bj) - o;
                 to.Y = 0;
                 dir = Vec3.Normalize(to);
+                if (Drawn)
+                    return HandOnFelt(i, k, n, dir);   // (BlackjackTable.Look.cs)
             }
             var x = Vec3.Normalize(Vec3.Cross(Vec3.UnitY, -dir));   // (Godot Basis.looking_at: z = -dir, x = up x z)
             var p = o + x * (float)((k - (n - 1) * 0.5) * w) + new Vec3(0, 0.002f + 0.003f * k, 0);
             return Flat(p, dir);
+        }
+
+        /// <summary>The kit's table is what's drawn here: the hands lie as it asks. A server and the tests keep Godot's flat hand at its spot.</summary>
+        static bool Drawn => SmuckoDome.Game.World.Build.Draws;
+
+        /// <summary>CardPose, and where that's my own hand a little higher: long hands side by side touch, and then mine lies on top on my
+        /// screen.</summary>
+        public static Pose HandPose(int i, int k, int n, bool mine)
+        {
+            var at = CardPose(i, k, n);
+            if (mine && i < BjSeats.Seats && Drawn)
+                at.position += Vector3.up * 0.018f;
+            return at;
         }
 
         /// <summary>blackjack.gd:100-101 shoe_xf.</summary>
@@ -81,7 +96,10 @@ namespace SmuckoDome.App.Lobby
         {
             Shown = s;
             if (!Casino.Game.Roster.Dedicated && Root != null)
+            {
                 SyncCards();
+                StakesLook();
+            }
         }
 
         /// <summary>blackjack.gd:531-544 _wanted: key -&gt; (hand, k, n, face).</summary>
@@ -125,7 +143,7 @@ namespace SmuckoDome.App.Lobby
                 var w = kv.Value;
                 if (Cards.TryGetValue(kv.Key, out var c) && c != null)
                 {
-                    c.SlideTo(CardPose(w.Hand, w.K, w.N));
+                    c.SlideTo(HandPose(w.Hand, w.K, w.N, Mine(w.Hand)));
                     if (w.Face >= 0 && w.Face != c.Face)
                         c.Flip(w.Face, c.Busy ? Card.Slide : 0f);
                 }
@@ -139,7 +157,7 @@ namespace SmuckoDome.App.Lobby
                 var w = want[f.Key];
                 var c = Card.Make(Root, "Card_" + f.Key);
                 Cards[f.Key] = c;
-                var at = CardPose(w.Hand, w.K, w.N);
+                var at = HandPose(w.Hand, w.K, w.N, Mine(w.Hand));
                 if (!_synced)
                     c.Place(at, w.Face);
                 else if (w.Hand == BjSeats.Seats && w.K == 1 && fresh.Count > 1)
@@ -177,6 +195,7 @@ namespace SmuckoDome.App.Lobby
         static BjSeatRow EmptyRow => new BjSeatRow("", new List<int>(), 0, 0, false);
         BjSeatRow Row(int i) => Shown != null && i < Shown.Seats.Count ? Shown.Seats[i] : EmptyRow;
         int MeId => Casino.Game.Net.MyId;
+        bool Mine(int hand) => hand < BjSeats.Seats && Row(hand).Pid == MeId;
 
         /// <summary>blackjack.gd:600-648 _label_hands: the totals on the felt ("14", "soft 17", BLACKJACK!, BUST; then WIN /
         /// PUSH / LOSE at the pay-out), busted hands dim, Grandma's "Grandma: 10 + ?".</summary>
@@ -229,14 +248,16 @@ namespace SmuckoDome.App.Lobby
             if (d.Count == 0)
                 Totals[BjSeats.Seats] = ("", new Rgba(1, 0.95f, 0.8f));
             else if (d.Contains(-1))
-                Totals[BjSeats.Seats] = ("Grandma: " + BlackjackRules.Describe(new List<int> { d[0] }) + " + ?", new Rgba(1, 0.95f, 0.8f));
+                Totals[BjSeats.Seats] = ("Countess: " + BlackjackRules.Describe(new List<int> { d[0] }) + " + ?", new Rgba(1, 0.95f, 0.8f));
             else
-                Totals[BjSeats.Seats] = ("Grandma: " + (BlackjackRules.IsBlackjack(d) ? "BLACKJACK!" : BlackjackRules.Describe(d)),
+                Totals[BjSeats.Seats] = ("Countess: " + (BlackjackRules.IsBlackjack(d) ? "BLACKJACK!" : BlackjackRules.Describe(d)),
                     BlackjackRules.IsBust(d) ? new Rgba(1, 0.35f, 0.3f) : new Rgba(1, 0.95f, 0.8f));
             for (int i = 0; i < TotalTexts.Length; i++)
                 if (TotalTexts[i] is SmuckoDome.Game.World.WorldText tt)
                 {
                     tt.Text = Totals[i].Text ?? "";
+                    if (i < BjSeats.Seats)   // (between the neighbours')
+                        tt.PixelSize = Math.Min(0.0036, 0.28 / Math.Max(1.0, SmuckoDome.Game.World.Build.TextSize(tt.Text, 30, 1.0).X));
                     tt.Color = Totals[i].Col.ToUnity();
                 }
             Leds();

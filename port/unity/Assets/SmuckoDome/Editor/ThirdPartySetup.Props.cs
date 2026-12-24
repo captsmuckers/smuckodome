@@ -253,7 +253,10 @@ namespace SmuckoDome.Editor
                 if (parts.Count < p.Src.Length)
                 {
                     if (parts.Count > 0 || p.Src.Length > 0)
+                    {
+                        Missing.Add(p.Name + " <- " + string.Join(", ", p.Src));
                         Debug.Log("ThirdPartySetup: " + p.Name + ": source not installed (" + string.Join(", ", p.Src) + "); the game keeps its box");
+                    }
                     continue;
                 }
                 var root = new GameObject(Path.GetFileName(p.Name));

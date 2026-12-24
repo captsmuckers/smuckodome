@@ -224,7 +224,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             const string own = "A round for the house? How sweet. Buying friends by the glass, are you?";
             CollectionAssert.Contains(p.Events["round"].Lines, own);
             foreach (var l in ScriptedBartender.AllLines(p))
-                if (l != own)
+                if (l != own && System.Text.RegularExpressions.Regex.Matches(l, @"[.?](?=\s|$)").Count <= 2)   // (a fallback isn't cut to two sentences any more)
                     Assert.AreEqual(l, LineText.Clean(l, p.MaxWords), l);
         }
 

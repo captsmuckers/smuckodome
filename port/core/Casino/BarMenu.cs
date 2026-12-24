@@ -191,6 +191,7 @@ namespace SmuckoDome.Core.Casino
         static string Blank(string n)
         {
             n = ThanksFor.Replace(n, m => m.Groups[1].Value + new string('_', m.Groups[2].Length));
+            n = n.Replace(" moon milk ", " moon_milk ");   // ("Moon Milk. It won't help.": not "milk it"; 2026-12-22)
             foreach (var p in NotOrders)
             {
                 string k = " " + p + " ";
@@ -198,6 +199,7 @@ namespace SmuckoDome.Core.Casino
                 while ((at = n.IndexOf(k, StringComparison.Ordinal)) >= 0)
                     n = n.Substring(0, at) + " " + new string('_', p.Length) + " " + n.Substring(at + k.Length);
             }
+            n = n.Replace(" moon_milk ", " moon milk ");
             return n;
         }
 

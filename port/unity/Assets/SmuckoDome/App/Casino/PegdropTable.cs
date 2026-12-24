@@ -24,8 +24,8 @@ namespace SmuckoDome.App.Lobby
     /// buyer's alone (fair play: nobody touches it). Drunk hands wobble the drop point.
     /// The server rolls the slot (Core RollSlot), picks from a launch cache (below: plain C#, pegdrop.gd:368-402) a simulated
     /// launch from that part of the top that really ends there, and sends ONE packed int ("_c_drop"); every client runs the
-    /// same Core Sim. Chips are paid when the ball lands. The board, glass, pegs, slots, dropper rail, the bowling balls and
-    /// the marker are the PC's view card; the state they read is <see cref="Balls"/> / <see cref="Drawn"/>,
+    /// same Core Sim. Chips are paid when the ball lands. The board, glass, pegs, slots, dropper rail, the steel balls and
+    /// the marker are drawn by <see cref="PegdropLook"/>; the state it reads is <see cref="Balls"/> / <see cref="Drawn"/>,
     /// <see cref="MarkerOn"/> / <see cref="MarkerPos"/>.
     /// </summary>
     public sealed class PegdropTable : CasinoTable
@@ -107,6 +107,8 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ build (every peer)
 
+        PegdropLook? _look;
+
         /// <summary>pegdrop.gd:407-417 build: the glass box (solid: nobody climbs in), then the stand. The board, pegs, slots and
         /// sign are the PC's view (a placeholder back panel here).</summary>
         public override void Build()
@@ -118,33 +120,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Collider(Root, new Vec3(w + 0.4f, h + 1.0f, 0.1f), new Vec3(c.X, (h + 1.0f) * 0.5f + c.Y, bz - Depth * 0.5f - 0.05f));
             foreach (float s in new[] { -1f, 1f })
                 Bld.Collider(Root, new Vec3(0.15f, h + 1.0f, Depth + 0.2f), new Vec3(c.X + s * (w * 0.5f + 0.075f), (h + 1.0f) * 0.5f + c.Y, bz));
-            if (Bld.Draws)
-            {
-                // pegdrop.gd:418-457 _look (origin = the bottom centre of the board): the back, the glass front the pays sit on,
-                // the brass sides and dropper rail, the slots' floors and dividers, the name in neon, the pegs
-                Bld.Box(Root, new Vec3(w + 0.4f, h + 0.6f, 0.06f), c + new Vec3(0, (h + 0.6f) * 0.5f, -Depth * 0.5f - 0.05f), new Rgba(0.2f, 0.12f, 0.25f), default, false);
-                Bld.Box(Root, new Vec3(w + 0.4f, h + 0.6f, 0.03f), c + new Vec3(0, (h + 0.6f) * 0.5f, Depth * 0.5f + 0.05f), new Rgba(0.8f, 0.9f, 1.0f, 0.07f), default, false);
-                foreach (float s in new[] { -1f, 1f })
-                    Bld.Box(Root, new Vec3(0.15f, h + 0.6f, Depth + 0.2f), c + new Vec3(s * (w * 0.5f + 0.075f), (h + 0.6f) * 0.5f, 0), CasinoRoom.Brass, default, false);
-                Bld.Box(Root, new Vec3(w + 0.4f, 0.12f, Depth + 0.2f), c + new Vec3(0, (float)(P.EntryV + P.BallR + 0.12), 0), CasinoRoom.Brass, default, false);   // the dropper rail
-                for (int k = 0; k < 7; k++)   // pegdrop.gd:429-434: each slot's floor, and its pay over it, on the glass
-                {
-                    float x = -w * 0.5f + (k + 0.5f) * w / 7.0f;
-                    var col = P.Pays[k] == 10 ? new Rgba(1, 0.85f, 0.2f) : (P.Pays[k] > 0 ? new Rgba(0.5f, 0.9f, 0.5f) : new Rgba(0.5f, 0.5f, 0.55f));
-                    Bld.Box(Root, new Vec3(w / 7.0f - 0.1f, 0.03f, Depth), c + new Vec3(x, 0.02f, 0), col, default, false);
-                    Bld.LabelText(Root, P.Pays[k] + "x", c + new Vec3(x, (float)P.SlotH + 0.25f, Depth * 0.5f + 0.09f), 48, col.Lightened(0.3), false, 0.008);
-                }
-                for (int k = 1; k < 7; k++)
-                    Bld.Box(Root, new Vec3((float)P.DivR * 2f, (float)P.SlotH, Depth), c + new Vec3(-w * 0.5f + k * w / 7.0f, (float)P.SlotH * 0.5f, 0), new Rgba(0.9f, 0.9f, 0.95f), default, false);
-                CasinoSigns.Plate(Root, "pegs", "PEG DROP", 'c', c + new Vec3(0, h + 0.5f, Depth * 0.5f), 0.95f, 0f);
-                foreach (var pg in P.Pegs())
-                {
-                    var peg = Bld.Cyl(Root, P.PegR, Depth, c + new Vec3(-w * 0.5f + pg.X, pg.Y, 0), new Rgba(0.95f, 0.4f, 0.5f), new Vec3(90, 0, 0), false);
-                    var pr = peg.GetComponent<UnityEngine.Renderer>();
-                    if (pr != null)
-                        pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                }
-            }
+            _look = PegdropLook.Make(this);   // (the board, glass, pegs, slots, sign, balls and marker)
             BuildStand();
         }
 
@@ -168,15 +144,15 @@ namespace SmuckoDome.App.Lobby
             for (int k = 0; k < P.PosU.Length; k++)
                 Btn.Add(this, "at" + k, Root, WorldButtonPose.Face(OnDesk(-0.09f, PosA0 + k * PosPitch), n, -d), new ButtonOptions
                 {
-                    Glyph = glyphs[k], Label = "DROP AT " + (k + 1) + " (" + names[k] + ")", Color = new Rgba(0.55f, 0.85f, 1.0f), Size = new Vec3(0.1f, 0.04f, 0.09f), GlyphH = 0.04,
+                    Glyph = glyphs[k], Label = "DROP AT " + (k + 1) + " (" + names[k] + ")", Color = new Rgba(0.26f, 0.46f, 0.62f), Size = new Vec3(0.1f, 0.04f, 0.09f), GlyphH = 0.04,
                 });
             Btn.Add(this, "drop", Root, WorldButtonPose.Face(OnDesk(0.08f, PosA0 + 2 * PosPitch), n, -d), new ButtonOptions
             {
-                Glyph = "DROP", Label = "DROP A BALL", Color = new Rgba(1.0f, 0.4f, 0.7f), Size = new Vec3(0.6f, 0.055f, 0.12f), GlyphH = 0.07,
+                Glyph = "DROP", Label = "DROP A BALL", Color = new Rgba(0.74f, 0.13f, 0.38f), Size = new Vec3(0.6f, 0.055f, 0.12f), GlyphH = 0.07,
             });
             if (!Bld.Draws)
                 return;
-            Bld.Box(Root, new Vec3(StandW - 0.04f, 0.8f, 0.28f), new Vec3(c.X, L.C.Y + 0.4f, c.Z - 0.02f), new Rgba(0.25f, 0.14f, 0.3f), default, false);
+            PegdropLook.Stand(Root, c);
             new KitBuilder(Root).Desk(c, n, d, StandW, StandD).Done();
             // pegdrop.gd:161-170: the heading over the DROP AT buttons
             var head = Bld.LabelText(Root, "WHERE IT GOES IN", OnDesk(-0.175f, PosA0 + 2 * PosPitch) + n * 0.003f, 40, new Rgba(0.7f, 0.9f, 1.0f), false, 0.02 / 40.0, 6,
@@ -478,6 +454,7 @@ namespace SmuckoDome.App.Lobby
                 Drawn.Add((b.Pid, BoardPoint(uv, b.Lane), b.Spin, s));
             }
             DrawnMax = Math.Max(DrawnMax, Drawn.Count);
+            _look?.Clock.Ticked();
         }
 
         /// <summary>pegdrop.gd:721-727 my_ball: my newest ball still falling, or null.</summary>

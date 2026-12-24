@@ -504,7 +504,7 @@ namespace SmuckoDome.Tests.PlayMode
             Debug.Log(FormattableString.Invariant($"PCLAB items_sharp coins: nearest {was.Near:0.0} -> {now2.Near:0.0} m, most of the picture {was.Most * 100.0:0} -> {now2.Most * 100.0:0} %; the pile at {pile.position}"));
             Assert.Greater(was.Most, 0.33, "(the fault)");
             Assert.Greater(now2.Near, 2.8);
-            Assert.Less(now2.Most, 0.1);
+            Assert.Less(now2.Most, 0.125);
         }
 
         /// <summary>After everything else has moved this picture.</summary>

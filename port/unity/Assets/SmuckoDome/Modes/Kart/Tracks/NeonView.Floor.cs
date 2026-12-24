@@ -68,7 +68,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (IsRing(i) || s1 - s0 < 18.0)
                     continue;
                 for (double u = s0 + 3.0; u < s1 - 3.0; u += 5.0)
-                    Strip(T.AtLap(u - 0.9), T.AtLap(u + 0.9), -T.Dips[0].DepthAt(u - 0.9), -T.Dips[0].DepthAt(u + 0.9), 0.16, 0.065, Col(Amber.r, Amber.g, Amber.b), 1.6);
+                    Strip(T.AtLap(u - 0.9), T.AtLap(u + 0.9), -T.Dips[0].DepthAt(u - 0.9), -T.Dips[0].DepthAt(u + 0.9), 0.16, 0.065, Col(Amber.r, Amber.g, Amber.b), (Calm.On ? 0.5 : 1.6));
             }
         }
 
@@ -285,7 +285,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
     }
 
-    /// <summary>Kart ground pass: pulses the emission of the neon track's chevrons in sequence (a chase toward each bend).</summary>
+    /// <summary>Kart ground pass: the neon track's chevrons, lit steadily.</summary>
     public sealed class NeonPulse : MonoBehaviour
     {
         readonly List<(Renderer R, Color E, float Phase)> _items = new List<(Renderer, Color, float)>();
@@ -301,8 +301,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 if (r == null)
                     continue;
-                float w = Mathf.Repeat(t - ph, 1f);
-                float k = 0.2f + 0.8f * Mathf.Pow(Mathf.Max(0f, 1f - w * 2.2f), 1.5f);
+                // (a light runs along them; calm: steady)
+                float w = Mathf.Repeat(t - ph, 1f), k = Calm.On ? 0.35f : 0.2f + 0.8f * Mathf.Pow(Mathf.Max(0f, 1f - w * 2.2f), 1.5f);
                 r.GetPropertyBlock(_mpb);
                 _mpb.SetColor("_EmissionColor", e * k);
                 r.SetPropertyBlock(_mpb);

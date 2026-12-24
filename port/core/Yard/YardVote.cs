@@ -84,7 +84,10 @@ namespace SmuckoDome.Core.Yard
         public const double VoteTime = 5.0;      // lobby.gd:33
         public const double VoteWindow = 20.0;   // lobby.gd:35
         /// <summary>lobby.gd:703 PARKED.</summary>
-        public static readonly string[] Parked = { "hottub", "hose_down", "poker", "blackjack", "ready_or_not", "duck_duck_goose", "moving" };
+        public static readonly string[] Parked = { "hottub", "hose_down", "poker", "blackjack", "ready_or_not", "duck_duck_goose", "moving", "yard_sale" };   // (yard_sale, PAWN SHOP: shelved by the owner 2026-12-23)
+        /// <summary>Tabled by the owner on 2026-12-23: no card on the board, never the random pick, and no work on them. Take one out and it's back. (Apart from
+        /// <see cref="Parked"/>, because the recorded Godot votes play with some of these.) The robot fight has full-screen flashes.</summary>
+        public static readonly string[] Tabled = { "sentai", "critter_court", "grandmas_nap", "bucket_brigade", "tug", "big_rick" };
 
         /// <summary>lobby.gd:42 static var last_played: survives the yard being rebuilt.</summary>
         public static string LastPlayed = "";

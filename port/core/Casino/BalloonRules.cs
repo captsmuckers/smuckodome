@@ -192,7 +192,7 @@ namespace SmuckoDome.Core.Casino
             b.Out = m;
             settled = true;
             if (m >= 20.0)
-                callout = GdFormat.F("%s cashed out at x%.2f on BALLOON POP!", pname, m);
+                callout = GdFormat.F("%s cashed out at x%.2f on BLOWOUT!", pname, m);
             return pay;
         }
 

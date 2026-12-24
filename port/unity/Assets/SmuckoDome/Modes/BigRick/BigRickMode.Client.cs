@@ -189,7 +189,7 @@ namespace SmuckoDome.Modes.BigRick
                 return new SmuckoDome.Game.WorldButtons.LedText { Text = "FULL", Color = new Rgba(0.4f, 1.0f, 0.35f) };
             if (v > 0.02)
                 return new SmuckoDome.Game.WorldButtons.LedText { Text = GdFormat.F("PSI %d", (long)Math.Round(v * 100.0)), Color = new Rgba(1.0f, 0.8f, 0.25f) };
-            return new SmuckoDome.Game.WorldButtons.LedText { Text = "PUMP", Color = ClT % 1.0 < 0.6 ? new Rgba(1.0f, 0.45f, 0.2f) : new Rgba(0.5f, 0.25f, 0.1f) };
+            return new SmuckoDome.Game.WorldButtons.LedText { Text = "PUMP", Color = new Rgba(1.0f, 0.45f, 0.2f) };
         }
 
         void OnGUI()

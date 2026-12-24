@@ -57,6 +57,9 @@ namespace SmuckoDome.Game.Feel
         public int Pongs { get; private set; }
         public Func<double> Clock = () => UnityEngine.Time.realtimeSinceStartupAsDouble;
         int _minN;
+        double _tickAt;
+        /// <summary>A gap between two of our ticks longer than this (s): we stood still.</summary>
+        const double Stall = 0.25;
 
         /// <summary>Labs: measure on another clock from now on (in-process tests: the session's tick clock, which keeps
         /// in step with the peers' ticks when a loaded machine makes FishNet drop ticks). Forgets what was measured on
@@ -93,6 +96,7 @@ namespace SmuckoDome.Game.Feel
             if (_net == null || !_net.IsServer)
                 return;
             double now = Clock();
+            _tickAt = now;
             if (now < _next)
                 return;
             _next = now + Period;
@@ -122,7 +126,10 @@ namespace SmuckoDome.Game.Feel
             if (had[m.N % Out] == m.N)
                 return;
             had[m.N % Out] = m.N;
-            double rtt = Math.Max(0.0, Clock() - o.At);
+            double now = Clock();
+            if (now - _tickAt > Stall)
+                return;   // (it waited here while the host stood still: that says nothing about their line, and it's the same for everybody)
+            double rtt = Math.Max(0.0, now - o.At);
             if (rtt > 3.0)
                 return;
             _rtt[pid] = _rtt.TryGetValue(pid, out double old) ? old + (rtt - old) * Blend : rtt;

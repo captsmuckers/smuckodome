@@ -40,6 +40,7 @@ namespace SmuckoDome.App.Lobby
         public string BoardText = "";
         public int BoardSends;
         public GameObject? BoardLabel;
+        HighRollersBoard? _board;
         double _boardT;
         string _boardSent = "";
         /// <summary>Client: the wallet card's casino half (ClientUi reads them).</summary>
@@ -58,12 +59,15 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ the board
 
-        /// <summary>casino.gd:153-157: the board's label on the wall (client: pixel 0.0075, no outline, one-sided).</summary>
+        /// <summary>casino.gd:153-157: the board's face on the wall (client: HighRollersBoard).</summary>
         void BuildBoard()
         {
-            if (!Game.Roster.Dedicated)
-                BoardLabel = Bld.LabelText(Root, BoardText != "" ? BoardText : "HIGH ROLLERS", L.At(CasinoRoom.HighRollers + new Vec3(0, 1.9f, 0.1f)), 30,
-                    new Rgba(0.95f, 1.0f, 0.85f), false, 0.0075, 0, null, 0.0, false)?.gameObject;
+            if (!Game.Roster.Dedicated && Bld.Draws)
+            {
+                _board = new HighRollersBoard(Root);
+                BoardLabel = _board.Root;
+                _board.Show(BoardText);
+            }
         }
 
         /// <summary>casino.gd:1113-1124 _tick_board (server).</summary>
@@ -100,8 +104,7 @@ namespace SmuckoDome.App.Lobby
         public void OnBoard(CasinoBoardMsg m)
         {
             BoardText = m.Text;
-            if (SmuckoDome.Game.World.WorldText.Of(BoardLabel) is SmuckoDome.Game.World.WorldText wt)
-                wt.Text = m.Text;
+            _board?.Show(m.Text);
         }
 
         // ------------------------------------------------------------------ the Tab card
@@ -216,6 +219,7 @@ namespace SmuckoDome.App.Lobby
             HudChips = Me.Chips;
             SetEnv(inside);
             LoungeEnv(inside, dt);
+            Smooth(inside && !InLounge);
             // (through the doorway in half a second, not at a step)
             InLoungeEar = Mathf.MoveTowards(InLoungeEar, InLounge ? 1f : 0f, (float)dt / 0.5f);
             if (inside)
@@ -263,8 +267,20 @@ namespace SmuckoDome.App.Lobby
             SmuckoDome.Game.World.ArtLook.Place = LoungeMix > 0.5f ? "lounge" : "casino";
         }
 
+        bool _smooth;
+
+        /// <summary>A grain too fine to see on my camera while I'm on the casino floor: soft lamplight on dark walls falls off in steps of the
+        /// screen's 8 bits without it, wide bands of colour.</summary>
+        void Smooth(bool on)
+        {
+            if (on == _smooth || Session.RigImpl?.Cam is not UnityEngine.Camera cam)
+                return;
+            _smooth = on;
+            SmuckoDome.Game.World.CameraGrain.Set(cam, on);
+        }
+
         /// <summary>The casino floor's ambient (SetEnv's).</summary>
-        static Color CasinoAmbient => new Color(0.55f, 0.42f, 0.4f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
+        static Color CasinoAmbient => new Color(1.06f, 0.84f, 0.74f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
 
         /// <summary>vision.gd _process: roll and FOV breathing on my camera while I'm down here; off (0) when I'm not.</summary>
         void VisionTick(bool inside, double dt)
@@ -314,6 +330,7 @@ namespace SmuckoDome.App.Lobby
             }
             else
             {
+                Smooth(false);
                 RenderSettings.ambientMode = _ambientMode;
                 RenderSettings.ambientLight = _ambient;
                 LoungeMix = 0f;

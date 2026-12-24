@@ -110,9 +110,16 @@ namespace SmuckoDome.Modes.CookoutLine
         static List<object?> C(Rgba c) => L(c.R, c.G, c.B, c.A);
         static List<object?> V(Vec3 v) => L(v.X, v.Y, v.Z);
 
-        /// <summary>The kitchen's effects: nothing puffs, flares or flashes. Steam came off every piece of meat each 1.2 s, by the clock: gone, the meat itself says how
-        /// done it is. A flare-up throws crumbs (and the meat into the air), so does a piece that burns.</summary>
-        static readonly (string Evt, string Fx, float Size)[] Kitchen = { ("steam", "", 0f), ("boom", "", 0f), ("fire", FxGrit.Name, 0.9f) };
+        /// <summary>The kitchen's effects by their own size: steam off the meat that's cooking, a flame where a piece burns and a big one at a flare-up, small
+        /// puffs: none of it hides the grill or a table. With "Reduce flashing" crumbs fly instead of flames.</summary>
+        static void Kitchen()
+        {
+            FxTable.Rows["cookout_line:steam"] = ("steam", 0.55f);
+            FxTable.Rows["cookout_line:boom"] = ("", 0f);   // (a flare-up is one flame, not a blast on top of it)
+            FxTable.Rows["cookout_line:fire"] = (FxGrit.Name, 0.9f);
+            FxTable.Lively["cookout_line:fire"] = ("fire_burst", 0.7f);
+            FxTable.Lively["cookout_line:poof"] = ("smoke_puff", 0.4f);
+        }
 
         public override void Configure()
         {
@@ -125,8 +132,7 @@ namespace SmuckoDome.Modes.CookoutLine
             TapeFlexDeg = R.TapeFlexDeg;
             TapeSnapLoad = R.TapeSnapLoad;
             PropsPassBarriers = true;   // Godot's props pass wall_in (thrown trays, rejected towers)
-            foreach (var (evt, fx, size) in Kitchen)
-                FxTable.Rows["cookout_line:" + evt] = (fx, size);
+            Kitchen();
             GameSets.Table["cookout_line"] = new GameSets.Row(DinerLooks.Late, DinerLooks.Set);
             BotCtx.G = Game.Rng;
             BotCtx.TopPoint = eid => Ent(eid) is PropBody t ? TopPoint(t) : Vec3.Zero;

@@ -193,6 +193,7 @@ namespace SmuckoDome.Game.Economy
                 return;
             }
             var also = Wallets.Keys().FindAll(o => Wallets[o].Key == key);
+            var ghosts = also.FindAll(o => o != 1 && _ro.OutOfTouch(o));   // (their own from before the crash: they needn't stand next to it for a minute)
             var w = also.Count > 0 ? Wallets[also[0]].W : Store.Load(key);
             var theirs = copies != null && copies.TryGetValue(Store.ServerId(), out var c) ? Store.CheckCopy(c, key) : null;
             if (theirs != null && theirs.Rev > w.Rev)
@@ -214,6 +215,8 @@ namespace SmuckoDome.Game.Economy
                 Dress(o);
                 Send(o, 0, "");
             }
+            foreach (int o in ghosts)
+                _ro.Remove(o, "You joined this game again on another connection.");
         }
 
         /// <summary>net.gd:648-661 shop_do (the host calls it directly for itself).</summary>

@@ -99,6 +99,8 @@ namespace SmuckoDome.Game.WorldButtons
         public double GlyphH;
         public Rgba? Ink;
         public bool Visual = true;
+        /// <summary>Not Visual: aimed at, a thin lit line round its edge instead of the ball over its middle (a mirror: you look into it).</summary>
+        public bool Rim;
         public bool Sphere;
         /// <summary>-1 = anyone.</summary>
         public int Team = -1;

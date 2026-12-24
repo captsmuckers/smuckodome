@@ -151,7 +151,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 return null;
             var m = new Mesh { name = name, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             m.SetVertices(_v);
-            m.SetNormals(_n);
+            m.SetNormals(SmuckoDome.Game.World.MeshCheck.Heal(_v, _n, _t));
             m.SetColors(_c);
             m.SetUVs(0, _own);
             m.SetUVs(1, _foot);

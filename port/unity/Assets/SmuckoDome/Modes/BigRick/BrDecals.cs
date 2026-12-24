@@ -55,7 +55,6 @@ namespace SmuckoDome.Modes.BigRick
                 if (i >= decs.Count)
                 {
                     mk.Visible = false;
-                    Show(mk);
                     continue;
                 }
                 var d = decs[i].D;
@@ -69,7 +68,7 @@ namespace SmuckoDome.Modes.BigRick
                 mk.FillScale = Vec3.One;
                 mk.FillZ = 0.0;
                 mk.FillVisible = true;
-                var red = new Rgba(1.0f, 0.12f, 0.08f, (float)(0.28 + 0.12 * Math.Sin(clT * 18.0)));
+                var red = new Rgba(1.0f, 0.12f, 0.08f, 0.34f);
                 var redFill = new Rgba(1.0f, 0.2f, 0.1f, 0.45f);
                 switch (d.K)
                 {
@@ -111,38 +110,58 @@ namespace SmuckoDome.Modes.BigRick
                         mk.FillVisible = false;
                         break;
                 }
-                Show(mk);
+                Show(mk, decs[i].D, (float)decs[i].Age);
+            }
+            _done.Clear();
+            foreach (var v in _views)
+                if (!v.Value.Seen)
+                    _done.Add(v.Key);
+                else
+                    v.Value.Seen = false;
+            foreach (var d in _done)
+            {
+                if (_views[d].Node != null)
+                    UnityEngine.Object.Destroy(_views[d].Node);
+                _views.Remove(d);
             }
         }
 
+        /// <summary>The meshes of one mark on the ground: they stay its own for as long as it lies there (they used to be handed on
+        /// down the list whenever one ended, and changed colour with that).</summary>
+        sealed class View { public GameObject Node = null!, Fill = null!; public bool Seen; }
+        readonly Dictionary<BrDecalMsg, View> _views = new Dictionary<BrDecalMsg, View>();
+        readonly List<BrDecalMsg> _done = new List<BrDecalMsg>();
+
         // ------------------------------------------------------------------ drawing (a human client only)
 
-        void Show(Mark mk)
+        void Show(Mark mk, BrDecalMsg d, float age)
         {
             if (!Looks.Draws)
                 return;
-            if (mk.Node == null)
+            if (!_views.TryGetValue(d, out var v))
             {
-                mk.Node = NewMesh("Decal");
-                mk.Node.transform.SetParent(_root, false);
-                mk.Fill = NewMesh("Fill");
-                mk.Fill.transform.SetParent(mk.Node.transform, false);
+                _views[d] = v = new View { Node = NewMesh("Decal"), Fill = NewMesh("Fill") };
+                v.Node.transform.SetParent(_root, false);
+                v.Fill.transform.SetParent(v.Node.transform, false);
             }
-            mk.Node.SetActive(mk.Visible);
-            if (!mk.Visible)
-                return;
+            v.Seen = true;
+            mk.Node = v.Node;
+            mk.Fill = v.Fill;
+            float up = Mathf.Lerp(0.5f, 1f, Mathf.Clamp01(age / 0.5f));   // (there at once, and coming up for half a second)
             var mesh = MeshFor(mk.Mesh, mk.HalfDeg);
             mk.Node.GetComponent<MeshFilter>().sharedMesh = mesh;
             mk.Node.transform.localPosition = mk.Pos.ToUnity();
             mk.Node.transform.localRotation = Quat.CreateFromAxisAngle(Vec3.UnitY, (float)mk.Yaw).ToUnity();
             mk.Node.transform.localScale = new Vector3(mk.Scale.X, mk.Scale.Y, mk.Scale.Z);
-            mk.Node.GetComponent<MeshRenderer>().material.color = mk.Color.ToUnity();
+            mk.Node.GetComponent<MeshRenderer>().material.color = Up(mk.Color.ToUnity(), up);
             mk.Fill!.SetActive(mk.FillVisible);
             mk.Fill.GetComponent<MeshFilter>().sharedMesh = mesh;
             mk.Fill.transform.localPosition = new Vector3(0, 0.01f, (float)-mk.FillZ);
             mk.Fill.transform.localScale = new Vector3(mk.FillScale.X, mk.FillScale.Y, mk.FillScale.Z);
-            mk.Fill.GetComponent<MeshRenderer>().material.color = mk.FillColor.ToUnity();
+            mk.Fill.GetComponent<MeshRenderer>().material.color = Up(mk.FillColor.ToUnity(), up);
         }
+
+        static Color Up(Color c, float k) => new Color(c.r, c.g, c.b, c.a * k);
 
         static GameObject NewMesh(string name)
         {
@@ -231,8 +250,8 @@ namespace SmuckoDome.Modes.BigRick
                     for (int k = 0; k < 3; k++)
                         Looks.Part(st.Node.transform, PrimitiveType.Sphere, new Vector3((k - 1) * 0.25f, 0, 0), Vector3.one * 0.12f, new Rgba(1, 0.9f, 0.2f));
                 }
-                st.Pos = p + new Vec3(0, (float)(1.2 + 0.08 * Math.Sin(clT * 6.0)), 0);
-                st.RotZ = Math.Sin(clT * 4.0) * 12.0;
+                st.Pos = p + new Vec3(0, (float)(1.2 + 0.05 * Math.Sin(clT * 2.0)), 0);
+                st.RotZ = Math.Sin(clT * 1.5) * 12.0;
                 if (st.Node != null)
                 {
                     st.Node.transform.localPosition = st.Pos.ToUnity();
@@ -250,8 +269,8 @@ namespace SmuckoDome.Modes.BigRick
 
     /// <summary>
     /// games/big_rick/boss_bar.gd (card P4-BR-18): under the kit's timer, "BIG RICK", a thick orange AWAKE bar with
-    /// notches at 66% and 33% (a notch flashes when the bar passes it; a refill shows as a green sliver), the course on the
-    /// right, a thin yellow WOBBLE bar from MAIN COURSE (pulsing when nearly full) and, only when it's you, a red MAD AT
+    /// notches at 66% and 33% (a notch turns yellow for a while when the bar passes it; a refill shows as a green sliver), the course on the
+    /// right, a thin yellow WOBBLE bar from MAIN COURSE (orange when nearly full) and, only when it's you, a red MAD AT
     /// YOU pill. The state is boss_bar.gd's; the drawing is IMGUI (S-UI-MODE placeholder for the Control's _draw).
     /// </summary>
     public sealed class BossBar
@@ -259,6 +278,11 @@ namespace SmuckoDome.Modes.BigRick
         public static readonly double[] Notches = { 0.66, 0.33 };
         public double Aw = 1.0, AwTarget = 1.0, Wb, Refill, RefillT, T;
         public readonly double[] Flash = { 0.0, 0.0 };
+        readonly SmuckoDome.Game.World.CalmLamp[] _lit = new SmuckoDome.Game.World.CalmLamp[2];
+        SmuckoDome.Game.World.CalmLamp _wobble;
+        /// <summary>How lit each notch and the nearly full wobble bar are, 0..1 (slow fades, nothing blinks).</summary>
+        public readonly float[] Lit = { 0f, 0f };
+        public float WobbleLit;
         public int Course;
         public bool Mad, ShowWobble;
         public string Phase = "";
@@ -295,7 +319,11 @@ namespace SmuckoDome.Modes.BigRick
             Aw = Math.Abs(AwTarget - Aw) <= step ? AwTarget : Aw + Math.Sign(AwTarget - Aw) * step;
             RefillT = Math.Max(0.0, RefillT - dt);
             for (int i = 0; i < 2; i++)
+            {
+                Lit[i] = _lit[i].Step(Flash[i] > 0.0, (float)dt);
                 Flash[i] = Math.Max(0.0, Flash[i] - dt);
+            }
+            WobbleLit = _wobble.Step(Wb > 0.8, (float)dt);
         }
 
         /// <summary>boss_bar.gd:57-93 _draw, as IMGUI.</summary>
@@ -316,7 +344,7 @@ namespace SmuckoDome.Modes.BigRick
                 Rect(x0 + w * Mathf.Clamp01((float)(Aw - Refill)), y0, w * (float)Refill, h, new Color(0.45f, 0.95f, 0.4f, Mathf.Clamp01((float)(RefillT / 1.6))));
             for (int i = 0; i < 2; i++)
             {
-                var c = Flash[i] > 0.0 ? ((T * 8.0) % 1.0 < 0.5 ? new Color(1, 1, 0.3f) : Color.white) : new Color(1, 1, 1, 0.9f);
+                var c = Color.Lerp(new Color(1, 1, 1, 0.9f), new Color(1, 0.9f, 0.3f), Lit[i]);
                 Rect(x0 + w * (float)Notches[i] - 2, y0 - 6, 4, h + 12, c);
             }
             GUI.color = new Color(0.1f, 0.05f, 0f);
@@ -324,17 +352,15 @@ namespace SmuckoDome.Modes.BigRick
             if (ShowWobble)
             {
                 float wy = y0 + h + 8;
-                double pulse = Wb > 0.8 ? 0.5 + 0.5 * Math.Sin(T * 14.0) : 1.0;
                 Rect(x0 - 2, wy - 2, w + 4, 12, new Color(0, 0, 0, 0.55f));
-                Rect(x0, wy, w * Mathf.Clamp01((float)Wb), 8, new Color(1.0f, 0.86f, 0.25f, (float)(0.6 + 0.4 * pulse)));
+                Rect(x0, wy, w * Mathf.Clamp01((float)Wb), 8, Color.Lerp(new Color(1.0f, 0.86f, 0.25f), new Color(1.0f, 0.5f, 0.1f), WobbleLit));
                 GUI.color = new Color(1.0f, 0.86f, 0.25f, 0.9f);
                 GUI.Label(new Rect(x0 + w + 8, wy - 4, 100, 20), "WOBBLE");
             }
             if (Mad && Phase == "play")
             {
                 float px = x0 + w + 12f, py = y0 - 2f;   // (beside the bar: under it, it lay on whatever is announced)
-                float a = 0.75f + 0.25f * Mathf.Sin((float)T * 9f);
-                Rect(px, py, 140, 30, new Color(0.75f, 0.08f, 0.05f, 0.85f * a));
+                Rect(px, py, 140, 30, new Color(0.75f, 0.08f, 0.05f, 0.8f));
                 GUI.color = new Color(1, 0.95f, 0.9f);
                 GUI.Label(new Rect(px, py + 3, 140, 24), "MAD AT YOU", new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 20 });
             }

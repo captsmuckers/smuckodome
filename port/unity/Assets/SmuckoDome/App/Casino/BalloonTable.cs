@@ -116,18 +116,17 @@ namespace SmuckoDome.App.Lobby
                 kp.BuildKeys(root, StAt(i, OnSd(-0.138, 0.44) + n * 0.002f), StDir(i, across), StDir(i, dd), StDir(i, n), 0.08f, 0.092f);
                 kp.BuildLed(root, StAt(i, OnSd(-0.07, 0.12) + n * 0.001f), StDir(i, -dd), StDir(i, n), 0.17f, 0.2f);
                 kp.BuildPresets(root, StAt(i, OnSd(-0.138, -0.04)), StDir(i, across), StDir(i, dd), StDir(i, n), 0.08f, 0.092f);
-                Btn.Add(this, "s" + i + ".play", root, WorldButtonPose.Face(StAt(i, OnSd(-0.09, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
+                WingMachine.FitCap(Btn.Add(this, "s" + i + ".play", root, WorldButtonPose.Face(StAt(i, OnSd(-0.09, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
                 {
-                    Glyph = "PLAY", Label = "PLAY (BET IN)", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.3f, 0.05f, 0.16f), GlyphH = 0.07,
-                });
-                Btn.Add(this, "s" + i + ".cash", root, WorldButtonPose.Face(StAt(i, OnSd(0.12, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
+                    Glyph = "PLAY", Label = "PLAY (BET IN)", Color = new Rgba(0.10f, 0.40f, 0.09f), Size = new Vec3(0.3f, 0.05f, 0.16f), GlyphH = 0.07,
+                }));
+                WingMachine.FitCap(Btn.Add(this, "s" + i + ".cash", root, WorldButtonPose.Face(StAt(i, OnSd(0.12, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
                 {
-                    Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.3f, 0.05f, 0.16f), GlyphH = 0.05,
-                });
+                    Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(0.66f, 0.40f, 0.04f), Size = new Vec3(0.3f, 0.05f, 0.16f), GlyphH = 0.05,
+                }));
                 if (Bld.Draws)
                 {
-                    Bld.Box(root, new Vec3(SdDepth, 0.3f, 1.0f), Sd - n * 0.15f, WingMachine.Dark(StCols[i], 0.55f), new Vec3(0, 0, -(float)STilt), false);
-                    Bld.Box(root, new Vec3(0.34f, 0.95f, 1.0f), new Vec3(0.6f, 0.475f, 0), WingMachine.Dark(StCols[i], 0.35f), default, false);
+                    WingCab.Station(root, StCols[i]);
                     // balloon.gd:575-585: the station's little status sign on the pedestal's front (for the people behind you)
                     _stT[i] = Bld.LabelText(root, "", new Vec3(0.78f, 0.55f, 0), 48, new Rgba(1, 0.95f, 0.7f), false, 0.0015, 10,
                         new Rgba(0.05f, 0.03f, 0.05f), 90.0, false);
@@ -136,17 +135,18 @@ namespace SmuckoDome.App.Lobby
             Bld.Collider(Root, new Vec3(1.0f, 1.3f, 1.0f), Centre() + new Vec3(0, 0.65f, 0));
             if (Bld.Draws)
             {
-                Bld.Cyl(Root, 0.45, 1.0, Centre() + new Vec3(0, 0.5f, 0), new Rgba(0.95f, 0.95f, 0.95f), default, false);
-                BalloonGo = Bld.Box(Root, new Vec3(1, 1, 1), Centre() + new Vec3(0, 1.32f + 0.5f, 0), new Rgba(1.0f, 0.2f, 0.45f), default, false);
+                WingCab.PumpBase(Root, Centre());
+                _look = new BalloonLook(Root, Centre().ToUnity());
+                BalloonGo = _look.Go;
                 // balloon.gd:509-518: the multiplier on the balloon's front (placed and sized each frame in ClientTick)
                 _multT = Bld.LabelText(Root, "", Centre() + new Vec3(0, 1.32f, 0), 96, new Rgba(1, 1, 1), false, 0.004, 16,
                     new Rgba(0.45f, 0.02f, 0.15f), 180.0, false);
                 // balloon.gd:524-534: the scoreboard on the wall over the balloon (its dark board, then the text)
                 float wz = L.WingHi.Y - 0.06f;
-                Bld.Box(Root, new Vec3(4.2f, 1.2f, 0.1f), L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz)), new Rgba(0.06f, 0.04f, 0.08f), default, false);
+                WingCab.Scoreboard(Root, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz)), 4.0f, 1.06f);
                 _boardT = Bld.LabelText(Root, BoardText, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz - 0.07f)), 120, BoardCol, false, 0.0068, 0, null,
                     180.0, false);
-                CasinoSigns.Plate(Root, "balloon", "BALLOON POP", 'p', L.At(new Vec3(CasinoRoom.Balloon.X, 6.3f, wz - 0.02f)), 0.9f, 180f);   // (balloon.gd:535)
+                CasinoSigns.Plate(Root, "balloon", "BLOWOUT", 'p', L.At(new Vec3(CasinoRoom.Balloon.X, 6.3f, wz - 0.02f)), 0.9f, 180f);   // (balloon.gd:535)
             }
         }
 
@@ -396,6 +396,7 @@ namespace SmuckoDome.App.Lobby
         public readonly Rgba[] StationCol = new Rgba[B.Stations];
         public int Outs, Pops;
         public GameObject? BalloonGo;
+        BalloonLook? _look;
         /// <summary>The drawn scoreboard, multiplier and station signs (null where nothing draws); DrawTexts copies the fields in.</summary>
         WText? _boardT, _multT;
         readonly WText?[] _stT = new WText?[B.Stations];
@@ -526,7 +527,12 @@ namespace SmuckoDome.App.Lobby
         {
             if (_boardT != null)
             {
-                _boardT.Text = BoardText;
+                if (_boardT.Text != BoardText)
+                {
+                    _boardT.Text = BoardText;
+                    var m = WText.Measure(BoardText, _boardT.Size, _boardT.PixelSize);
+                    _boardT.transform.localScale = Vector3.one * Math.Min(1f, Math.Min(3.7f / Math.Max(0.01f, m.X), 0.94f / Math.Max(0.01f, m.Y)));   // (inside its frame)
+                }
                 var bc = BoardCol.ToUnity();
                 if (_boardT.Color != bc)
                     _boardT.Color = bc;
@@ -565,21 +571,17 @@ namespace SmuckoDome.App.Lobby
                 BoardText = "BETS IN: " + CWho.Count + "\nINFLATING IN " + (long)Math.Ceiling(CLeft);
             }
             ShownMult = m;
-            if (BalloonGo != null)
-            {
-                float r = (float)Radius(m);
-                BalloonGo.SetActive(!Popped);
-                BalloonGo.transform.localScale = new Vector3(r * 2f, r * 2.2f, r * 2f);
-                BalloonGo.transform.localPosition = (Centre() + new Vec3(0, 1.32f + r * 1.1f, 0)).ToUnity();
-            }
+            bool gone = Popped || CPh == "pop";   // (who walks in after the bang finds it gone)
+            double fine = CPh == "up" ? Math.Min(B.Cap, Math.Exp(B.Rate * T)) : 1.0;   // (the same climb, not rounded to 0.01: it swells evenly)
+            _look?.Tick(dt, fine, CPh == "up" && !gone, gone, Popped ? PoppedAt : 0.0);
             if (_multT != null)
             {
                 // balloon.gd:639-641: on the balloon's front, the multiplier while it rises, the countdown during bets
-                float r = (float)Radius(m);
-                _multT.gameObject.SetActive(!Popped);
+                float r = (float)Radius(fine);
+                _multT.gameObject.SetActive(!gone);
                 _multT.transform.localPosition = (Centre() + new Vec3(0, 1.32f + r * 1.1f, -r - 0.02f)).ToUnity();
                 _multT.Text = CPh == "up" ? "×" + GdFormat.F("%.2f", m) : (CPh != "bets" ? "" : ((long)Math.Ceiling(Math.Max(0.0, CLeft))).ToString());
-                double px = 0.0028 + 0.0016 * r;
+                double px = 0.0021 + 0.0016 * r;
                 if (Math.Abs(_multT.PixelSize - px) > 1e-6)
                     _multT.PixelSize = px;
             }

@@ -129,6 +129,14 @@ namespace SmuckoDome.Core.Kart
             ThingGone?.Invoke(t, how);
         }
 
+        /// <summary>The race is over: nothing flies, burns or lies about any more, on nobody's screen. (The rules stand still from now on; a joined player's rockets flew on
+        /// through the results while the host's hung in the air.)</summary>
+        public void ClearThings()
+        {
+            foreach (var t in Things.ToArray())
+                Remove(t, "fade");
+        }
+
         /// <summary>The ground beside a kart, along m ahead of it (behind: less than 0).</summary>
         Vector3 GroundBy(KartRacer r, double along)
         {

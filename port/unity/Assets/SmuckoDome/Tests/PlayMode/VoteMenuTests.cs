@@ -47,6 +47,17 @@ namespace SmuckoDome.Tests.PlayMode
             return d;
         }
 
+        /// <summary>(2026-12-23: every game was an empty blue box.) A new game needs a picture: tools/vote_pictures.</summary>
+        [Test]
+        public void EveryGameHasAPicture()
+        {
+            var none = new List<string>();
+            foreach (var id in new List<string>(new SmuckoDome.App.ModeRegistry().Ids) { "towers" })
+                if (id != "lobby" && id != "template" && System.Array.IndexOf(SmuckoDome.Core.Yard.YardVote.Parked, id) < 0 && VoteMenu.Picture(id) == null)
+                    none.Add(id);
+            Assert.IsEmpty(none, "no Resources/UI/Games/<id>.jpg for " + string.Join(", ", none));
+        }
+
         [Test]
         public void VoteOrder()
         {
@@ -54,6 +65,7 @@ namespace SmuckoDome.Tests.PlayMode
             string me = "Me";
             var all = new List<string>();
             foreach (var g in y.AllGames()) all.Add(g[0]);
+            Assert.IsFalse(all.Contains("yard_sale"), "PAWN SHOP is shelved: not on the board and never the random pick");
             var first = By(("kart", new[] { me, "Ann" }), ("elevator", new[] { "Bob", "Cat", "Dan" }), ("random:Teams", new[] { "Eve" }));
             m.ShowVotes(first, "4 / 6 voted", me);
             v.Paint();
