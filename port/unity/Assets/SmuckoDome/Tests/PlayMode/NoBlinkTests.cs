@@ -364,6 +364,65 @@ namespace SmuckoDome.Tests.PlayMode
                     UnityEngine.Object.DestroyImmediate(f.gameObject);
         }
 
+        /// <summary>One explosion is one flash: its light rises once and falls once, quickly up and gone within 0.6 s, and it never fills the picture.</summary>
+        [Test]
+        public void AnExplosionHasOnePeak()
+        {
+            foreach (bool warn in new[] { false, true })
+            {
+                int turns = 0, dir = 1;
+                float was = 0f, top = 0f, topAt = 0f;
+                for (int i = 1; i <= 480; i++)
+                {
+                    float t = i / 240f, v = (warn ? 0f : FxBlast.CoreAt(t)) + 0.4f * FxBlast.RingAt(t, warn);
+                    Assert.LessOrEqual(v, 1.41f);
+                    if (v > top) { top = v; topAt = t; }
+                    int d = v > was + 1e-5f ? 1 : v < was - 1e-5f ? -1 : dir;
+                    if (d != dir) { turns++; dir = d; }
+                    was = v;
+                }
+                Assert.AreEqual(1, turns, "one peak, ring alone: " + warn);
+                Assert.LessOrEqual(topAt, 0.16f, "there in time");
+                Assert.AreEqual(0f, was, 1e-3f, "and gone");
+            }
+            Assert.AreEqual(0f, FxBlast.CoreAt(0.6f), 1e-3f, "the light is gone after 0.6 s");
+            // the core at arm's length: its disc is at most a quarter of a 16:9 picture
+            foreach (float d in new[] { 0.3f, 1f, 3f, 10f, 40f })
+            {
+                float r = FxBlast.Capped(3f, d, 62f, FxBlast.CoreWide), high = 2f * d * Mathf.Tan(31f * Mathf.Deg2Rad);
+                Assert.LessOrEqual(Mathf.PI * r * r / (high * high * 16f / 9f), 0.25f, "at " + d + " m");
+            }
+            Assert.AreEqual(3f, FxBlast.Capped(3f, 40f, 62f, FxBlast.CoreWide), 1e-4f, "far away: its own size");
+        }
+
+        /// <summary>The one place for the strength: at 0 the packs' tamed effects come back, for every explosion.</summary>
+        [Test]
+        public void ReducedFlashingBringsTheTamedOnesBack()
+        {
+            float had = FxBlast.Strength;
+            try
+            {
+                int n = 0;
+                foreach (var row in FxTable.Rows)
+                    if (row.Value.Fx == FxBlast.Name)
+                    {
+                        n++;
+                        int c = row.Key.IndexOf(':');
+                        string mode = c < 0 ? "" : row.Key.Substring(0, c), evt = row.Key.Substring(c + 1);
+                        FxBlast.Strength = 1f;
+                        Assert.AreEqual(FxBlast.Name, FxTable.Row(evt, mode)!.Value.Fx, row.Key);
+                        FxBlast.Strength = 0f;
+                        Assert.AreEqual(FxTable.Tamed[row.Key].Fx, FxTable.Row(evt, mode)!.Value.Fx, row.Key);
+                    }
+                Assert.AreEqual(7, n);
+                Assert.IsTrue(FxTable.IsBig(FxBlast.Name), "counted as an explosion: two within two seconds");
+            }
+            finally
+            {
+                FxBlast.Strength = had;
+            }
+        }
+
         [Test]
         public void APacksEffectHasNoFlash()
         {

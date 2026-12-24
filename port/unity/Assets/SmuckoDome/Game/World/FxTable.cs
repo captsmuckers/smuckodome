@@ -21,12 +21,12 @@ namespace SmuckoDome.Game.World
             // game.gd fx(kind): the shared events every mode sends (GameSession.Fx)
             ["poof"] = (FxGrit.Name, 1f),   // (a few chips and crumbs, no cloud: the owner wants no smoke, and it hid what one was looking at)
             ["lobby:poof"] = ("", 0f),   // (the yard and the casino: nothing. A thing that is put back, a bounce, a bag on the board, a change of clothes: each made a grey cloud, and the owner wants no smoke)
-            ["boom"] = ("explosion", 0.8f),
-            ["_c_boom"] = ("explosion", 0.8f),
+            ["boom"] = (FxBlast.Name, 1.3f),
+            ["_c_boom"] = (FxBlast.Name, 1.3f),
             ["splash"] = ("water_splash", 0.8f),
             ["splat"] = ("splat_burst", 0.8f),
             ["steam"] = ("steam", 0.8f),
-            ["fire"] = ("fire_burst", 0.7f),
+            ["fire"] = (FxBlast.Name, 0.8f),
             ["impact_heavy"] = (FxGrit.Name, 0.7f),
             ["impact_light"] = (FxGrit.Name, 0.35f),
             ["gust"] = ("wind", 0.8f),
@@ -35,16 +35,16 @@ namespace SmuckoDome.Game.World
             ["hoop"] = ("sparks", 0.45f),   // (the yard: a ball through the ring)
             // Kart: cartoony (blasts, spin-outs and shields poof in cartoon smoke; hooks and bullets spark)
             ["kart:poof"] = ("cartoon_poof", 0.9f),
-            ["kart:boom"] = ("cartoon_explosion", 0.8f),
+            ["kart:boom"] = (FxBlast.Name, 1.5f),
             ["kart:sparks"] = ("sparks", 0.8f),
             ["kart:fire"] = ("fire_burst", 0.9f),
             ["kart:steam"] = ("cartoon_smoke", 0.9f),
             // the fantasy modes: Neighbor Siege, Lunch Wars, Tower Wars (magic)
-            ["siege:boom"] = ("magic_explosion", 0.35f),   // (Hovl's red energy blast is an area spell: ~8 m across at scale 1)
+            ["siege:boom"] = (FxBlast.Name, 1.0f),
             ["siege:poof"] = ("magic_dust", 0.7f),
             ["siege:splash"] = ("magic_splash", 0.6f),
             ["lunch:poof"] = ("magic_dust", 0.7f),
-            ["lunch:boom"] = ("magic_explosion", 0.35f),
+            ["lunch:boom"] = (FxBlast.Name, 1.1f),
             ["ltw:poof"] = ("magic_dust", 0.7f),
             ["tltw:poof"] = ("magic_dust", 0.7f),
             // Lunch Wars shots landing (LunchWorldFx), by what was thrown
@@ -64,7 +64,7 @@ namespace SmuckoDome.Game.World
             ["tw:pop"] = ("magic_dust", 0.35f),
             // Deadline (realistic): blood on a hit, a fire explosion, smoke
             ["deadline:blood"] = ("blood", 1.2f),
-            ["deadline:boom"] = ("fire_explosion", 0.9f),
+            ["deadline:boom"] = (FxBlast.Name, 1.6f),
             ["deadline:poof"] = (FxGrit.Name, 1f),
             ["deadline:spawn"] = ("dust_ground", 0.6f),
             // Sentai (the giant robot fight): big explosions, impacts, ground dust, sparks
@@ -74,6 +74,18 @@ namespace SmuckoDome.Game.World
             ["sentai:dust"] = ("dust_ground", 0.8f),
             // Paintball: the burst where a ball lands (tinted the team's colour)
             ["paintball:splat"] = ("splat_burst", 0.35f),
+        };
+
+        /// <summary>The same explosions from the packs, tamed, as they were on 2026-12-23: shown instead when <see cref="FxBlast.Strength"/> is 0.</summary>
+        public static readonly Dictionary<string, (string Fx, float Scale)> Tamed = new Dictionary<string, (string, float)>
+        {
+            ["boom"] = ("explosion", 0.8f),
+            ["_c_boom"] = ("explosion", 0.8f),
+            ["fire"] = ("fire_burst", 0.7f),
+            ["kart:boom"] = ("cartoon_explosion", 0.8f),
+            ["siege:boom"] = ("magic_explosion", 0.35f),
+            ["lunch:boom"] = ("magic_explosion", 0.35f),
+            ["deadline:boom"] = ("fire_explosion", 0.9f),
         };
 
         static readonly Dictionary<string, GameObject?> _loaded = new Dictionary<string, GameObject?>();
@@ -87,7 +99,7 @@ namespace SmuckoDome.Game.World
         static readonly FxLimit _big = new FxLimit(2), _small = new FxLimit(4), _chips = new FxLimit(6);
 
         /// <summary>An explosion or a burst of fire: large and bright.</summary>
-        public static bool IsBig(string fx) => fx.Contains("explosion") || fx.StartsWith("fire_");
+        public static bool IsBig(string fx) => fx == FxBlast.Name || fx.Contains("explosion") || fx.StartsWith("fire_");
 
         /// <summary>(labs, shots) effects started from the table.</summary>
         public static int Played;
@@ -95,9 +107,10 @@ namespace SmuckoDome.Game.World
         /// <summary>The row for event in mode ("mode:event", else "event"), or null.</summary>
         public static (string Fx, float Scale)? Row(string evt, string mode = "")
         {
-            if (mode != "" && Rows.TryGetValue(mode + ":" + evt, out var r))
-                return r;
-            return Rows.TryGetValue(evt, out var g) ? g : ((string, float)?)null;
+            string own = mode + ":" + evt, key = mode != "" && Rows.ContainsKey(own) ? own : evt;
+            if (!Rows.TryGetValue(key, out var r))
+                return null;
+            return r.Fx == FxBlast.Name && FxBlast.Strength <= 0f && Tamed.TryGetValue(key, out var t) ? t : r;
         }
 
         /// <summary>The pack effect for a row, or null (pack not installed, nothing draws).</summary>
@@ -109,7 +122,7 @@ namespace SmuckoDome.Game.World
         }
 
         /// <summary>Is there a pack effect for this event (in mode)?</summary>
-        public static bool Has(string evt, string mode = "") => Row(evt, mode) is { } r && (r.Fx == FxGrit.Name ? Build.Draws : Prefab(r.Fx) != null);
+        public static bool Has(string evt, string mode = "") => Row(evt, mode) is { } r && (r.Fx == FxGrit.Name || r.Fx == FxBlast.Name ? Build.Draws : Prefab(r.Fx) != null);
 
         /// <summary>Plays the event's effect at pos (Godot space), size times its scale, turned to face dir (Godot space;
         /// zero = upright), tinted (null = the pack's colours). False when there is nothing to play: draw the old look.</summary>
@@ -136,6 +149,26 @@ namespace SmuckoDome.Game.World
                         break;
                     case FxShow.Soft:
                         CalmFx.Ring(pos, Mathf.Clamp(0.7f * Mathf.Sqrt(size * row.Scale), 0.2f, 1.2f), tint ?? new Color(0.55f, 0.48f, 0.4f));
+                        break;
+                }
+                return true;
+            }
+            if (row.Fx == FxBlast.Name)
+            {
+                if (!Build.Draws)
+                    return false;
+                Sweep();
+                float r = row.Scale * Mathf.Sqrt(Mathf.Max(0.05f, size));
+                bool mark = mode != "lobby" && size > 0.5f;   // (not on the bar for a burning drink)
+                switch (Limit(_big, row.Fx, pos))
+                {
+                    case FxShow.Full:
+                        _live.Add((FxBlast.Boom(pos, r, mark), Time.time + FxBlast.RingLife, row.Fx, Time.time));
+                        Clouds(evt, mode, pos, size);
+                        Played++;
+                        break;
+                    case FxShow.Soft:
+                        FxBlast.Warn(pos, r, mark);
                         break;
                 }
                 return true;
@@ -179,12 +212,35 @@ namespace SmuckoDome.Game.World
             return true;
         }
 
+        /// <summary>An explosion's smoke and sparks: the pack's, without its flash parts (the flash is <see cref="FxBlast"/>'s one core).</summary>
+        static void Clouds(string evt, string mode, Vector3 pos, float size)
+        {
+            string own = mode + ":" + evt;
+            if (!(mode != "" && Tamed.TryGetValue(own, out var row)) && !Tamed.TryGetValue(evt, out row))
+                return;
+            var prefab = Prefab(row.Fx);
+            if (prefab == null)
+                return;
+            var go = Object.Instantiate(prefab, pos, Quaternion.identity);
+            go.transform.localScale = prefab.transform.localScale * Mathf.Max(0.05f, size * row.Scale);
+            float life = 1f;
+            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                life = Mathf.Max(life, Calm(ps, 1.3f));
+            }
+            if (mode == "kart")
+                go.AddComponent<NearFade>();
+            Object.Destroy(go, Mathf.Min(life, 6f));
+        }
+
         /// <summary>How the effect fx at pos is shown now.</summary>
         static FxShow Limit(FxLimit limit, string fx, Vector3 pos)
         {
             bool here = false;
             foreach (var l in _live)   // (hits in a row are one soft cloud, not a flicker of them)
-                here |= l.Go != null && l.Fx == fx && Time.time - l.Born < FxLimit.Fresh && (l.Go.transform.position - pos).sqrMagnitude < NearSq;
+                here |= l.Go != null && l.Fx == fx && Time.time - l.Born < (fx == FxBlast.Name ? FxBlast.WarnRise : FxLimit.Fresh) && (l.Go.transform.position - pos).sqrMagnitude < NearSq;
             var cam = UnityEngine.Camera.main;
             var view = cam == null ? FxView.Near : FxLimit.View(pos, cam.transform.position, cam.transform.forward);
             return limit.Next(view, here, _live.Count < MaxLive, Time.time);
@@ -196,7 +252,7 @@ namespace SmuckoDome.Game.World
         /// play; the rest runs slowly enough to last about two seconds, comes up and goes softly, dimmer, and without the
         /// white start. Returns how long the part takes in seconds (0: it doesn't play).
         /// </summary>
-        public static float Calm(ParticleSystem ps)
+        public static float Calm(ParticleSystem ps, float secs = CalmLife)
         {
             var main = ps.main;
             float life = main.startLifetime.constantMax, size = main.startSize.constantMax;
@@ -210,7 +266,7 @@ namespace SmuckoDome.Game.World
             }
             main.loop = false;
             main.prewarm = false;
-            float speed = Mathf.Clamp(life / CalmLife, 0.12f, 1f);
+            float speed = Mathf.Clamp(life / secs, 0.12f, 1f);
             main.simulationSpeed = speed;
             var sc = main.startColor;
             if (sc.mode == ParticleSystemGradientMode.Color)
