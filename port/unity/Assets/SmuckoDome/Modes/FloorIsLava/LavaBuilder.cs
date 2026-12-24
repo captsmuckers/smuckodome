@@ -30,6 +30,10 @@ namespace SmuckoDome.Modes.FloorIsLava
         public int Colliders;
         public readonly List<ClimbVolume> Climbs = new List<ClimbVolume>();
         public Action<LavaOp>? Looks;
+        /// <summary>Told of every box as it is made (its surface: LavaLooks.Skin).</summary>
+        public Action<LavaOp, GameObject>? Boxed;
+        /// <summary>Draws a model's stand-in (LavaLooks.Model); false: the coloured box.</summary>
+        public Func<LavaOp, Transform, bool>? Modelled;
 
         public LavaBuilder(Transform root, Transform[] floors, int firstClimbId)
         {
@@ -65,7 +69,7 @@ namespace SmuckoDome.Modes.FloorIsLava
                 {
                     if (!o.Collide && !Build.Draws)
                         break;
-                    Build.Box(Par(o.Par), o.Size, o.Pos, o.Col, o.Rot, o.Collide);
+                    Boxed?.Invoke(o, Build.Box(Par(o.Par), o.Size, o.Pos, o.Col, o.Rot, o.Collide));
                     if (o.Collide)
                         Colliders++;
                     break;
@@ -82,6 +86,8 @@ namespace SmuckoDome.Modes.FloorIsLava
                     Colliders++;
                     break;
                 case "model":
+                    if (Build.Draws && o.Fit != Vec3.Zero && Modelled?.Invoke(o, Par(o.Par)) == true)
+                        break;
                     if (Build.Draws && o.Fit != Vec3.Zero)   // (a model's look: its fit box, no collider)
                         Build.Box(Par(o.Par), new Vec3(Math.Max(o.Fit.X, 0.1f), Math.Max(o.Fit.Y, 0.1f), Math.Max(o.Fit.Z, 0.1f)),
                             o.Pos + new Vec3(0, Math.Max(o.Fit.Y, 0.1f) * 0.5f, 0), LavaDecor.ModelColor(o.Name), new Vec3(0, (float)o.Yaw, 0), false);

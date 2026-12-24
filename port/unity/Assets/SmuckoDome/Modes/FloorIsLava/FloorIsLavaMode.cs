@@ -40,12 +40,12 @@ namespace SmuckoDome.Modes.FloorIsLava
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "The lava is filling the house from the garage up. Climb floor by floor to the roof. Last one dry wins.",
+                Goal = "The melt is filling the foundry from the ground up. Climb hall by hall to the roof. Last one dry wins.",
                 How = new[]
                 {
                     "When the lava reaches your floor, the hatches in its ceiling creak open. Find a way up to one before it catches you: not everything you can climb goes anywhere.",
                     "Push into a ladder, rope, pipe or climbing wall to climb it, {jump} to leap off. Jump at a ledge to pull yourself up.",
-                    "Touch the lava once and your pants catch fire. Twice, you're toast and lurk in the lava: {grab} drags furniture under, {slap} splashes, and once you can pull someone in to swap places.",
+                    "Touch the lava once and your pants catch fire. Twice, you're toast and lurk in the lava: {grab} drags things under, {slap} splashes, and once you can pull someone in to swap places.",
                 },
                 Tip = "Look around while you wait: the lava stops for a few seconds when it reaches your floor. Your pants go out when you reach a new floor.",
                 Team = "Free-for-all",
@@ -53,11 +53,11 @@ namespace SmuckoDome.Modes.FloorIsLava
             ShotCam = "-9,1.7,6.5,2,4.5,-6",
             Settings = new[]
             {
-                new GdDict<string, object?> { ["use"] = "level", ["label"] = "TOWER", ["help"] = "GENERATED: a new house every match. CLASSIC: the hand-built one. SEED: replay one." },
+                new GdDict<string, object?> { ["use"] = "level", ["label"] = "TOWER", ["help"] = "GENERATED: a new foundry every match. CLASSIC: the hand-built one. SEED: replay one." },
                 new GdDict<string, object?>
                 {
-                    ["id"] = "enemies", ["label"] = "CRITTERS", ["default"] = "some",
-                    ["help"] = "A rat, a wasp, a ghost...: each floor may have one critter that knocks you about. SOME: about a third of the floors. LOTS: most.",
+                    ["id"] = "enemies", ["label"] = "PESTS", ["default"] = "some",
+                    ["help"] = "A rat, a wasp, a ghost...: each floor may have one pest that knocks you about. SOME: about a third of the floors. LOTS: most.",
                     ["choices"] = new List<object?> { new List<object?> { "off", "OFF" }, new List<object?> { "some", "SOME" }, new List<object?> { "lots", "LOTS" } },
                 },
                 new GdDict<string, object?> { ["use"] = "bots" },
@@ -78,6 +78,8 @@ namespace SmuckoDome.Modes.FloorIsLava
         public LavaBuild Tower = null!;
         public LavaBuilder? Builder;
         readonly Transform[] _fl = new Transform[LB.NF + 1];
+        /// <summary>The shell's boxes and what each is of floor k: they get their surface when the seed says which hall that is.</summary>
+        readonly List<(GameObject Box, string What, int K)> _shell = new List<(GameObject, string, int)>();
         public long TowerSeed => Tower.TowerSeed;
         public string LayoutHash => Tower.LayoutHash;
         public string BuiltHash => Tower.BuiltHash;
@@ -146,7 +148,7 @@ namespace SmuckoDome.Modes.FloorIsLava
             }
             float hx = (float)LB.HX, hz = (float)LB.HZ, wt = (float)LB.WallT, fh = (float)LB.FH, slab = (float)LB.Slab;
             // the ground floor slab, the yard and the neighbourhood (it all goes under)
-            Build.Box(transform, new Vec3(hx * 2 + wt * 2, slab, hz * 2 + wt * 2), new Vec3(0, -slab * 0.5f, 0), LB.FloorCols[0]);
+            _shell.Add((Build.Box(transform, new Vec3(hx * 2 + wt * 2, slab, hz * 2 + wt * 2), new Vec3(0, -slab * 0.5f, 0), LB.FloorCols[0]), "floor", 0));
             Build.Surround(transform, new Vec3(0, -0.6f, 0), new Vec2(hx + 6, hz + 6), 7, "nwe", 10.0);
             Build.Box(transform, new Vec3(hx * 2 + 8, 0.2f, 7), new Vec3(0, -0.45f, hz + 3.5f), LB.Asphalt, default, false);
             // the shell (closed on all four sides)
@@ -154,12 +156,11 @@ namespace SmuckoDome.Modes.FloorIsLava
             {
                 float b = (float)LB.B(k);
                 float yc = b + fh * 0.5f - slab;
-                Build.Box(transform, new Vec3(hx * 2 + wt * 2, fh, wt), new Vec3(0, yc, -hz - wt * 0.5f), LB.Siding);
-                Build.Box(transform, new Vec3(hx * 2 + wt * 2, fh, wt), new Vec3(0, yc, hz + wt * 0.5f), LB.Siding);
                 foreach (float s in new[] { -1f, 1f })
-                    Build.Box(transform, new Vec3(wt, fh, hz * 2), new Vec3(s * (hx + wt * 0.5f), yc, 0), LB.Siding);
-                if (Build.Draws)
-                    Build.Box(transform, new Vec3(hx * 2 + wt * 2 + 0.2f, 0.25f, hz * 2 + wt * 2 + 0.2f), new Vec3(0, b + fh - 0.12f, 0), new Rgba(0.95f, 0.95f, 0.92f), default, false);
+                    _shell.Add((Build.Box(transform, new Vec3(hx * 2 + wt * 2, fh, wt), new Vec3(0, yc, s * (hz + wt * 0.5f)), LB.Siding), "wall", k));
+                foreach (float s in new[] { -1f, 1f })
+                    _shell.Add((Build.Box(transform, new Vec3(wt, fh, hz * 2), new Vec3(s * (hx + wt * 0.5f), yc, 0), LB.Siding), "wall", k));
+                // (a white band went round the house here, as one plate over the whole floor: it lay across the hatches, and an open one looked shut)
             }
             // hard walls: player-only barriers round the footprint
             WallIn(new Vec3(-hx, -2.0f, -hz), new Vec3(hx, 0, hz), LB.RoofY + 14.0);
@@ -190,12 +191,41 @@ namespace SmuckoDome.Modes.FloorIsLava
             float t0 = Time.realtimeSinceStartup;
             Tower.BuildLayout(s);
             Builder = new LavaBuilder(transform, _fl, 0);
+            foreach (var (box, what, k) in _shell)
+                LavaLooks.Skin(box, what, Tower.Order[k]);
+            Builder.Boxed = (o, g) =>
+            {
+                if (o.Par == "root" && Math.Abs(o.Size.Y - LB.Slab) < 0.001)
+                    LavaLooks.Skin(g, "floor", Tower.Order[Math.Clamp((int)Math.Round((o.Pos.Y + LB.Slab * 0.5) / LB.FH), 0, LB.NF)]);
+                else if (o.Par == "lid" && o.Size.X > 0.2f)
+                    LavaLooks.Lid(g);
+                else if (o.Par.Length == 2 && o.Par[0] == 'f' && o.Par[1] - '0' is int k && k >= 0 && k <= LB.NF)
+                {
+                    if (o.Collide && LavaLooks.Block(_fl[k], g, o.Pos, o.Size, o.Rot, Tower.Order[k]))
+                        return;
+                    if (k == LB.NF)
+                        LavaLooks.Skin(g, "wall", 7);
+                    else
+                        LavaLooks.Tone(g, o.Size.ToUnity(), o.Col.ToUnity());
+                }
+            };
+            Builder.Modelled = (o, par) =>
+            {
+                int k = o.Par.Length == 2 && o.Par[0] == 'f' ? o.Par[1] - '0' : LB.FloorOf(o.Pos.Y);
+                return LavaLooks.Model(par, o.Name, o.Pos, o.Fit, o.Yaw, Tower.Order[Math.Clamp(k, 0, LB.NF)]);
+            };
             Builder.Looks = o =>
             {
+                if (o.Kind == "room" && o.K >= 0 && o.K < LB.NF)
+                {
+                    LavaLooks.Frame(_fl[o.K], Tower, o.K);
+                    LavaLooks.Lights(_fl[o.K], Tower, o.K);
+                }
                 if (o.Kind == "decor" && o.K >= 0 && o.K <= LB.NF)
-                    LavaDecor.Op(_fl[o.K], Tower, o);
+                    LavaLooks.Furnish(_fl[o.K], Tower, o.K);
             };
             Builder.Play(Tower.Ops);
+            LavaLooks.Lights(_fl[LB.NF], Tower, LB.NF);
             Builder.ApplyLids(Game.IsServer && R != null ? R.Lk : (IReadOnlyList<int>)ClLkApplied);
             Debug.Log(GdFormat.F("[FIL] Floor Is Lava tower %d (%s): layout %s built %s (%d ops, %d colliders, %d climbs, %d ms)", s, s == 0 ? "classic" : "generated",
                 LayoutHash.Length >= 8 ? LayoutHash.Substring(0, 8) : LayoutHash, BuiltHash.Length >= 8 ? BuiltHash.Substring(0, 8) : BuiltHash,

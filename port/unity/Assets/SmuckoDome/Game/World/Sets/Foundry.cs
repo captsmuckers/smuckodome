@@ -95,6 +95,22 @@ namespace SmuckoDome.Game.World.Sets
             Chain(s, l + new Vector3(-1.2f, 7f, 0), 5.2f);
         }
 
+        /// <summary>Inside the tower there is no sun: its own lamps and the melt.</summary>
+        public static readonly SetLight Tower = new SetLight
+        {
+            Sky = new Rgba(0.10f, 0.07f, 0.075f), Fog = new Rgba(0.12f, 0.075f, 0.06f), FogFrom = 40, FogTo = 170, Shade = new Rgba(0.66f, 0.58f, 0.57f),
+            Sun = 1.6, SunColor = new Rgba(1f, 0.86f, 0.72f), SunRot = new Vector3(-50f, 30f, 0f), Exposure = 0.75f,
+        };
+
+        /// <summary>The Floor Is Lava: its halls are LavaLooks' own; here only what is seen from the roof, a works district at night.</summary>
+        public static void LavaTower(SetStage s)
+        {
+            foreach (var b in s.Boxes)
+                if (b.At.y < -0.3f && b.Size.x > 20f)
+                    SetStage.Skin(b, "set/asphalt", 4f, new Color(0.5f, 0.47f, 0.47f));
+            s.Town(55f, 140f, 46, -1f, 18f, 46f, new Color(0.75f, 0.62f, 0.6f), 0.7f);
+        }
+
         public static void Tug(SetStage s)
         {
             foreach (var b in s.Named("mud"))   // (the pit in the middle)

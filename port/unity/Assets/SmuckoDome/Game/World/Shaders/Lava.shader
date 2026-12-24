@@ -10,6 +10,7 @@ Shader "SmuckoDome/Lava"
     {
         _Scale ("Cells per metre", Float) = 0.55
         _Rim ("Wall rim (needs the depth texture)", Float) = 0
+        _Crust ("A foundry's melt: dark crust, thin cracks (0: the cartoon lava)", Float) = 0
     }
     SubShader
     {
@@ -31,6 +32,7 @@ Shader "SmuckoDome/Lava"
             CBUFFER_START(UnityPerMaterial)
                 float _Scale;
                 float _Rim;
+                float _Crust;
             CBUFFER_END
 
             struct Attributes
@@ -101,6 +103,21 @@ Shader "SmuckoDome/Lava"
                 if (edge < 0.07 + 0.03 * w) col = hot;
                 float3 b = cells(i.wpos.xz * 1.6 - float2(t * 0.09, 0.0), t);
                 if (b.x < 0.09 + 0.04 * w) col = lerp(col, hot, 0.7);
+                if (_Crust > 0.0)
+                {
+                    // plates of crust, darker in their middle, mottled; the heat between them fades from yellow over orange to a dull red. Each
+                    // plate has its own breath
+                    float slow = 1.0 + 0.28 * sin(t * 0.8 + c.z * 30.0);
+                    float3 g = cells(i.wpos.xz * 2.3 + c.z * 7.0, 0.0);
+                    float3 rock = lerp(float3(0.030, 0.020, 0.020), float3(0.075, 0.042, 0.034), g.z) * (0.75 + 0.5 * smoothstep(0.0, 0.25, g.y - g.x));
+                    // small cracks in the plates: what one sees with one's nose just over it
+                    float3 s = cells(i.wpos.xz * 1.9 + float2(c.z * 11.0, t * 0.02), t * 0.12);
+                    float fine = exp(-(s.y - s.x) * 22.0) * smoothstep(0.75, 0.15, edge) * (0.35 + 0.65 * s.z);
+                    float heat = exp(-edge * 15.0) * slow;
+                    float glow = exp(-edge * 6.0) * (0.25 + 0.6 * c.z);
+                    float3 melt = rock + float3(0.34, 0.030, 0.004) * glow + float3(1.0, 0.27, 0.025) * heat + float3(0.5, 0.48, 0.16) * exp(-edge * 42.0) + float3(0.85, 0.17, 0.02) * fine;
+                    col = lerp(col, melt, _Crust);
+                }
                 if (_Rim > 0.0)
                 {
                     // brighter where it meets a wall: the scene's depth behind this pixel is within 0.18 m

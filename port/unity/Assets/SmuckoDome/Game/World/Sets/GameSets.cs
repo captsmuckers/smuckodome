@@ -45,6 +45,7 @@ namespace SmuckoDome.Game.World.Sets
             ["lunch"] = new Row(CityStreets.Rain, CityStreets.Lunch),
             ["tltw"] = new Row(CityStreets.Rain, CityStreets.TeamRats),
             ["ltw"] = new Row(CityStreets.Rain, CityStreets.LineRats, CityStreets.LineRatsLanes),
+            ["floor_is_lava"] = new Row(Foundry.Tower, Foundry.LavaTower),
             ["critter_court"] = new Row(FightingPit.Torch, FightingPit.Critters),
         };
 

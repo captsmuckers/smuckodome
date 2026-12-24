@@ -969,7 +969,8 @@ namespace SmuckoDome.Modes.FloorIsLava
             var go = new GameObject("Critter_" + kind);
             go.transform.SetParent(_root.transform, false);
             var d = Kinds[kind];
-            Looks.Part(go.transform, d.Fly ? PrimitiveType.Sphere : PrimitiveType.Capsule, new Vector3(0, d.Fly ? 0f : s * 0.3f, 0), new Vector3(s * 0.6f, s * 0.3f, s * 0.6f), d.Col);
+            if (!LavaPests.Draw(go.transform, kind, s))
+                Looks.Part(go.transform, d.Fly ? PrimitiveType.Sphere : PrimitiveType.Capsule, new Vector3(0, d.Fly ? 0f : s * 0.3f, 0), new Vector3(s * 0.6f, s * 0.3f, s * 0.6f), d.Col);
             return go;
         }
 

@@ -296,7 +296,7 @@ namespace SmuckoDome.Modes.FloorIsLava
                 var s = k?.Size ?? new Vec3(0.6f, 0.5f, 0.6f);
                 var col = k?.Color ?? LB.Wood;
                 d = P(("name", name), ("parts", new List<object?> { P(("size", L(s.X, s.Y, s.Z)), ("color", L(col.R, col.G, col.B))) }),
-                    ("mass", k?.Mass ?? 10.0), ("fragility", 0.0), ("friction", 0.9), ("damp", 0.1), ("adamp", 0.6), ("bounce", 0.0));
+                    ("mass", k?.Mass ?? 10.0), ("fragility", 0.0), ("friction", 0.9), ("damp", 0.1), ("adamp", 0.6), ("bounce", 0.0), ("look", name));
                 if (k != null && !k.Grab)
                     d["nograb"] = true;
                 if (k != null && k.Sink)
