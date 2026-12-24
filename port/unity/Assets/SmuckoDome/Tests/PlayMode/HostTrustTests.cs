@@ -219,6 +219,9 @@ namespace SmuckoDome.Tests.PlayMode
             string n = srv.Roster.Players[big.Net.MyId].Name;
             Assert.IsTrue(n.IndexOfAny(new[] { '<', '>', '\n', '‮' }) < 0, "its name: " + n);
             Assert.AreEqual("Zoë & Co.", srv.Roster.Players[plain.Net.MyId].Name, "an honest one stays as typed");
+            using var emoji = Join("fifteen_letters😀", port);
+            yield return Until(() => In(srv, emoji), "in");
+            Assert.AreEqual("fifteen_letters", srv.Roster.Players[emoji.Net.MyId].Name, "no half of an emoji");
             srv.Roster.Version = "1.2.3";
             srv.Roster.RoomPass = "sesame";
             using var old = Join("old", port, null, r => { r.LocalName = new string('n', 900); r.Version = "9\n" + new string('v', 900); });

@@ -201,7 +201,7 @@ namespace SmuckoDome.Game
             int n = 2;
             while (NameTaken(pname))
             {
-                pname = GdFormat.F("%s %d", GdStrings.Substr(bas, 0, 13), n);
+                pname = GdFormat.F("%s %d", Chat.ChatNet.Cut(bas, 13), n);
                 n += 1;
             }
             AddPlayer(id, pname, m.Bot && AllowBots);
@@ -236,7 +236,7 @@ namespace SmuckoDome.Game
         /// <summary>A name as everyone gets to see it: chat's clean-up (one line, no hidden marks) and no angle brackets, which the screens read as
         /// markup; at most this long. Before anything is logged or answered with it.</summary>
         static string CleanName(string s, int most) =>
-            GdStrings.StripEdges(GdStrings.Substr(GdStrings.StripEdges(Chat.ChatNet.Clean(s.Replace("<", "").Replace(">", ""))), 0, most));
+            GdStrings.StripEdges(Chat.ChatNet.Cut(GdStrings.StripEdges(Chat.ChatNet.Clean(s.Replace("<", "").Replace(">", ""))), most));
 
         /// <summary>net.gd:285-289 _name_taken (case-insensitive).</summary>
         bool NameTaken(string pname)
