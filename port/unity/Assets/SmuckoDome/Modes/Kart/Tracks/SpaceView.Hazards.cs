@@ -918,7 +918,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Shown(r, on);
                 if (!on)
                     continue;
-                float u = Hs(k, 1, 9832) + now * 0.35f, g = Mathf.Repeat(u, 1f);
+                float u = Hs(k, 1, 9832) + now * 0.2f, g = Mathf.Repeat(u, 1f);
                 int turn = Mathf.FloorToInt(u);
                 float a = Hs(k, turn, 9833) * 6.283f, h = 6f + 26f * Hs(k, turn, 9834);
                 Vector3 from = new Vector3(Mathf.Cos(a) * 40f, h, Mathf.Sin(a) * 40f), to = from + new Vector3(-Mathf.Sin(a) * 22f, -20f, Mathf.Cos(a) * 22f);

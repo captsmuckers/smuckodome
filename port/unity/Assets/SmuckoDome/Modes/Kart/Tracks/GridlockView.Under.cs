@@ -23,7 +23,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _bed = Skin("concrete_c", new Color(0.4f, 0.38f, 0.4f), "city_bed", new Color(0.16f, 0.15f, 0.17f));
             _concrete = Skin("concrete_b", new Color(0.95f, 0.9f, 0.88f), "city_concrete", new Color(0.4f, 0.39f, 0.4f));
             _ceiling = Paint("city_ceiling", new Color(0.2f, 0.21f, 0.23f));
-            _tube = Mats.Glowing(new Color(0.9f, 0.95f, 1f), new Color(2.2f, 2.5f, 2.6f), "city_tube");
+            _tube = Mats.Glowing(new Color(0.9f, 0.95f, 1f), new Color(1.2f, 1.4f, 1.45f), "city_tube");
             _bricks = Paint("city_bricks", Color.white, 0.3f);
             _bricks.SetTexture("_BaseMap", SewerBrick());
             _slime = Mats.Glowing(new Color(0.07f, 0.17f, 0.05f), new Color(0.03f, 0.11f, 0.015f), "city_slime");
@@ -219,7 +219,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 foreach (float side in new[] { -1f, 1f })
                 {
                     var q = p + r * side * 3.4f;
-                    Bar(tube, q - d * 1.5f, q + d * 1.5f, 0.22f, Math.Min(-0.62, y + 6.2), Math.Min(-0.5, y + 6.32));
+                    Bar(tube, q - d * 3.05f, q + d * 3.05f,   /* (one line of light, no gaps to flicker) */
+                        0.22f, Math.Min(-0.62, y + 6.2), Math.Min(-0.5, y + 6.32));
                     var post = p + r * side * (float)(c.Dip.HalfW - 0.35);
                     if (!InShell(s))
                         Bar(iron, post - d * 0.22f, post + d * 0.22f, 0.44f, y, Math.Min(-0.4, y + 6.5));
@@ -321,7 +322,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float side = k % 2 == 0 ? 1f : -1f;
                 var q = p + r * side * (float)(c.Dip.HalfW - 0.25);
                 Bar(cage, q - d * 0.35f, q + d * 0.35f, 0.4f, y + 3.4, y + 3.8);
-                CityLight(p + r * side * 4.5f, y + 3.9, k % 3 == 2 ? Col(0.55, 1.0, 0.5) : Col(1.0, 0.72, 0.4), 19.0, 90.0);
+                CityLight(p + r * side * 4.5f, y + 3.9, Col(1.0, 0.76, 0.42), 22.0, 70.0);
                 for (int i = 0; i < 10; i++)
                 {   // a rib of darker stone round the pipe
                     double u0 = -7.45 + 1.49 * i, u1 = u0 + 1.49;

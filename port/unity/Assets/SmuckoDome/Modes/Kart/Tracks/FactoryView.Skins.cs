@@ -9,7 +9,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// windows with the cold day behind them, and the molten steel (the volcano's LavaFlow.shader, run hotter and cleaner).</summary>
     public sealed partial class FactoryView
     {
-        Material _floor = null!, _plate = null!, _tar = null!, _stripe = null!, _white = null!, _hotLine = null!, _brick = null!, _tin = null!, _iron = null!, _steel = null!,
+        Material _edgeLine = null!, _dash = null!, _floor = null!, _plate = null!, _tar = null!, _stripe = null!, _white = null!, _hotLine = null!, _brick = null!, _tin = null!, _iron = null!, _steel = null!,
             _rust = null!, _conc = null!, _wood = null!, _pane = null!, _green = null!, _yellow = null!, _oxide = null!, _blue = null!, _cream = null!, _orange = null!, _black = null!, _brass = null!,
             _oil = null!, _glass = null!, _shaft = null!, _molten = null!, _pour = null!, _crust = null!, _hot = null!, _coal = null!, _warmLamp = null!, _coldLamp = null!, _redLamp = null!, _greenLamp = null!, _sand = null!;
 
@@ -22,6 +22,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _plate = Skin("plate", PlatePic(), 0.3f, 0.1f);
             _tar = Skin("tar", TarPic(), 0.14f);
             _stripe = Skin("stripe", StripePic(), 0.25f);
+            _edgeLine = Plain("edge line", new Color(0.56f, 0.4f, 0.09f));
+            _dash = Plain("dash", new Color(0.4f, 0.39f, 0.37f));
             _white = Plain("white", new Color(0.82f, 0.81f, 0.76f));
             _brick = Skin("brick", BrickPic(), 0.06f);
             _tin = Skin("tin", TinPic(), 0.28f, 0.1f);
@@ -178,9 +180,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D StripePic() => Paint("stripe", 256, 64, (x, y) =>
         {
             bool yellow = ((x + y * 128 / 64) / 64) % 2 == 0;
-            var c = yellow ? new Color(1f, 0.7f, 0.05f) : new Color(0.09f, 0.085f, 0.09f);
+            var c = yellow ? new Color(0.74f, 0.52f, 0.08f) : new Color(0.4f, 0.29f, 0.09f);   // (two yellows, not yellow and black: along a road it goes by thirty times a second)
             float worn = Step(0.66f, 0.76f, Wn(x, y * 4, 256, 17, 31) * 0.6f + Wn(x, y * 4, 256, 41, 32) * 0.4f);
-            return Color.Lerp(c, new Color(0.24f, 0.23f, 0.23f), worn * 0.9f);
+            return Color.Lerp(c, new Color(0.4f, 0.34f, 0.24f), worn * 0.6f);
         });
 
         /// <summary>Works brick, 4 m to a repeat, black with a century of it, run with damp.</summary>

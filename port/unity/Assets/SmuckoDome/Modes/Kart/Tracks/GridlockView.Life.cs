@@ -321,9 +321,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var (b, l, r, p, off) = f.Birds[k];
                     float ph = k * 1.9f;
                     bool air = f.Up >= 0f;
-                    Shown(b, !air || f.Up < FlyFor || f.Up > StayAway);
-                    Shown(l, air);
-                    Shown(r, air);
+                    // (they grow small as they go, and their wings fold away: nothing pops)
+                    float here = Calm.Level(b, !air || f.Up < FlyFor - Calm.Fade || f.Up > StayAway ? 1f : 0f, false), wings = Calm.Level(l, Calm.Held(l, air) ? 1f : 0f);
+                    Shown(b, here > 0.02f);
+                    b.localScale = Vector3.one * Mathf.Max(0.02f, here);
+                    Shown(l, wings > 0.02f);
+                    Shown(r, wings > 0.02f);
+                    l.localScale = r.localScale = new Vector3(Mathf.Max(0.02f, wings), 1f, 1f);
                     if (!air)
                     {   // pecking about
                         float a = now * 0.5f + ph;

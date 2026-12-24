@@ -401,7 +401,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         {
                             bool yel = ((x + y) / 64) % 2 == 0;
                             float g = 0.85f + 0.15f * H(x / 3, y / 3, 9161);
-                            var c = yel ? new Color(0.98f, 0.68f, 0.08f) : new Color(0.1f, 0.1f, 0.11f);
+                            var c = yel ? new Color(0.74f, 0.52f, 0.09f) : new Color(0.4f, 0.29f, 0.1f);   // (two yellows: as black and yellow they flashed by the road)
                             if (H(x / 7, y / 7, 9162) > 0.93f)
                                 c = new Color(0.5f, 0.48f, 0.46f);
                             px[y * M + x] = c * g + new Color(0, 0, 0, 1);

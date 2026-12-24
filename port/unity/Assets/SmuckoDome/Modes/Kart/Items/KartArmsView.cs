@@ -417,7 +417,7 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             Tank(s.Has(KartArmsState.Tank), dt);   // (KartRiotView.cs)
             // can't be touched: a steady ring of light round it on the road (the kart itself never flickers)
-            float safe = Calm.Level(_root, s.Has(KartArmsState.Mercy) && _tank == null ? 1f : 0f);
+            float safe = Calm.Level(_root, Calm.Held(_root, s.Has(KartArmsState.Mercy)) && _tank == null ? 1f : 0f);
             if (safe > 0.01f && _safe == null)
             {
                 _safe = KartKit.Put(_root, "untouchable", KartKit.Ring, KartKit.Light, false).GetComponent<Renderer>();
@@ -427,7 +427,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (_safe != null)
             {
                 _safe.enabled = safe > 0.01f;
-                KartKit.Tint(_safe, new Color(0.3f, 0.75f, 0.9f) * safe);
+                KartKit.Tint(_safe, new Color(0.14f, 0.34f, 0.42f) * safe);
             }
         }
 
