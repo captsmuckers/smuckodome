@@ -26,10 +26,10 @@ namespace SmuckoDome.Tests.PlayMode
     public class KartCalmTests
     {
         [SetUp]
-        public void CalmOn() => Calm.Force = true;
+        public void CalmOn() => Calm.Force = SmuckoDome.Game.Feel.Flashing.Force = true;   // (the signs along a track are everybody's, not the kart mode's)
 
         [TearDown]
-        public void AsItWas() => Calm.Force = null;
+        public void AsItWas() => Calm.Force = SmuckoDome.Game.Feel.Flashing.Force = null;
 
         // ------------------------------------------------------------------ the sources
 
