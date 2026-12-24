@@ -90,6 +90,8 @@ namespace SmuckoDome.Core.Paintball
         public bool Regen;
         public double Rf;
         public int Fired;
+        /// <summary>The next ball of a held trigger waits for a new input (PaintballRules.StaleTicks).</summary>
+        public bool FireWaits;
         public double? AdsK;
         /// <summary>weapon_feel.gd input buffer: action -> press clock.</summary>
         public GdDict<string, double>? Buf;

@@ -33,8 +33,14 @@ namespace SmuckoDome.Core.Paintball
         /// <summary>
         /// paintball.gd:654-786 _tick_players. input(pid) = the tick's (b, m) for that player (absent: (0, zero)).
         /// (The world-button filter 655-656 runs in the Unity mode before this.)
+        /// stale(pid): for how many ticks that input is only the last one said again, because nothing newer has come (null: never). A trigger
+        /// held in such an input may long be up: it starts no further ball. A tap of 0.08 s whose release came 0.04 s late fired two, and
+        /// the one who tapped had seen one (2026-12-23). Held for real, the ball comes with the next input and the one after it sooner.
         /// </summary>
-        public static void TickPlayers(PbState s, double dt, Func<int, (int B, Vector2 M)> input, GodotGlobalRandom g, IPbFire fire)
+        public const int StaleTicks = 2;
+        /// <summary>See <see cref="StaleTicks"/>.</summary>
+        public static void TickPlayers(PbState s, double dt, Func<int, (int B, Vector2 M)> input, GodotGlobalRandom g, IPbFire fire,
+            Func<int, int>? stale = null)
         {
             double clock = s.Clock;
             foreach (var p in Players(s))
@@ -70,7 +76,7 @@ namespace SmuckoDome.Core.Paintball
                 p.ButtonMask = ~ButtonsMine;
                 p.FaceAim = p.Knocked <= 0.0;
                 var wd = Guns.W(ps.W);
-                ps.Cd = Math.Max(-dt, ps.Cd - dt);   // (may dip below 0 by a tick: the fire rate doesn't round down to ticks)
+                ps.Cd = Math.Max(ps.FireWaits ? -wd.Cd : -dt, ps.Cd - dt);   // (may dip below 0 by a tick: the fire rate doesn't round down to ticks; further while a ball waits for a new input)
                 ps.SlideCd = Math.Max(0.0, ps.SlideCd - dt);
                 ps.DiveCd = Math.Max(0.0, ps.DiveCd - dt);
                 var hv = new Vector3(p.Vel.X, 0f, p.Vel.Z);
@@ -180,7 +186,9 @@ namespace SmuckoDome.Core.Paintball
                 }
                 // Fire: hold LMB / RT (a tap a moment early is buffered).
                 bool fresh = BufWant(buf, "fire", clock);
-                if (((b & 2) != 0 || fresh) && ps.Cd <= 0.0 && (ps.Raise ?? 0.0) <= 0.0)
+                bool unsure = !fresh && (b & 2) != 0 && stale != null && stale(pid) >= StaleTicks;
+                ps.FireWaits = unsure && ps.Cd <= 0.0;
+                if (!ps.FireWaits && ((b & 2) != 0 || fresh) && ps.Cd <= 0.0 && (ps.Raise ?? 0.0) <= 0.0)
                 {
                     if (ps.Rl <= 0.0 && p.Knocked <= 0.0 && !p.InVehicle && ps.Mag > 0)
                     {

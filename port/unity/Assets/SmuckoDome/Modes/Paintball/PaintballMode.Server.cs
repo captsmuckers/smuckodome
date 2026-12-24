@@ -448,7 +448,8 @@ namespace SmuckoDome.Modes.Paintball
         void IPbRoundHooks.TickPlayers(double dt)
         {
             var g = Game.Rng;
-            R.TickPlayers(S, dt, pid => Game.Inputs.TryGetValue(pid, out var inp) ? ((int)inp.Held, inp.Move) : (0, Vec2.Zero), g, this);
+            R.TickPlayers(S, dt, pid => Game.Inputs.TryGetValue(pid, out var inp) ? ((int)inp.Held, inp.Move) : (0, Vec2.Zero), g, this,
+                pid => (Game as GameSession)?.InputQueueOf(pid)?.Stale ?? 0);
         }
 
         void IPbRoundHooks.TickBalloons(double dt)
