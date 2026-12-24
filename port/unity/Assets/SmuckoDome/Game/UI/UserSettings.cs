@@ -22,7 +22,7 @@ namespace SmuckoDome.Game.UI
         public static readonly Dictionary<string, string> VideoDefaults = new Dictionary<string, string>
         {
             ["mode"] = "", ["resolution"] = "1920x1080", ["vsync"] = "1", ["max_fps"] = "0", ["scale"] = "1", ["msaa"] = "2",
-            ["shadows"] = "1", ["quality"] = "medium", ["screen_fx"] = "full",
+            ["shadows"] = "1", ["quality"] = "medium", ["screen_fx"] = "full", ["reduce_flashing"] = "0",
         };
         public static readonly (string V, string Name)[] Modes = { ("windowed", "Windowed"), ("borderless", "Borderless fullscreen"), ("fullscreen", "Fullscreen") };
         public static readonly string[] Resolutions = { "1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160" };
