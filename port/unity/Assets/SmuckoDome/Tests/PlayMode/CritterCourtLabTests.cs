@@ -153,10 +153,10 @@ namespace SmuckoDome.Tests.PlayMode
                 var wing = bee.Tags["wing"][0].Part;
                 CcAnimalLooks.Animate(bee, 0.0, 0.0);
                 var w0 = wing.localRotation;
-                CcAnimalLooks.Animate(bee, 0.04, 0.0);
+                CcAnimalLooks.Animate(bee, 0.2, 0.0);   // (once a second: slow enough not to flicker)
                 float flap = Quaternion.Angle(w0, wing.localRotation);
                 var pp = CcAnimalLooks.PropParts(CcAnimalLooks.Pete);
-                Debug.Log(GdFormat.F("PCLAB cc_looks: parts %s; goat leg y still %.3f, walking %.3f; bee wing flaps %.1f deg in 0.04 s; Pete prop parts %d",
+                Debug.Log(GdFormat.F("PCLAB cc_looks: parts %s; goat leg y still %.3f, walking %.3f; bee wing flaps %.1f deg in 0.2 s; Pete prop parts %d",
                     string.Join(", ", lines), (double)still, (double)walking, (double)flap, (long)pp.Count));
                 Assert.AreEqual(-0.36f, still, 0.001f, "a still goat's leg at rest");
                 Assert.Greater(walking, still + 0.01f, "a walking goat's leg bobs");
