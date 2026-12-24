@@ -57,12 +57,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _shaft = Mats.Unlit(new Color(0.75f, 0.88f, 1f, 0.17f), "works_shaft", true, true);
             _shaft.SetTexture("_BaseMap", ShaftPic());
             _molten = Flowing("works_molten", 1.6f, 0.1f, 1.75f, 0.8f, 2.4f);
-            _pour = Flowing("works_pour", 11f, 0.0f, 2.2f, 1.6f, 7f);
+            _pour = Flowing("works_pour", 2.2f, 0.0f, 2.2f, 1.6f, 7f);
             _pour.SetFloat("_Near", 2.4f);
             _crust = Flowing("works_crust", 0.12f, 0.75f, 1.35f, 0.7f, 1.4f);
         }
 
         /// <summary>The molten steel that runs along a mesh (LavaFlow.shader): flow m/s, crust 0..1, brightness.</summary>
+        // (flow x scale / stretch = how many bright bands go by in a second: half of one at most, or the lava flickers)
         static Material Flowing(string name, float flow, float crust, float glow, float scale, float stretch)
         {
             var src = Resources.Load<Material>(Mats.Dir + "LavaFlow");

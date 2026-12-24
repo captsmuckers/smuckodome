@@ -175,7 +175,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 _v.Tracer(m, to);
             _v.Smoke(m, Vector3.up, 0.8f, new Color(0.9f, 0.85f, 0.86f, 0.5f));
             if (hit && glow)
-                _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 1.3f, Vector3.one * 0.3f, new Color(3f, 0.9f, 0.5f), new Color(1.2f, 0.05f, 0f), 0.16f);
+                _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 0.6f, Vector3.one * 0.3f, new Color(0.35f, 0.12f, 0.07f), new Color(0.2f, 0.02f, 0f), 0.16f);
         }
 
         public void LilithTalks(AudioClip clip) => _her?.Talk(clip);

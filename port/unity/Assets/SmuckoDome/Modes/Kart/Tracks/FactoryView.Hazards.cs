@@ -712,7 +712,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float much = warn ? Mathf.Max(0.25f * u, (float)f) : (float)f, r = (float)h.R;
                     o.Smoke!.Set(_mpb!, now, k =>
                     {
-                        float a = Cyc(now, 1.25f, Hh(k, 51));
+                        float a = Cyc(now, 0.5f, Hh(k, 51));
                         if (k > 34 * Mathf.Sqrt(much)) return default;
                         if (k % 3 == 0 && f > 0.5)   // (all over the spot that hurts)
                             return (to + new Vector3(Mathf.Cos(k * 2.4f + now), 0.1f + 1.4f * a, Mathf.Sin(k * 2.4f + now)) * (r * 0.62f), 0.7f + 0.6f * a, 0.85f * (1f - a) * (float)f, default);
@@ -736,7 +736,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     double v = Vec2.Distance(h.A, h.B) / h.On;
                     o.Smoke!.Set(_mpb!, now, k =>
                     {
-                        float a = Cyc(t, 1.1f, k / 12f);
+                        float a = Cyc(t, 0.5f, k / 12f);
                         var (at, _) = TipperAt(h, along - v * a * 0.9);
                         return (L(at, 3.8 + 2.2 * a) + new Vector3(k % 2 == 0 ? 1f : -1f, 0, 0), 0.3f + 0.9f * a, 0.85f * (1f - a), default);
                     }, there);
@@ -756,12 +756,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float hl = (float)h.HalfL * 0.95f, hw = (float)h.HalfW * 0.9f;
                     o.Sparks!.Set(_mpb!, now, k =>
                     {
-                        float a = Cyc(now, 0.8f, Hh(k, 61)), id = k + 17 * Mathf.Floor(now * 0.8f + Hh(k, 61));
+                        float a = Cyc(now, 0.5f, Hh(k, 61)), id = k + 17 * Mathf.Floor(now * 0.5f + Hh(k, 61));
                         var s = new Vector3((Hh((int)id, 62) - 0.5f) * 2f * hw, 0, (Hh((int)id, 63) - 0.5f) * 2f * hl);
                         var v = new Vector3(Hh((int)id, 64) - 0.5f, 3.2f + 2f * Hh((int)id, 65), Hh((int)id, 66) - 0.5f);
                         return (c + d * s + v * a + Vector3.down * 5f * a * a, 0.045f, 1f - a, (v + Vector3.down * 10f * a) * 0.05f);
                     }, f > 0.8);
-                    o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, 0.8f, Hh(k, 67)); return (c + d * new Vector3((Hh(k, 68) - 0.5f) * 2f * hw, 0.2f + 1.3f * a, (Hh(k, 69) - 0.5f) * 2f * hl), 0.55f * (1f - a) + 0.12f, 0.8f * (1f - a), default); }, f > 0.9);
+                    o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, 0.45f, Hh(k, 67)); return (c + d * new Vector3((Hh(k, 68) - 0.5f) * 2f * hw, 0.2f + 1.3f * a, (Hh(k, 69) - 0.5f) * 2f * hl), 0.55f * (1f - a) + 0.12f, 0.8f * (1f - a), default); }, f > 0.9);
                     Glare(o.L, (float)f * 90f);
                     break;
                 }
@@ -810,7 +810,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             o.Sparks!.Set(_mpb!, now, k =>
             {
-                float q = Cyc(now, 0.9f, Hh(k, 71)), w = k * 2.4f + Mathf.Floor(now * 0.9f + Hh(k, 71)) * 1.9f;
+                float q = Cyc(now, 0.5f, Hh(k, 71)), w = k * 2.4f + Mathf.Floor(now * 0.5f + Hh(k, 71)) * 1.9f;
                 var v = new Vector3(Mathf.Cos(w), 0, Mathf.Sin(w)) * (2.2f + 3f * Hh(k, 72)) + Vector3.up * (3.5f + 3.5f * Hh(k, 73));
                 q *= 0.75f;
                 return (s + Vector3.up * 0.2f + v * q + Vector3.down * 6.5f * q * q, 0.06f, 1.2f - q, (v + Vector3.down * 13f * q) * 0.055f);
@@ -1005,8 +1005,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             bool lit = there && off < 0.5;
             float jet = on || up > 0 ? 1f : 0.35f;
-            o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, 1f, k / 9f); return (new Vector3(0, 0.6f, -1.4f - 2.2f * a * jet), (0.42f - 0.3f * a) * (0.6f + jet), 1f - a * 0.7f, default); }, lit);
-            o.Sparks!.Set(_mpb!, now, k => { float a = Cyc(now, 0.9f, Hh(k, 111)), w = k * 2.4f + Mathf.Floor(now * 0.9f + Hh(k, 111)); return (new Vector3(Mathf.Cos(w) * a, 0.6f + Mathf.Sin(w) * a, -1.4f - 3f * a), 0.05f, 1f - a, new Vector3(Mathf.Cos(w), Mathf.Sin(w), -3f) * 0.12f); }, lit);
+            o.Fire!.Set(_mpb!, now, k => { float a = Cyc(now, 0.5f, k / 9f); return (new Vector3(0, 0.6f, -1.4f - 2.2f * a * jet), (0.42f - 0.3f * a) * (0.6f + jet), 1f - a * 0.7f, default); }, lit);
+            o.Sparks!.Set(_mpb!, now, k => { float a = Cyc(now, 0.5f, Hh(k, 111)), w = k * 2.4f + Mathf.Floor(now * 0.5f + Hh(k, 111)); return (new Vector3(Mathf.Cos(w) * a, 0.6f + Mathf.Sin(w) * a, -1.4f - 3f * a), 0.05f, 1f - a, new Vector3(Mathf.Cos(w), Mathf.Sin(w), -3f) * 0.12f); }, lit);
             o.Smoke!.Set(_mpb!, now, k =>
             {
                 float a = Cyc(t, 1.0f, k / 22f);

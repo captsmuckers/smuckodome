@@ -288,7 +288,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             f.Sheet.MarkDynamic();
             f.V = f.Sheet.vertices;
             f.C = f.Sheet.colors;
-            _fallM ??= Flowing("kaboom_fall", 9f, 0.4f, 1.45f, 2.1f, 7f);
+            _fallM ??= Flowing("kaboom_fall", 1.7f, 0.4f, 1.45f, 2.1f, 7f);
             _fallM.SetFloat("_Near", 4.2f);   // (the chase camera goes through it behind a kart that went round: it opens)
             f.Body = Make("lava fall", f.Sheet, _fallM);
             f.Pool = Make("lava fall pool", PoolMesh(h), _patchM);
@@ -361,14 +361,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int i = 0; i < f.Spray.Length; i++)
             {
                 var p = f.Spray[i];
-                float q = Mathf.Repeat((float)t * 1.9f + KaboomMotion.H(i, 11), 1f);
+                float q = Mathf.Repeat((float)t * 1.0f + KaboomMotion.H(i, 11), 1f);
                 p.Show(on);
                 if (!on)
                     continue;
                 float side = i % 2 == 0 ? 1f : -1f;
                 double lat = f.Lat + (KaboomMotion.H(i, 12) - 0.5) * 2.0 * w;
                 double ss = axis + side * (l * 0.7 + q * (0.3 + 0.4 * KaboomMotion.H(i, 13)));
-                p.At(U(_west.P(ss, lat), 0.15f + 5.6f * q * (1f - q) * (0.5f + KaboomMotion.H(i, 14))), Vector3.one * 0.26f * (1f - q * 0.7f));
+                p.At(U(_west.P(ss, lat), 0.15f + 5.6f * q * (1f - q) * (0.5f + KaboomMotion.H(i, 14))), Vector3.one * 0.26f * Mathf.Sin(q * Mathf.PI));
             }
             Glare(f.L, U(_west.P(axis + 1.5, f.Lat), 4.0), on ? 42f : warn ? 18f * (float)u : 6f);
         }
@@ -612,7 +612,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _tongueC0 = m.colors;
             m.MarkDynamic();
             _tongueMesh = m;
-            _tongue = Make("lava tongue", m, _surgeM ??= Flowing("kaboom_surge", 1.6f, 0.35f, 1.5f, 0.9f, 1.6f));
+            _tongue = Make("lava tongue", m, _surgeM ??= Flowing("kaboom_surge", 0.9f, 0.35f, 1.5f, 0.9f, 1.6f));
             _tongue.At(Vector3.zero, Vector3.one);
         }
 
@@ -669,7 +669,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _spurt = Many("lava spurt", 90, _puff, _hotM);
             _smoke = Many("smoke", 56, _cloud, _smokeM);
             _drops = Many("lake drops", 26, _puff, _glowM);
-            _jet = Make("lava jet", JetMesh(), Flowing("kaboom_jet", 24f, 0.12f, 1.9f, 0.8f, 6f));
+            _jet = Make("lava jet", JetMesh(), Flowing("kaboom_jet", 3.7f, 0.12f, 1.9f, 0.8f, 6f));
             _blastLight = Lamp(Col(1.0, 0.45, 0.15), 190.0);
             _jetLight = Lamp(Col(1.0, 0.5, 0.18), 44.0);
             foreach (var (x, z, r, e) in new[] { (-91.5, -41.0, 60.0, 170.0), (-91.5, -27.0, 60.0, 170.0), (-71.0, -46.0, 60.0, 170.0), (-64.0, -34.0, 60.0, 190.0), (-71.0, -22.0, 60.0, 170.0) })

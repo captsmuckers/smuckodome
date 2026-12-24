@@ -594,7 +594,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Shown(f, much > 0.3);
                 if (much <= 0.3)
                     continue;
-                float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8414) + now * 1.6f, 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8414) + now * 1.6f) * 1.3f;
+                float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8414) + now * 0.5f, 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8414) + now * 0.5f) * 1.3f;
                 f.transform.localPosition = new Vector3(Mathf.Cos(w), 0f, Mathf.Sin(w)) * (lands * (0.45f + 0.55f * a)) + Vector3.up * (0.22f + 0.5f * a * (1f - a) * 2f);
                 f.transform.localScale = Vector3.one * (0.22f + 0.34f * a);
                 SoftPuff.Face(f.transform, k * 61f);

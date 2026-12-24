@@ -260,7 +260,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         bool runs = b.Busy > 0.02f && b.Busy < 0.99f;
                         b.Body.localPosition = U(p, 0.04 + (runs ? 0.14 * Math.Abs(Math.Sin(now * 13.0)) : 0.0));
                         b.Body.localRotation = Along(runs ? (scared ? away : -away) : b.Busy > 0.5f ? -away : b.Face) * Quaternion.Euler(runs ? 12f : 0f, runs ? 0f : 5f * Mathf.Sin(now * 0.5f + mine), 0);
-                        Shown(b.Part, b.Busy < 0.05f);
+                        Shown(b.Part, b.Busy < (b.Part!.gameObject.activeSelf ? 0.4f : 0.02f));   // (not in and out at the edge)
                         break;
                     }
                     case "raven":

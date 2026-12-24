@@ -224,9 +224,13 @@ namespace SmuckoDome.Modes.Kart.Items
                 case "shotgun":
                 {
                     var m = Muzzle(back);
-                    bool glow = _v.Flash(m, fwd, 1.9f, _root);
-                    for (int i = 0; glow && i < 9; i++)
-                        _v.Tracer(m, m + Quaternion.AngleAxis(_v.R(-20f, 20f), Vector3.up) * fwd * _v.R(7f, 10f));
+                    _v.Flash(m, fwd, 1.9f, _root);
+                    for (int i = 0; i < 6; i++)   // (the shot itself: dark lead, spread as wide as it hits)
+                    {
+                        var lead = KartWeaponArt.Shape(_v.Root, "lead", k => k.Box(Vector3.zero, Vector3.one * 0.13f, new Color(0.12f, 0.11f, 0.12f)), false);
+                        lead.transform.position = m;
+                        _v.Fling(lead, _vel + Quaternion.AngleAxis(-20f + 8f * i, Vector3.up) * fwd * 22f + Vector3.up * 2f, 0.5f);
+                    }
                     for (int i = 0; i < 5; i++)
                         _v.Smoke(m + fwd * _v.R(0f, 1.5f), fwd * _v.R(2f, 6f) + Vector3.up, _v.R(0.8f, 1.5f), new Color(0.92f, 0.9f, 0.86f, 0.55f));
                     break;
@@ -247,7 +251,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     if (glow)
                         _v.Tracer(m, to);
                     if (hit && glow)
-                        _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 1.3f, Vector3.one * 0.3f, new Color(3f, 2.4f, 0.9f), new Color(1.5f, 0.4f, 0f), 0.14f);
+                        _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 0.6f, Vector3.one * 0.3f, new Color(0.35f, 0.25f, 0.08f), new Color(0.2f, 0.05f, 0f), 1f);
                     _v.Smoke(m, fwd * 2f + Vector3.up, 0.8f, new Color(0.92f, 0.9f, 0.86f, 0.5f));
                     break;
                 }
@@ -497,11 +501,11 @@ namespace SmuckoDome.Modes.Kart.Items
                 Renderer star = Shine(i * 2, KartKit.Star), line = Shine(i * 2 + 1, KartKit.Beam);
                 star.enabled = line.enabled = true;
                 star.transform.SetPositionAndRotation(m, Quaternion.LookRotation(d));
-                star.transform.localScale = Vector3.one * (_pair ? 0.6f : 0.9f);
-                KartKit.Tint(star, new Color(0.9f, 0.5f, 0.12f) * k);
+                star.transform.localScale = Vector3.one * (_pair ? 0.35f : 0.45f);
+                KartKit.Tint(star, new Color(0.45f, 0.25f, 0.06f) * k);
                 line.transform.SetPositionAndRotation(m, Quaternion.LookRotation(_shineTo[i]));
                 line.transform.localScale = new Vector3(0.05f, 0.05f, _shineTo[i].magnitude);
-                KartKit.Tint(line, new Color(0.5f, 0.33f, 0.1f) * k);
+                KartKit.Tint(line, new Color(0.3f, 0.2f, 0.06f) * k);
             }
             var tip = _ready.TransformPoint(new Vector3(0f, 0.15f, -0.85f));
             for (int i = 4; i < 7; i++)

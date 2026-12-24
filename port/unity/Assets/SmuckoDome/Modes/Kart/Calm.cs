@@ -63,8 +63,8 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>A strength 0..1 (or so) on its way to want.</summary>
         public static float Level(object who, float want, bool dark = true) => _levels.Step(who, new Vector4(want, 0f), dark, 1f).x;
 
-        /// <summary>Was it on within the last second and a half? A light that's wanted on and off in quick turns (a boost after a boost) just stays on.</summary>
-        public static bool Held(object who, bool on, float hold = 1.5f)
+        /// <summary>Was it on within the last two seconds? A light that's wanted on and off in quick turns (a boost after a boost) just stays on.</summary>
+        public static bool Held(object who, bool on, float hold = 2.2f)
         {
             float t = Clock();
             if (!_held.TryGetValue(who, out var s))
@@ -100,6 +100,15 @@ namespace SmuckoDome.Modes.Kart
             double c = KaboomMotion.Into(h, t), over = c - h.Warn - h.On;
             if (c < 0.0)
                 return 0f;
+            // (one that stays in its place and comes round again soon never goes out in between: it stands there faintly, so each round changes it gently)
+            float idle = h.Spots == null && h.A == h.B && h.Period - h.Warn - h.On < 4.0 ? 0.3f : 0f;
+            if (h.Cycle(t) == 0 && c < h.Warn)
+                idle = 0f;
+            return Mathf.Max(idle, Now(h, c, over));
+        }
+
+        static float Now(KartHazard h, double c, double over)
+        {
             float up = Smooth(c / Fade) * (0.85f + 0.15f * Smooth((c - h.Warn) / Fade));
             return over <= 0.0 ? up : up * (1f - Smooth(over / Fade));
         }
@@ -108,7 +117,7 @@ namespace SmuckoDome.Modes.Kart
         public static float Hit(KartHazard h, double t)
         {
             double c = KaboomMotion.Into(h, t);
-            return c < 0.0 ? 0f : Smooth((c - h.Warn) / Fade);
+            return c < 0.0 ? 0f : Smooth((c - h.Warn) / Fade) * (1f - Smooth((c - h.Warn - h.On) / Fade));
         }
 
         /// <summary>A bang's light, age s after it: a swell and away, no flash. 0..1.</summary>

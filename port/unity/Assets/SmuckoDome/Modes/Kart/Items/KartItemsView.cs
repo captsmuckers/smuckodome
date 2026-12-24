@@ -224,6 +224,8 @@ namespace SmuckoDome.Modes.Kart.Items
                 var c = Color.Lerp(b.C0, b.C1, u);
                 if (!b.Puff)   // (light swells up and goes: no flash)
                     c *= Calm.Swell(b.Age, Calm.Fade, b.Life - Calm.Fade);
+                else
+                    c.a *= Mathf.Clamp01(u * 2.5f);   // (smoke thickens, it isn't there at a stroke)
                 if (eye != null && NearFade.On && !b.Flat)
                 {
                     float reach = Mathf.Max(size.x, size.y, size.z) * (b.Puff ? 0.8f : b.Half), most = NearFade.Most(Vector3.Distance(eye.position, b.T.position));
@@ -303,14 +305,14 @@ namespace SmuckoDome.Modes.Kart.Items
 
         readonly Dictionary<Transform, float> _glowed = new Dictionary<Transform, float>();
 
-        /// <summary>A soft glow at the muzzle at p along dir, k big, carried by on. Not again on the same kart for two seconds (false: a second shot has its kick, its
+        /// <summary>A single shot: a dim ring at the muzzle at p, across dir, k big, that swells up and fades, carried by on. No bright burst. Not again on the same kart for two seconds (false: a second shot has its kick, its
         /// smoke and its sound).</summary>
         public bool Flash(Vector3 p, Vector3 dir, float k, Transform on)
         {
             if (_glowed.TryGetValue(on, out float at) && Clock - at < 2f && Clock >= at)
                 return false;
             _glowed[on] = Clock;
-            Glow(KartKit.Star, p, Quaternion.LookRotation(dir), Vector3.one * k * 0.8f, Vector3.one * k, new Color(0.9f, 0.5f, 0.12f), new Color(0.5f, 0.12f, 0f), 1f, default, on);
+            Glow(KartKit.Ring, p, Quaternion.FromToRotation(Vector3.up, dir), Vector3.one * k * 0.25f, Vector3.one * k * 0.5f, new Color(0.35f, 0.2f, 0.06f), new Color(0.2f, 0.06f, 0f), 1f, default, on);
             return true;
         }
 
@@ -321,7 +323,7 @@ namespace SmuckoDome.Modes.Kart.Items
             float len = d.magnitude;
             if (len < 0.5f)
                 return;
-            Glow(KartKit.Beam, a, Quaternion.LookRotation(d), new Vector3(0.06f, 0.06f, len), new Vector3(0.03f, 0.03f, len), new Color(0.6f, 0.4f, 0.12f), new Color(0.3f, 0.1f, 0.01f), 1f);
+            Glow(KartKit.Beam, a, Quaternion.LookRotation(d), new Vector3(0.06f, 0.06f, len), new Vector3(0.03f, 0.03f, len), new Color(0.3f, 0.2f, 0.06f), new Color(0.15f, 0.05f, 0.01f), 1f);
         }
 
         /// <summary>Puffs of smoke or dust.</summary>
