@@ -182,6 +182,8 @@ namespace SmuckoDome.Modes.Deadline
         public override void ClientFrame(double dt)
         {
             double now = ClNow();
+            var eye = UnityEngine.Camera.main;
+            UnityEngine.Vector3? lens = eye != null ? eye.transform.position : (UnityEngine.Vector3?)null;
             foreach (var v in ClZeds.Values)
             {
                 if (v.Go == null)
@@ -189,6 +191,8 @@ namespace SmuckoDome.Modes.Deadline
                 var p = ClDrawn(v, now);
                 v.Go.transform.localPosition = p.ToUnity();
                 v.Go.transform.localRotation = GdSpace.YawToUnity(v.Yaw + Math.PI);
+                if (lens is UnityEngine.Vector3 le && (le - v.Go.transform.position).sqrMagnitude < 9f)
+                    SmuckoDome.Game.Camera.LensClear.Check(v.Go, v.Go.transform.position + UnityEngine.Vector3.up * 0.85f, le);   // (down on the floor, the camera is among them: the one it's in isn't drawn)
                 if (v.Look == null && !v.LookChecked)
                 {
                     v.Look = v.Go.GetComponent<ZedLook>();

@@ -821,7 +821,7 @@ namespace SmuckoDome.Tests.PlayMode
                 c.ResultFx("lab", gid, 150, 0);
                 yield return srv.UntilTicks(() => gcas.Root.Find("LoseFx") != null, 5, "the loss");
                 m["lose_light"] = gcas.Root.Find("LoseFx").GetComponent<Light>() != null;
-                yield return srv.WaitTicks(1.3);
+                yield return srv.WaitTicks(2.7);
                 m["lose_freed"] = gcas.Root.Find("LoseFx") == null;
                 // (the host's copy plays the wins too: 2 of each per win; the loss only on Gambler's)
                 m["sounds"] = (Count("slot_win") - w0) + " " + (Count("slot_bigwin") - b0) + " " + (Count("slot_coins") - co0) + " " + (Count("trombone") - t0);

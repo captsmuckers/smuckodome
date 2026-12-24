@@ -127,7 +127,45 @@ namespace SmuckoDome.Game.Camera
             PitchDeg = (float)mode.CamPitch;
             Yaw = (float)mode.CamYaw;
             _hasPivot = false;
+            _hold = default;
         }
+
+        /// <summary>
+        /// What the view follows, without single pictures of somewhere else (2026-12-23: at the start of a Lunch Wars fight the view leapt away and back
+        /// within one picture, which is a flash). My body gone for a moment, put away and made anew: the view stays where it was.
+        /// Suddenly far away: it follows only when that's still so in the next picture.
+        /// </summary>
+        public struct FocusHold
+        {
+            /// <summary>Seconds without a body until the mode's own middle is looked at; metres that count as a leap.</summary>
+            public const double Gone = 0.5;
+            public const float Far = 12f;
+            bool _had, _any, _leapt;
+            double _at;
+            Vec3 _body, _was;
+
+            public Vec3 Step(bool body, Vec3 focus, double t, double dt)
+            {
+                if (body)
+                {
+                    _had = true;
+                    _at = t;
+                    _body = focus;
+                }
+                else if (_had && t - _at < Gone)
+                    focus = _body;
+                if (_any && !_leapt && dt > 0.0 && dt < 0.1 && Vec3.Distance(focus, _was) >= Far)
+                {
+                    _leapt = true;
+                    return _was;
+                }
+                _leapt = false;
+                _any = true;
+                return _was = focus;
+            }
+        }
+
+        FocusHold _hold;
 
         /// <summary>Indoors, with the arm out at least 2 m: slide the camera sideways (along its own right, level) off a
         /// wall closer than <see cref="SideClear"/>; between two walls closer than that, to the middle; at most a third of
@@ -309,6 +347,7 @@ namespace SmuckoDome.Game.Camera
                         VehicleChaseCam.Default(this, vb.transform.forward.ToGd(), dt);
                 }
             }
+            focus = _hold.Step(me != null && me.Valid, focus, _t, dt);
             focus += FocusOffset;
             var camRoom = mode.CamRoom(focus);
             bool inRoom = camRoom.Size != Vec3.Zero;

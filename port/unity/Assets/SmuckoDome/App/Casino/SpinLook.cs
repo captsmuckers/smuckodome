@@ -43,7 +43,12 @@ namespace SmuckoDome.App.Lobby
         static Material Enamel(Rgba c)
         {
             // (a little light of its own: the wheel is read from across the room)
-            float k = c.R + c.G + c.B > 2.4f ? 0.55f : 0.70f;
+            // (cream and blue lie side by side and go by eight times a second in a spin: the cream is darker and the blue lighter than the
+            // buttons' colours, nearly the same brightness, so it turns without flickering. The numbers still stand out: dark on cream, white on blue)
+            bool cream = c.R + c.G + c.B > 2.4f, blue = c.B > 0.9f && c.R < 0.2f;
+            if (blue)
+                c = c.Lerp(new Rgba(1, 1, 1), 0.25f);
+            float k = cream ? 0.46f : 0.70f;
             var m = Mats.Glowing(new Color(c.R * k, c.G * k, c.B * k, 1f), new Color(c.R * c.R, c.G * c.G, c.B * c.B) * 0.05f, "wheel enamel");
             m.SetFloat("_Smoothness", 0.42f);
             return m;

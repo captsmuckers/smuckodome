@@ -36,6 +36,26 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>One picture of somewhere else, or half a second without a body: the view stays. Really elsewhere: it follows in the next picture.</summary>
+        [Test]
+        public void TheViewDoesntLeapAwayForOnePicture()
+        {
+            var h = new CameraRig.FocusHold();
+            System.Numerics.Vector3 here = new System.Numerics.Vector3(3, 1, 3), there = new System.Numerics.Vector3(60, 1, 3), middle = new System.Numerics.Vector3(-40, 1, 0);
+            const double dt = 1.0 / 60.0;
+            double t = 0.0;
+            Assert.AreEqual(here, h.Step(true, here, t += dt, dt));
+            Assert.AreEqual(here, h.Step(true, there, t += dt, dt), "one picture of somewhere else");
+            Assert.AreEqual(here, h.Step(true, here, t += dt, dt), "and back: nothing was seen of it");
+            Assert.AreEqual(here, h.Step(false, middle, t += dt, dt), "no body for a moment");
+            Assert.AreEqual(here, h.Step(true, here, t += dt, dt));
+            Assert.AreEqual(here, h.Step(true, there, t += dt, dt));
+            Assert.AreEqual(there, h.Step(true, there, t += dt, dt), "sent there: it follows");
+            for (int i = 0; i < 40; i++)
+                h.Step(false, middle, t += dt, dt);
+            Assert.AreEqual(middle, h.Step(false, middle, t += dt, dt), "gone for good: the mode's middle");
+        }
+
         /// <summary>(2026-12-23: with a wall behind the winner the lens went through the crown, and the picture flashed gold and white.)</summary>
         [UnityTest]
         public IEnumerator TheLensNeverGoesThroughAHead()
