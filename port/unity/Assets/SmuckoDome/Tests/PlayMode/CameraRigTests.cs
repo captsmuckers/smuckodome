@@ -35,5 +35,39 @@ namespace SmuckoDome.Tests.PlayMode
                 Object.DestroyImmediate(rig.gameObject);
             }
         }
+
+        /// <summary>(2026-12-23: with a wall behind the winner the lens went through the crown, and the picture flashed gold and white.)</summary>
+        [UnityTest]
+        public IEnumerator TheLensNeverGoesThroughAHead()
+        {
+            var body = new GameObject("body");
+            var hat = GameObject.CreatePrimitive(PrimitiveType.Sphere).GetComponent<Renderer>();
+            var hidden = GameObject.CreatePrimitive(PrimitiveType.Cube).GetComponent<Renderer>();   // (one that's hidden for a reason of its own)
+            hat.transform.SetParent(body.transform, false);
+            hidden.transform.SetParent(body.transform, false);
+            hidden.forceRenderingOff = true;
+            try
+            {
+                void At(float m) => LensClear.Check(body, Vector3.zero, new Vector3(0, 0.9f, m));
+                At(3f);
+                Assert.IsFalse(hat.forceRenderingOff, "an ordinary view: drawn");
+                Assert.IsNull(body.GetComponent<LensClear>());
+                At(0.3f);
+                Assert.IsTrue(hat.forceRenderingOff, "the lens is in the crown: not drawn");
+                At(0.8f);
+                Assert.IsTrue(hat.forceRenderingOff, "not to and fro at the edge");
+                At(1.2f);
+                Assert.IsFalse(hat.forceRenderingOff, "clear again: drawn");
+                Assert.IsTrue(hidden.forceRenderingOff, "what others hid stays hidden");
+                At(0.3f);
+                for (int i = 0; i < 5; i++)
+                    yield return null;
+                Assert.IsFalse(hat.forceRenderingOff, "nobody asks any more (another camera): drawn");
+            }
+            finally
+            {
+                Object.DestroyImmediate(body);
+            }
+        }
     }
 }

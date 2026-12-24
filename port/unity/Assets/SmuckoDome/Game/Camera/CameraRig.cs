@@ -387,6 +387,9 @@ namespace SmuckoDome.Game.Camera
             if (race || _nearFar)
                 Cam.nearClipPlane = race ? NearNow() : NearLeast;
             _nearFar = race;
+            foreach (var kv in Session.PlayersByPeer)
+                if (kv.Value is PlayerBody b && b != null && b.Valid)
+                    LensClear.Check(b, Cam.transform.position);
         }
 
         const float NearLeast = 0.05f;
