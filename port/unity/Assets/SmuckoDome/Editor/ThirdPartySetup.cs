@@ -37,9 +37,13 @@ namespace SmuckoDome.Editor
         const string Root = "Assets/ThirdParty";
         const string AvatarOut = Root + "/Resources/Models/avatar/base.prefab";
 
+        /// <summary>The models whose source isn't on this machine ("name <- files"), of the last Run.</summary>
+        public static readonly System.Collections.Generic.List<string> Missing = new System.Collections.Generic.List<string>();
+
         [MenuItem("SmuckoDome/Wire third-party packs")]
         public static void Run()
         {
+            Missing.Clear();
             Fetch();
             Adopt();
             Avatar();
@@ -58,6 +62,7 @@ namespace SmuckoDome.Editor
             AssetDatabase.SaveAssets();
             SetupCheck.Write();   // (which sources made this: a build refuses older ones)
             AssetDatabase.Refresh();
+            SetupCheck.Say(Missing);
         }
 
         /// <summary>Packs that import to their own root folder (Assets/BoZo_*, Assets/triangle_*, Assets/Brick Project Studio) move under Assets/ThirdParty (GUIDs kept),

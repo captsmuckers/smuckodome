@@ -30,8 +30,35 @@ namespace SmuckoDome.Editor
         /// <summary>The end of ThirdPartySetup.Run.</summary>
         public static void Write()
         {
-            if (Directory.Exists(Root))
-                File.WriteAllText(Stamp, Sources() + "\n");
+            if (!Directory.Exists(Root))
+                return;
+            File.WriteAllText(Stamp, Sources() + "\n");
+            File.WriteAllLines(MissingFile, ThirdPartySetup.Missing);
+        }
+
+        const string MissingFile = Root + "/setup_missing.txt";
+
+        /// <summary>-strict, --strict or SMUCKO_STRICT=1: for whatever goes to a player. (2026-12-23: the PC built for days without 114 models; the setup said so in its
+        /// log, one line each, and ended well.)</summary>
+        public static bool Strict => Environment.GetEnvironmentVariable("SMUCKO_STRICT") == "1" || Array.Exists(Environment.GetCommandLineArgs(), a => a == "-strict" || a == "--strict");
+
+        /// <summary>One list at the end of the setup, not a line here and there; strictly it's an error, and the editor ends with 1.</summary>
+        public static void Say(List<string> missing)
+        {
+            if (missing.Count == 0)
+            {
+                Debug.Log("SETUP: every model's source is installed");
+                return;
+            }
+            string all = "SETUP: " + missing.Count + " models have no source on this machine and stay boxes:\n  " + string.Join("\n  ", missing);
+            if (!Strict)
+            {
+                Debug.LogWarning(all);
+                return;
+            }
+            Debug.LogError(all);
+            if (Application.isBatchMode)
+                EditorApplication.Exit(1);
         }
 
         /// <summary>Lilith's takes whose clip her animator hasn't got ("take: clip").</summary>
@@ -54,6 +81,14 @@ namespace SmuckoDome.Editor
         /// <summary>Why a client can't be built as things are ("" = it can).</summary>
         public static string Problem()
         {
+            if (Strict)
+            {
+                if (!File.Exists(MissingFile))
+                    return "strict: no " + MissingFile + " (run ThirdPartySetup.Run)";
+                var lacks = File.ReadAllLines(MissingFile).Where(l => l.Trim() != "").ToArray();
+                if (lacks.Length > 0)
+                    return "strict: " + lacks.Length + " models have no source on this machine: " + string.Join("; ", lacks);
+            }
             if (!File.Exists(Anim))
             {
                 Debug.Log("SETUP: the packs aren't installed here (no " + Anim + "): this build has the stand-ins");
