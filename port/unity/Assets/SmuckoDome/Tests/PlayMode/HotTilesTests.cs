@@ -57,14 +57,22 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
-        /// <summary>A tile sinks a little and stands level while it warns: nobody on it is shaken.</summary>
+        /// <summary>Reduce flashing (the host's): a tile that warns sinks and leans, it doesn't rattle.</summary>
         [Test]
-        public void ATileThatGoesStandsStill()
+        public void ReducedATileThatGoesDoesNotRattle()
+        {
+            SmuckoDome.Game.Feel.Flashing.Force = true;
+            try { Sinks(); }
+            finally { SmuckoDome.Game.Feel.Flashing.Force = null; }
+        }
+
+        static void Sinks()
         {
             var s = new PpState { Grid = 5 };
             s.TState.Add(1);
             s.TT.Add(0.0);
             float y = 9f;
+            var was = System.Numerics.Quaternion.Identity;
             var at = PatioRules.TilePos(5, 0);
             for (double t = 0; t < 3.0; t += 1.0 / 60.0)
             {
@@ -72,7 +80,8 @@ namespace SmuckoDome.Tests.PlayMode
                 var (pos, rot) = PatioPanicMode.BoardPose(s, 0, t)!.Value;
                 Assert.AreEqual(at.X, pos.X);
                 Assert.AreEqual(at.Z, pos.Z);
-                Assert.IsTrue(rot.IsIdentity);
+                Assert.Less(System.Math.Abs(rot.X - was.X) + System.Math.Abs(rot.Z - was.Z), 0.002f, "no jump in its lean");
+                was = rot;
                 Assert.LessOrEqual(pos.Y, y);
                 Assert.Greater(pos.Y, at.Y - 0.081f);
                 y = pos.Y;

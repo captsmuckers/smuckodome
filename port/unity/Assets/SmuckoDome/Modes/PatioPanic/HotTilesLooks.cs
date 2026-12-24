@@ -13,7 +13,8 @@ namespace SmuckoDome.Modes.PatioPanic
     /// HOT TILES (Patio Panic till 2026-12-23): a night club's lit floor over a pit. Every tile is a glass plate lit from under on a chrome ram, a
     /// big warm white shape on it in a black edge: the six shapes differ from every side the camera can stand on (the rules' diamond is drawn as a
     /// triangle: turned by an eighth a square is a diamond), so nobody needs the colours. What's called stands on the screens over the DJ, on his desk and on the
-    /// light panels all round the pit. A tile that's about to go loses its light, evenly, over the time the rules give it, down to a dull ember of its shape (it's still there), and goes out as it falls; no blinking anywhere.
+    /// light panels all round the pit. A tile that's about to go loses its light, evenly, over the time the rules give it, down to a dull ember of its shape (it's still there), and goes out as it falls; the called ones get a warm rim.
+    /// The club lives round it: guests, beams, the level meters and a little fog keep time with a beat (Settings > Reduce flashing: slow and steady).
     /// Drawing only, on every screen: the tiles and the call come as entities ("tile", "call", "secs" in what they're spawned with), the rest is worked out from where they are.
     /// </summary>
     public sealed class HotTilesLooks
@@ -215,6 +216,20 @@ namespace SmuckoDome.Modes.PatioPanic
             return _glass[ci] = p.Done("hot glass " + ci);
         }
 
+        static Mesh? _rimMesh;
+
+        /// <summary>The warm line round a called tile.</summary>
+        static Mesh RimMesh()
+        {
+            var p = new Panel();
+            for (int k = 0; k < 4; k++)
+            {
+                var q = Quaternion.Euler(0, k * 90f, 0);
+                p.On(q * new Vector3(0, Top + 0.006f, Half - 0.036f), q * Vector3.right, q * Vector3.forward, Vector3.up).Rect(Vector2.zero, new Vector2(Half - 0.004f, 0.03f), 0f, new Color(1.9f, 1.45f, 0.75f));
+            }
+            return p.Done("hot rim");
+        }
+
         static MeshRenderer Put(Transform t, string name, Mesh mesh, Material mat, bool shadow)
         {
             var g = new GameObject(name);
@@ -230,7 +245,7 @@ namespace SmuckoDome.Modes.PatioPanic
         public sealed class Tile
         {
             public KinematicBody E = null!;
-            public MeshRenderer? Glass;
+            public MeshRenderer? Glass, Rim;
             public int Col;
             /// <summary>Under the floor since it was made: its light comes on as it comes up.</summary>
             public bool Low;
@@ -281,6 +296,8 @@ namespace SmuckoDome.Modes.PatioPanic
                         Unplain(k);
                         Put(k.transform, "look", body, Mats.VertexLit(), true);
                         t.Glass = Put(k.transform, "look light", GlassOf(t.Col), Level(t.P), false);
+                        t.Rim = Put(k.transform, "look light rim", _rimMesh != null ? _rimMesh : _rimMesh = RimMesh(), Level(1f), false);
+                        t.Rim.enabled = false;
                     }
                     Tiles[kv.Key] = t;
                 }
@@ -315,6 +332,13 @@ namespace SmuckoDome.Modes.PatioPanic
                 if (t.Glass != null && Level(t.P) is var want && t.Glass.sharedMaterial != want)
                     t.Glass.sharedMaterial = want;
             }
+            foreach (var t in Tiles.Values)
+                if (t.Rim != null)
+                {
+                    t.Rim.enabled = _on > 0f && t.Col == _shown && !t.Going && !t.Low;
+                    if (t.Rim.enabled)
+                        t.Rim.sharedMaterial = Level(_on);
+                }
             foreach (int id in _gone)
                 Tiles.Remove(id);
             Room(mode, dt);
@@ -400,11 +424,6 @@ namespace SmuckoDome.Modes.PatioPanic
             {
                 var q = Facing(yaw);
                 p.On(at + q * new Vector3(0, 0, -0.165f), q * Vector3.right, q * Vector3.up, q * Vector3.back).Field(Screen, dim, 0.35f, 10);
-                for (int i = 0; i < 12; i++)   // (a level meter standing still)
-                {
-                    float h = 0.18f + 0.55f * Mathf.Abs(Mathf.Sin(i * 1.7f + 0.6f)) + 0.35f * Mathf.Abs(Mathf.Cos(i * 0.9f));
-                    p.Rect(new Vector2((i - 5.5f) * 0.44f, -1.55f + h), new Vector2(0.15f, h), 0.006f, new Color(0.15f, 0.15f, 0.19f));
-                }
             }
             p.On(new Vector3(0, 2.96f, 12.186f), Vector3.right, Vector3.up, Vector3.back).Field(new Vector2(0.68f, 0.44f), dim, 0.4f);
             foreach (var (at, up) in Panels())
@@ -675,6 +694,60 @@ namespace SmuckoDome.Modes.PatioPanic
         const float RailAt = 16.6f;
         readonly List<(Transform T, Quaternion Q, float At)> _guests = new List<(Transform, Quaternion, float)>();
         readonly List<Light> _wander = new List<Light>();
+        readonly List<Transform> _bars = new List<Transform>(), _beams = new List<Transform>(), _fog = new List<Transform>();
+
+        const float PerBeat = 60f / 118f;
+        /// <summary>The club's beat, 1 on it, falling to 0 before the next (Reduce flashing: always the same).</summary>
+        static float Kick(float now) => SmuckoDome.Game.Feel.Flashing.Reduced ? 0.5f : Mathf.Pow(1f - Mathf.Repeat(now / PerBeat, 1f), 1.6f);
+
+        /// <summary>The level meters on the two screens, the beams over the stage and the long sides, fog low over the floor.</summary>
+        void Show()
+        {
+            var bar = new Panel();
+            bar.On(Vector3.zero, Vector3.right, Vector3.up, Vector3.back).Rect(new Vector2(0, 0.5f), new Vector2(0.15f, 0.5f), 0f, new Color(0.2f, 0.17f, 0.32f));
+            _barMesh ??= bar.Done("hot meter");
+            foreach (var (at, yaw) in Screens)
+                for (int i = 0; i < 12; i++)
+                {
+                    var t = Put(_room!, "meter", _barMesh, Level(1f), false).transform;
+                    var q = Facing(yaw);
+                    t.localPosition = at + q * new Vector3((i - 5.5f) * 0.44f, -1.7f, -0.171f);
+                    t.localRotation = q;
+                    _bars.Add(t);
+                }
+            var air = Mats.VertexUnlit(Color.white, "club air");
+            var cols = new[] { new Color(1f, 0.16f, 0.5f), new Color(0.12f, 0.7f, 1f), new Color(1f, 0.55f, 0.15f), new Color(0.5f, 0.22f, 1f) };
+            for (int i = 0; i < 10; i++)   // four over the stage, three over either long side: they never cross the tiles
+            {
+                var m = new SetMesh();
+                var c = cols[i % 4];
+                const int n = 18;
+                for (int k = 0; k < n; k++)
+                {
+                    float a = Mathf.PI * 2f * k / n, b = Mathf.PI * 2f * (k + 1) / n;
+                    Vector3 P(float an, float r, float z) => new Vector3(Mathf.Cos(an) * r, Mathf.Sin(an) * r, z);
+                    m.Fade(P(a, 0.1f, 0), P(b, 0.1f, 0), P(b, 1.25f, 9.5f), P(a, 1.25f, 9.5f), new Color(c.r, c.g, c.b, 0.2f), new Color(c.r, c.g, c.b, 0f));
+                }
+                if (m.Done(_room!, "beam", air, false) is not { } g)
+                    continue;
+                g.transform.localPosition = i < 4 ? new Vector3(-7.5f + i * 5f, 7.4f, 17.4f) : new Vector3(i < 7 ? -17.6f : 17.6f, 8f, -7f + (i - 4) % 3 * 7f);
+                _beams.Add(g.transform);
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                var m = new SetMesh();
+                var mid = new Color(0.42f, 0.36f, 0.6f, 0.085f);
+                for (int k = 0; k < 20; k++)
+                {
+                    float a = Mathf.PI * 2f * k / 20f, b = Mathf.PI * 2f * (k + 1) / 20f;
+                    Vector3 P(float an, float r) => new Vector3(Mathf.Cos(an) * r, 0, Mathf.Sin(an) * r);
+                    m.Fade(Vector3.zero, Vector3.zero + P(a, 0.01f), P(b, 2.6f), P(a, 2.6f), mid, new Color(mid.r, mid.g, mid.b, 0f));
+                }
+                if (m.Done(_room!, "club fog", air, false) is { } g)
+                    _fog.Add(g.transform);
+            }
+        }
+        static Mesh? _barMesh;
 
         void People()
         {
@@ -700,7 +773,7 @@ namespace SmuckoDome.Modes.PatioPanic
             One(2, 1, new Vector3(3f, 0.25f, -15.8f), -26f);
             One(1, 1, new Vector3(-6.9f, 0, -16.2f), 40f);
             One(1, 2, new Vector3(6.8f, 0, -16.4f), -34f);
-            // four lamps whose light wanders over the floor round the pit: always as bright, a round in a minute and a half
+            // four lamps whose light wanders over the floor round the pit
             foreach (var c in new[] { new Color(1f, 0.55f, 0.18f), new Color(0.2f, 0.7f, 0.75f), new Color(0.75f, 0.3f, 0.85f), new Color(1f, 0.55f, 0.18f) })
             {
                 var l = new GameObject("wandering light").AddComponent<Light>();
@@ -719,11 +792,41 @@ namespace SmuckoDome.Modes.PatioPanic
         void Slow()
         {
             float now = Time.time;
-            foreach (var (t, q, at) in _guests)   // (they shift their weight: a degree or two in seven seconds)
-                t.localRotation = q * Quaternion.Euler(Mathf.Sin(now * 0.9f + at) * 0.8f, Mathf.Sin(now * 0.37f + at * 1.7f) * 5f, Mathf.Sin(now * 0.7f + at * 0.6f) * 1.2f);
+            bool calm = SmuckoDome.Game.Feel.Flashing.Reduced;
+            float kick = Kick(now);
+            for (int i = 0; i < _guests.Count; i++)   // (they shift their weight; most of them nod along)
+            {
+                var (t, q, at) = _guests[i];
+                float nod = calm || i % 3 == 1 ? 0f : kick;
+                t.localRotation = q * Quaternion.Euler(Mathf.Sin(now * 0.9f + at) * 0.8f + nod * 2.2f, Mathf.Sin(now * 0.37f + at * 1.7f) * 5f, Mathf.Sin(now * 0.7f + at * 0.6f) * 1.2f);
+            }
+            for (int i = 0; i < _bars.Count; i++)
+            {
+                int k = i % 12;
+                float h = 0.7f + 0.5f * Mathf.Abs(Mathf.Sin(k * 1.7f + 0.6f)) + 0.35f * Mathf.Abs(Mathf.Cos(k * 0.9f));
+                if (!calm)
+                    h = h * (0.55f + 0.35f * Mathf.PerlinNoise(now * 1.9f, k * 0.83f)) + kick * (1.5f - k * 0.09f);
+                _bars[i].localScale = new Vector3(1f, h, 1f);
+            }
+            float sweep = now * (calm ? 0.12f : 0.75f);
+            for (int i = 0; i < _beams.Count; i++)
+            {
+                float side = Mathf.Sin(sweep + i * 0.9f), tip = Mathf.Sin(sweep * 0.63f + i * 1.7f);
+                var to = i < 4 ? new Vector3(side * 0.75f, -1f, -0.12f + tip * 0.2f) : new Vector3(tip * 0.14f, -1f, side * 0.7f);
+                _beams[i].localRotation = Quaternion.LookRotation(to);
+            }
+            for (int i = 0; i < _fog.Count; i++)   // (drifting round the pit, a hand above the floor)
+            {
+                float a = now * 0.035f + i * Mathf.PI / 6f;
+                var p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                p *= (13.4f + i % 3 * 1.3f) / Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z));
+                _fog[i].localPosition = p + Vector3.up * (0.16f + i % 4 * 0.05f);
+                _fog[i].localScale = Vector3.one * (1f + 0.25f * Mathf.Sin(now * 0.2f + i));
+            }
             for (int i = 0; i < _wander.Count; i++)
             {
-                float a = now * 0.07f + i * Mathf.PI * 0.5f;
+                _wander[i].intensity = 190f * (0.7f + 0.6f * kick);
+                float a = now * (calm ? 0.07f : 0.3f) + i * Mathf.PI * 0.5f;
                 var to = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                 to *= 14.6f / Mathf.Max(Mathf.Abs(to.x), Mathf.Abs(to.z));   // (round the square, never into the pit)
                 var from = to * 1.12f + Vector3.up * 7.6f;
@@ -742,6 +845,7 @@ namespace SmuckoDome.Modes.PatioPanic
                         r.sharedMaterial = Mats.Unlit(new Color(0.002f, 0.0015f, 0.004f, 0.93f), "pit dark");
                 Furniture().Done(_room, "club");
                 People();
+                Show();
                 Put(_room, "club lamps", _always != null ? _always : _always = Always(), Level(1f), false);
                 Put(_room, "screens idle", _idleMesh != null ? _idleMesh : _idleMesh = IdleMesh(), Level(1f), false);
                 _show = Put(_room, "screens", ShowOf(0), Level(0f), false);
