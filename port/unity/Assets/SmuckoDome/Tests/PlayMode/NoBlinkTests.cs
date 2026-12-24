@@ -10,11 +10,12 @@ using UnityEngine;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// The owner's medical safety rule (2026-12-23): nothing visible blinks, flashes or trembles; a lamp, colour, size or text
-    /// changes at most once in two seconds, softly. These tests read the source of App, Game and Modes for the ways it has
-    /// been broken before: a clock with a remainder, fast sines, random values on something visible, things gone within half
-    /// a second, the packs' effects past FxTable. A line that is fine (a bot's thumb, a slow turn) stands in <see cref="Allowed"/> with
-    /// its reason. A scan can't see everything: also read what you write, and use <see cref="CalmLamp"/> for what is switched.
+    /// Settings &gt; Video &gt; Reduce flashing, ON (Flashing.Reduced): nothing visible blinks, flashes or trembles; a lamp, colour, size or text
+    /// changes at most once in two seconds, softly. These tests look after that calm mode only; the lively look (the normal one) may do as it likes.
+    /// They read the source of App, Game and Modes for the ways it has been broken before: a clock with a remainder, fast sines, random values on
+    /// something visible, things gone within half a second, the packs' effects past FxTable. A line that asks Flashing.Reduced itself is fine; the lively half
+    /// of a choice made on another line stands in <see cref="LivelyOnly"/>; a line that is fine in both (a bot's thumb, a slow turn) in <see cref="Allowed"/>
+    /// with its reason. A scan can't see everything: also read what you write, and use <see cref="CalmLamp"/> for what is switched.
     /// </summary>
     public class NoBlinkTests
     {
@@ -32,15 +33,11 @@ namespace SmuckoDome.Tests.PlayMode
             ("App/Casino/SlotsTable.cs", "_ticks % 30 == 0", "when a message is sent"),
             ("App/Casino/CigarLook.cs", "Mathf.Cos(t * 3.1f) * 0.004f", "a wisp of smoke drifts by four millimetres"),
             ("App/Casino/ClimbLook.cs", "Mathf.Cos(t * 10f)", "a rung breaks and hangs: one swing, damped"),
-            ("App/Casino/DartsTable.Client.cs", "Mathf.Sin((float)_t * 3f) * 0.002f", "a hand held too long sways by two millimetres"),
-            ("App/Casino/DerbyTable.cs", "Math.Sin(_clock * 3.0 + i) * 4.0", "a snail rocks by four degrees as it crawls"),
             ("App/Casino/DrunkLook.cs", "Mathf.Repeat(_t, 4.3f)", "a drunk's eyelids close slowly, every four seconds"),
             ("App/Casino/DrunkLook.cs", "Mathf.Repeat(_t / life", "bubbles rise over a head for two to three seconds each"),
-            ("Game/Entities/ClimbPose.cs", "Math.Sin(T * 5.0)", "legs find a hold on a ledge: movement"),
             ("Game/Entities/Lilith.Poise.cs", "Mathf.Repeat((_t - _poseAt) / 3.6f", "her hand wipes the bar: movement"),
             ("Game/Entities/Lilith.Poise.cs", "Mathf.Repeat(_t + (left", "her fingers, every thirteen seconds: movement"),
             ("Game/Entities/Lilith.cs", "Mathf.Sin(_t * 4.2f)", "she nods by two degrees: movement"),
-            ("Game/World/PourStream.cs", "Mathf.Sin(t * 90f - since * 3f)", "ripples along a poured drink: t is the place on it, they creep"),
             ("Game/World/FxTable.cs", "Models.Load(\"fx/\"", "the one place the packs' effects come through, calmed there"),
             ("Modes/CritterCourt/CcAnimalLooks.cs", "Math.Sin(t * 6.0) * 0.6", "wings beat once a second: movement"),
             ("Modes/CritterCourt/CcAnimalLooks.cs", "Math.Sin(t * 12.0 + i * 1.7)", "legs lift by six centimetres at a walk: movement"),
@@ -114,6 +111,23 @@ namespace SmuckoDome.Tests.PlayMode
             ("Modes/TugOfWar/TugOfWarMode.cs", "(int)(_clock * 2.0) % 4", "a creak of the rope: a sound"),
         };
 
+        /// <summary>The lively half of a choice made near by: not used, or not shown, when Flashing.Reduced (each file is checked to ask for it).</summary>
+        static readonly (string File, string Piece)[] LivelyOnly =
+        {
+            ("App/Casino/HumidorLook.cs", "float k = calm ?"),
+            ("App/Casino/CasinoKit.cs", "Mathf.Repeat(Time.time / 1.2f - i / 3f, 1f)"),
+            ("App/Casino/PinballTable.Client.cs", "Bulbs[k] = attract"),
+            ("App/Casino/HoldemTable.View.cs", "double pulse = 0.5 + 0.5"),
+            ("Game/World/Signs/SignMotion.cs", "return u.Act >= '3'"),
+            ("Modes/Artillery/ArtilleryView.Draw.cs", "SetActive(calm || _t"),
+            ("Modes/Bumper/BumperMode.cs", "float j = (long)(S.Clock * 20.0)"),
+            ("Modes/Firefighters/FireFx.cs", "_light.intensity = _i *"),
+            ("Modes/LunchWars/LunchFeel.cs", "new Vector2(Rf(-a, a)"),
+            ("Modes/LunchWars/LunchHudModel.cs", "double f = age % 1.0"),
+            ("Modes/PatioPanic/PatioPanicMode.cs", "var jit = new Vec3("),
+            ("Modes/PatioPanic/PatioPanicMode.cs", "var rattle = "),
+        };
+
         // a clock: t, T, _t, now, clock, tick, frame, age ... (with what it hangs on: S.Clock, Time.time)
         const string W = @"(?:[A-Za-z_][\w.]*\.)?(?:_?[tT]|tm|[bB]t|_?cl[tT]?|_cl|_?beat|_?[cC]lock|\w*Clock|[nN]ow\w*|_?[tT]icks?|\w*[tT]ime\w*|\w*[fF]rame\w*|\w*[aA]ge|\w+T)(?:\(\))?";
         static readonly Regex Remainder = new Regex(@"(?<![\w""%])" + W + @"\)?(?:\s*[-+*/]\s*[\w.()]+)*\)*\s*%\s*(?:\([^)]*\)|[\d.]+[fd]?)\)?\s*(?:[<>]|[!=]=)");
@@ -152,7 +166,7 @@ namespace SmuckoDome.Tests.PlayMode
         static string Look(string line, bool crowd = false)
         {
             string s = line.Trim();
-            if (s.StartsWith("//", StringComparison.Ordinal))
+            if (s.StartsWith("//", StringComparison.Ordinal) || s.Contains("Flashing.Reduced"))
                 return "";
             int c = s.IndexOf("   //", StringComparison.Ordinal);
             if (c >= 0)
@@ -204,6 +218,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             var bad = new List<string>();
             var used = new HashSet<int>();
+            var lively = new HashSet<int>();
             int files = 0;
             foreach (var (file, path) in Sources())
             {
@@ -219,8 +234,11 @@ namespace SmuckoDome.Tests.PlayMode
                     for (int i = 0; i < Allowed.Length; i++)
                         if (Allowed[i].File == file && line.Contains(Allowed[i].Piece))
                             ok = i;
+                    int half = Array.FindIndex(LivelyOnly, a => a.File == file && line.Contains(a.Piece));
                     if (ok >= 0)
                         used.Add(ok);
+                    else if (half >= 0 && File.ReadAllText(path).Contains("Flashing.Reduced"))
+                        lively.Add(half);
                     else
                         bad.Add(file + ":" + n + " " + why + ": " + line.Trim());
                 }
@@ -229,6 +247,31 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsEmpty(bad, "make it steady (CalmLamp), or allow the line here with its reason:\n" + string.Join("\n", bad));
             for (int i = 0; i < Allowed.Length; i++)
                 Assert.IsTrue(used.Contains(i), "no longer there, take it off the list: " + Allowed[i].File + " " + Allowed[i].Piece);
+            for (int i = 0; i < LivelyOnly.Length; i++)
+                Assert.IsTrue(lively.Contains(i), "no longer there, take it off the list: " + LivelyOnly[i].File + " " + LivelyOnly[i].Piece);
+        }
+
+        /// <summary>The setting picks between the packs' lively effects and the calm ones, at once.</summary>
+        [Test]
+        public void TheSettingPicksTheEffects()
+        {
+            Game.UI.UserSettings.UseMemory();
+            try
+            {
+                Assert.AreEqual("hit_heavy", FxTable.Row("impact_heavy")!.Value.Fx, "off: as lively as it was");
+                Assert.AreEqual("smoke_puff", FxTable.Row("poof", "deadline")!.Value.Fx);
+                Assert.Less(FxTable.Row("poof", "lobby")!.Value.Scale, 0.3f, "in the yard and the casino a small puff");
+                Assert.AreEqual(FxBlast.Name, FxTable.Row("boom", "deadline")!.Value.Fx);
+                Game.UI.UserSettings.SetVideo("reduce_flashing", "1");
+                Assert.AreEqual(FxGrit.Name, FxTable.Row("impact_heavy")!.Value.Fx, "on: chips");
+                Assert.AreEqual("", FxTable.Row("poof", "lobby")!.Value.Fx);
+                Assert.IsNull(FxTable.Row("zone_heal", "lunch"), "no circles");
+                Assert.AreEqual(FxBlast.Name, FxTable.Row("boom", "deadline")!.Value.Fx, "an explosion is one in both");
+            }
+            finally
+            {
+                Game.UI.UserSettings.UseMemory();
+            }
         }
 
         /// <summary>The scan finds what was really in the game on 2026-12-23.</summary>

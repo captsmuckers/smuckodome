@@ -112,7 +112,7 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(("-40", LunchFeel.C_HURT), f.NumsShown[f.NumsShown.Count - 1]);
             Assert.Greater(f.Hurt, 0.25, "the red edge");
             Assert.AreEqual(3, f.Stats["shakes"]);
-            // a toy hit: counted, and nothing on its meshes
+            // a flash on a toy: one more pass on its meshes, then back (none with Reduce flashing)
             int toy = -1;
             foreach (var kv in m.R.Toys) { toy = kv.Key; break; }
             var te = (EntityBase)gs.Entities[toy];
@@ -128,7 +128,7 @@ namespace SmuckoDome.Tests.PlayMode
             int n0 = r.sharedMaterials.Length;
             long fl0 = f.Stats["flashes"];   // (the tower shot flashed your own body already)
             E.HitFx(1, toy, te.Position, 7, 0, 1, -901);
-            Assert.AreEqual(n0, r.sharedMaterials.Length, "a hit body doesn't light up (nothing flashes)");
+            Assert.AreEqual(n0 + 1, r.sharedMaterials.Length, "flashed");
             Assert.AreEqual(fl0 + 1, f.Stats["flashes"]);
             // a telegraph line, a KO banner (you got the kill: a shake), an ultimate's rings
             E.LineFx(me, far, 0.6, 0.3, "warn");
@@ -144,7 +144,7 @@ namespace SmuckoDome.Tests.PlayMode
             // it all fades
             yield return new WaitForSecondsRealtime(1.2f);
             for (int i = 0; i < 4; i++) { f.Tick(0.5); yield return null; }
-            Assert.AreEqual(n0, r.sharedMaterials.Length, "nor afterwards");
+            Assert.AreEqual(n0, r.sharedMaterials.Length, "the flash is off again");
             Assert.AreEqual(0, f.LinesLive, "the line is gone");
             Assert.AreEqual(0, f.SparksLive, "sparks gone");
             Assert.AreEqual(0.0, f.Trauma, 1e-9, "the shake settled");
