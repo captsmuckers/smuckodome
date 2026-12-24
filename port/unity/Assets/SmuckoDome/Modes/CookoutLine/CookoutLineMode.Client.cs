@@ -11,8 +11,8 @@ namespace SmuckoDome.Modes.CookoutLine
 {
     /// <summary>
     /// game.gd:1387-1435 the client side (card P4-CL-11): prompt_for from the bodies' net flags and the props' data, and
-    /// (NEW, diegetic, while the board text waits for 3D labels) each team's board shows its open orders as little
-    /// burger stacks in the ingredients' colours, built from the board prop's "orders" data on every drawing peer.
+    /// each crew's rail shows its open orders as pictures of the finished dish (DinerLooks.Ticket), from the board prop's
+    /// "orders" data on every drawing peer.
     /// </summary>
     public sealed partial class CookoutLineMode
     {
@@ -35,7 +35,7 @@ namespace SmuckoDome.Modes.CookoutLine
                 if (k == "tray")
                 {
                     if (StOf(e!) > 0)
-                        return "=" + mySide.ToUpperInvariant() + " WINDOW    {slap} throw    {grab} let go: drop";
+                        return "=" + mySide.ToUpperInvariant() + " HATCH    {slap} throw    {grab} let go: drop";
                     return "=put on a table    {slap} throw";
                 }
                 if (k == "")
@@ -83,24 +83,17 @@ namespace SmuckoDome.Modes.CookoutLine
             return false;
         }
 
-        // ------------------------------------------------------------------ the boards' order stacks (drawing peers)
+        // ------------------------------------------------------------------ the orders on the rail (drawing peers)
 
-        /// <summary>Board prop eid the stacks were built for, per team; and the stacks' root.</summary>
+        /// <summary>Board prop eid the tickets were made for, per team.</summary>
         public readonly int[] ClBoardEid = { -1, -1 };
-        public readonly GameObject?[] ClBoard = { null, null };
         /// <summary>The orders the client shows, per team (kinds per slot; empty = waiting): what a test reads.</summary>
         public readonly List<List<string>>[] ClOrders = { new List<List<string>>(), new List<List<string>>() };
 
-        static Rgba KindColor(string k) => k switch
-        {
-            "bun_b" or "bun_t" => Bun,
-            "patty" => PattyCol[1],
-            "cheese" => new Rgba(1.0f, 0.8f, 0.15f),
-            "lettuce" => new Rgba(0.4f, 0.8f, 0.25f),
-            "tomato" => new Rgba(0.9f, 0.2f, 0.15f),
-            "pickle" => new Rgba(0.3f, 0.5f, 0.15f),
-            _ => White,
-        };
+        /// <summary>A ticket on the rail: what's on it, and how long it has hung there (it rolls down from the rail).</summary>
+        sealed class Hung { public string Of = ""; public GameObject? Go; public float Age; }
+        readonly List<Hung>[] _tickets = { new List<Hung>(), new List<Hung>() };
+        readonly HashSet<int> _looked = new HashSet<int>();
 
         public override void ClientFrame(double dt)
         {
@@ -121,32 +114,64 @@ namespace SmuckoDome.Modes.CookoutLine
                             l.Add(k as string ?? "");
                     ClOrders[t].Add(l);
                 }
-                DrawBoard(t);
+                Hang(t);
             }
-        }
-
-        void DrawBoard(int t)
-        {
-            if (ClBoard[t] != null)
-                Destroy(ClBoard[t]);
-            ClBoard[t] = null;
             if (!Build.Draws)
                 return;
-            var root = new GameObject("board_orders_" + t);
-            root.transform.SetParent(transform, false);
-            ClBoard[t] = root;
+            DinerLooks.Frame(Game, _looked);
+            DinerLooks.Run(Time.timeAsDouble);
+            foreach (var side in _tickets)
+                foreach (var h in side)
+                    if (h.Go != null && h.Age < 1f)
+                    {
+                        h.Age = Mathf.Min(1f, h.Age + (float)dt / 0.35f);
+                        foreach (Transform one in h.Go.transform)
+                            one.localScale = new Vector3(1f, Mathf.Max(0.02f, 1f - (1f - h.Age) * (1f - h.Age)), 1f);
+                    }
+        }
+
+        /// <summary>A crew's tickets as its orders stand; one that's still the same keeps hanging.</summary>
+        void Hang(int t)
+        {
+            if (!Build.Draws)
+                return;
             int n = ClOrders[t].Count;
-            float bx = (float)(R.Side(t) * R.BoardDx);
+            var had = _tickets[t];
+            if (had.Count != n)
+            {
+                foreach (var h in had)
+                    if (h.Go != null)
+                        Destroy(h.Go);
+                had.Clear();
+                for (int i = 0; i < n; i++)
+                    had.Add(new Hung());
+            }
+            float w = DinerLooks.RailWide / Mathf.Max(n, 1);
             for (int i = 0; i < n; i++)
             {
-                float x = bx + (i - (n - 1) * 0.5f) * (float)(R.BoardDx * 2.0 / System.Math.Max(n, 1));
-                float y = 2.2f;
-                foreach (var k in ClOrders[t][i])
+                string of = string.Join(" ", ClOrders[t][i]);
+                var h = had[i];
+                if (h.Of == of)
+                    continue;
+                if (h.Go != null)
+                    Destroy(h.Go);
+                h.Of = of;
+                h.Age = 0f;
+                h.Go = null;
+                if (of == "")
+                    continue;
+                var g = new GameObject("order " + i);
+                g.transform.SetParent(transform, false);
+                float high = DinerLooks.RailTop - DinerLooks.RailFoot;
+                for (int k = 0; k < DinerLooks.Rails; k++)
                 {
-                    float h = (float)(R.Ing.TryGetValue(k, out var ing) ? ing.H : 0.05) * 1.6f;
-                    Build.Cyl(root.transform, k == "lettuce" ? 0.33 : 0.28, h, new Vec3(x, y + h * 0.5f, -5.0f), KindColor(k), Vec3.Zero, false);
-                    y += h + 0.02f;
+                    var one = new GameObject("rail " + k).transform;
+                    one.SetParent(g.transform, false);
+                    one.localPosition = DinerLooks.RailAt(t, k) + new Vector3((i - (n - 1) * 0.5f) * w, high - 0.09f, 0f);
+                    one.localScale = new Vector3(1f, 0.02f, 1f);
+                    DinerLooks.Ticket(one, t, ClOrders[t][i], Mathf.Min(1.85f, w - 0.06f), high - 0.15f);
                 }
+                h.Go = g;
             }
         }
     }

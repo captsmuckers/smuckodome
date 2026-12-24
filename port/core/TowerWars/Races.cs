@@ -224,9 +224,9 @@ namespace SmuckoDome.Core.TowerWars
             if (s.Amp > 0.0)
                 o.Add(GdFormat.F("Painted pests take +%d%% damage for %d s", (long)(s.Amp * 100), (long)AmpT));
             if (s.Aura > 0.0)
-                o.Add(GdFormat.F("Aura: gadgets in range hit +%d%% harder", (long)(s.Aura * 100)));
+                o.Add(GdFormat.F("Aura: rigs in range hit +%d%% harder", (long)(s.Aura * 100)));
             if (s.Haste > 0.0)
-                o.Add(GdFormat.F("Aura: gadgets in range shoot +%d%% faster", (long)(s.Haste * 100)));
+                o.Add(GdFormat.F("Aura: rigs in range shoot +%d%% faster", (long)(s.Haste * 100)));
             if (s.Gold > 0)
                 o.Add(GdFormat.F("+$%d every income payout", s.Gold));
             return o;
@@ -250,16 +250,16 @@ namespace SmuckoDome.Core.TowerWars
         /// <summary>ltw_races.gd:37-48 RACES (index = race; 0 is each mode's original backyard set).</summary>
         public static readonly RaceInfo[] RaceInfos =
         {
-            new RaceInfo { Id = "backyard", Name = "BACKYARD", Col = new Rgba(0.35f, 0.72f, 0.4f), Tag = "The all-rounder",
-                Lines = new[] { "Water, impact, fire", "Slows and bounces", "Launchers hit drones" } },
-            new RaceInfo { Id = "garden", Name = "GREEN THUMB", Col = new Rgba(0.55f, 0.8f, 0.25f), Tag = "Poison and money",
-                Lines = new[] { "Toxic poison over time", "Sunflowers pay gold", "Thorns crack gnomes" } },
-            new RaceInfo { Id = "garage", Name = "GARAGE", Col = new Rgba(0.95f, 0.6f, 0.15f), Tag = "Zaps and tools",
+            new RaceInfo { Id = "backyard", Name = "THE SUPER", Col = new Rgba(0.35f, 0.72f, 0.4f), Tag = "Fixes everything, badly",
+                Lines = new[] { "Steam, spuds, fire", "Slows and throws back", "Spud guns hit flyers" } },
+            new RaceInfo { Id = "garden", Name = "EXTERMINATOR", Col = new Rgba(0.55f, 0.8f, 0.25f), Tag = "Poison and invoices",
+                Lines = new[] { "Poison that keeps working", "Parking meters pay gold", "Snap traps crack roaches" } },
+            new RaceInfo { Id = "garage", Name = "THE MECHANIC", Col = new Rgba(0.95f, 0.6f, 0.15f), Tag = "Zaps and tools",
                 Lines = new[] { "Chain zaps fry metal", "Paint: pests take more", "Workbench boosts damage" } },
-            new RaceInfo { Id = "kitchen", Name = "KITCHEN", Col = new Rgba(0.95f, 0.35f, 0.3f), Tag = "Burns and bonks",
+            new RaceInfo { Id = "kitchen", Name = "THE COOK", Col = new Rgba(0.95f, 0.35f, 0.3f), Tag = "Burns and concussions",
                 Lines = new[] { "Fire and burns roast fur", "Frying pan stuns", "Freezer slows hardest" } },
-            new RaceInfo { Id = "pool", Name = "POOL PARTY", Col = new Rgba(0.3f, 0.7f, 1.0f), Tag = "Range and push",
-                Lines = new[] { "Long-range water", "Wave machines push back", "Lifeguard speeds gadgets" } },
+            new RaceInfo { Id = "pool", Name = "RIOT SQUAD", Col = new Rgba(0.3f, 0.7f, 1.0f), Tag = "Reach and shove",
+                Lines = new[] { "Long-range water", "Shield walls shove back", "Bullhorns speed up rigs" } },
         };
 
         /// <summary>ltw_races.gd:50-84 TOWERS: races 1-4 (index r - 1), five gadgets each, solo units. Slot 0 cheap maze wall,
@@ -268,35 +268,35 @@ namespace SmuckoDome.Core.TowerWars
         {
             new[]
             {
-                new RaceTower { Name = "THORN HEDGE", Tip = "cheap thorny maze wall, cracks gnomes", Cost = new long[] { 15, 20, 40 }, Dmg = new[] { 7.0, 16.0, 36.0 }, Cd = new[] { 0.75, 0.75, 0.75 }, Rng = new[] { 3.0, 3.3, 3.6 }, Dt = "impact", Air = false },
-                new RaceTower { Name = "BEE HIVE", Tip = "poison stings, hits DRONES", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 13.0, 28.0, 62.0 }, Cd = new[] { 0.9, 0.9, 0.85 }, Rng = new[] { 5.2, 5.8, 6.4 }, Dt = "toxic", Air = true, Dot = new[] { 6.0, 13.0, 28.0 } },
-                new RaceTower { Name = "COMPOST HEAP", Tip = "a stinky cloud: splash poison", Cost = new long[] { 45, 80, 140 }, Dmg = new[] { 8.0, 17.0, 38.0 }, Cd = new[] { 1.5, 1.5, 1.4 }, Rng = new[] { 3.4, 3.7, 4.0 }, Dt = "toxic", Air = false, Dot = new[] { 5.0, 11.0, 24.0 }, Splash = 1.8 },
-                new RaceTower { Name = "TANGLE VINES", Tip = "tangles every pest nearby (slow)", Cost = new long[] { 30, 50, 90 }, Dmg = new[] { 3.0, 7.0, 14.0 }, Cd = new[] { 0.25, 0.25, 0.25 }, Rng = new[] { 2.6, 3.0, 3.4 }, Dt = "impact", Air = false, Pulse = true, Slow = new[] { 0.32, 0.45, 0.55 } },
-                new RaceTower { Name = "SUNFLOWER", Tip = "pays gold every payout, spits seeds (air too)", Cost = new long[] { 50, 70, 110 }, Dmg = new[] { 8.0, 16.0, 32.0 }, Cd = new[] { 1.0, 1.0, 1.0 }, Rng = new[] { 4.0, 4.4, 4.8 }, Dt = "impact", Air = true, Gold = new long[] { 3, 6, 10 } },
+                new RaceTower { Name = "SNAP TRAP", Tip = "cheap maze wall that bites, cracks roaches", Cost = new long[] { 15, 20, 40 }, Dmg = new[] { 7.0, 16.0, 36.0 }, Cd = new[] { 0.75, 0.75, 0.75 }, Rng = new[] { 3.0, 3.3, 3.6 }, Dt = "impact", Air = false },
+                new RaceTower { Name = "FUMIGATOR", Tip = "poison spray, hits FLYERS", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 13.0, 28.0, 62.0 }, Cd = new[] { 0.9, 0.9, 0.85 }, Rng = new[] { 5.2, 5.8, 6.4 }, Dt = "toxic", Air = true, Dot = new[] { 6.0, 13.0, 28.0 } },
+                new RaceTower { Name = "BUG BOMB", Tip = "a cloud nobody signed for: splash poison", Cost = new long[] { 45, 80, 140 }, Dmg = new[] { 8.0, 17.0, 38.0 }, Cd = new[] { 1.5, 1.5, 1.4 }, Rng = new[] { 3.4, 3.7, 4.0 }, Dt = "toxic", Air = false, Dot = new[] { 5.0, 11.0, 24.0 }, Splash = 1.8 },
+                new RaceTower { Name = "GLUE BOARD", Tip = "sticks every pest nearby (slow)", Cost = new long[] { 30, 50, 90 }, Dmg = new[] { 3.0, 7.0, 14.0 }, Cd = new[] { 0.25, 0.25, 0.25 }, Rng = new[] { 2.6, 3.0, 3.4 }, Dt = "impact", Air = false, Pulse = true, Slow = new[] { 0.32, 0.45, 0.55 } },
+                new RaceTower { Name = "PARKING METER", Tip = "pays gold every payout, spits quarters (air too)", Cost = new long[] { 50, 70, 110 }, Dmg = new[] { 8.0, 16.0, 32.0 }, Cd = new[] { 1.0, 1.0, 1.0 }, Rng = new[] { 4.0, 4.4, 4.8 }, Dt = "impact", Air = true, Gold = new long[] { 3, 6, 10 } },
             },
             new[]
             {
                 new RaceTower { Name = "NAIL GUN", Tip = "cheap rapid maze filler", Cost = new long[] { 15, 20, 40 }, Dmg = new[] { 4.0, 9.0, 20.0 }, Cd = new[] { 0.35, 0.35, 0.35 }, Rng = new[] { 3.0, 3.3, 3.6 }, Dt = "impact", Air = false },
-                new RaceTower { Name = "JUMPER CABLES", Tip = "zaps jump between pests, hits DRONES", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 17.0, 38.0, 84.0 }, Cd = new[] { 1.2, 1.2, 1.1 }, Rng = new[] { 5.0, 5.5, 6.0 }, Dt = "zap", Air = true, Chain = new long[] { 2, 3, 3 } },
+                new RaceTower { Name = "JUMPER CABLES", Tip = "zaps jump between pests, hits FLYERS", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 17.0, 38.0, 84.0 }, Cd = new[] { 1.2, 1.2, 1.1 }, Rng = new[] { 5.0, 5.5, 6.0 }, Dt = "zap", Air = true, Chain = new long[] { 2, 3, 3 } },
                 new RaceTower { Name = "PAINT SPRAYER", Tip = "splash paint: pests take more damage", Cost = new long[] { 45, 80, 140 }, Dmg = new[] { 8.0, 18.0, 40.0 }, Cd = new[] { 1.2, 1.2, 1.1 }, Rng = new[] { 3.6, 3.9, 4.2 }, Dt = "water", Air = false, Splash = 1.5, Amp = new[] { 0.15, 0.2, 0.25 } },
                 new RaceTower { Name = "OIL SLICK", Tip = "everything nearby slips (slow)", Cost = new long[] { 30, 50, 90 }, Dmg = new[] { 2.0, 5.0, 10.0 }, Cd = new[] { 0.25, 0.25, 0.25 }, Rng = new[] { 2.6, 3.0, 3.4 }, Dt = "fire", Air = false, Pulse = true, Slow = new[] { 0.36, 0.5, 0.6 } },
-                new RaceTower { Name = "WORKBENCH", Tip = "no attack: gadgets nearby hit harder", Cost = new long[] { 60, 90, 140 }, Dmg = new[] { 0.0, 0.0, 0.0 }, Cd = new[] { 1.0, 1.0, 1.0 }, Rng = new[] { 2.8, 3.2, 3.6 }, Dt = "impact", Air = false, Aura = new[] { 0.15, 0.22, 0.3 } },
+                new RaceTower { Name = "WORKBENCH", Tip = "no attack: rigs nearby hit harder", Cost = new long[] { 60, 90, 140 }, Dmg = new[] { 0.0, 0.0, 0.0 }, Cd = new[] { 1.0, 1.0, 1.0 }, Rng = new[] { 2.8, 3.2, 3.6 }, Dt = "impact", Air = false, Aura = new[] { 0.15, 0.22, 0.3 } },
             },
             new[]
             {
-                new RaceTower { Name = "TOASTER", Tip = "cheap maze filler that pops hot toast", Cost = new long[] { 15, 20, 40 }, Dmg = new[] { 11.0, 24.0, 52.0 }, Cd = new[] { 0.8, 0.8, 0.8 }, Rng = new[] { 3.0, 3.3, 3.6 }, Dt = "fire", Air = false },
-                new RaceTower { Name = "POPCORN POPPER", Tip = "popping splash, hits DRONES", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 13.0, 28.0, 60.0 }, Cd = new[] { 0.8, 0.8, 0.75 }, Rng = new[] { 5.2, 5.8, 6.4 }, Dt = "impact", Air = true, Splash = 1.0 },
-                new RaceTower { Name = "HOT SAUCE", Tip = "splash that keeps burning", Cost = new long[] { 45, 80, 140 }, Dmg = new[] { 12.0, 26.0, 56.0 }, Cd = new[] { 1.3, 1.3, 1.25 }, Rng = new[] { 3.6, 3.9, 4.2 }, Dt = "fire", Air = false, Dot = new[] { 7.0, 15.0, 32.0 }, Splash = 1.4 },
-                new RaceTower { Name = "FREEZER", Tip = "freezes every pest nearby (strong slow)", Cost = new long[] { 30, 50, 90 }, Dmg = new[] { 2.0, 5.0, 10.0 }, Cd = new[] { 0.25, 0.25, 0.25 }, Rng = new[] { 2.4, 2.8, 3.2 }, Dt = "water", Air = false, Pulse = true, Slow = new[] { 0.4, 0.54, 0.64 } },
-                new RaceTower { Name = "FRYING PAN", Tip = "a big bonk that STUNS", Cost = new long[] { 45, 75, 120 }, Dmg = new[] { 22.0, 48.0, 100.0 }, Cd = new[] { 2.4, 2.1, 1.8 }, Rng = new[] { 2.6, 2.9, 3.2 }, Dt = "impact", Air = false, Stun = new[] { 0.8, 1.0, 1.2 } },
+                new RaceTower { Name = "HOT PLATE", Tip = "cheap maze filler that spits fire", Cost = new long[] { 15, 20, 40 }, Dmg = new[] { 11.0, 24.0, 52.0 }, Cd = new[] { 0.8, 0.8, 0.8 }, Rng = new[] { 3.0, 3.3, 3.6 }, Dt = "fire", Air = false },
+                new RaceTower { Name = "PRESSURE COOKER", Tip = "bursts: splash, hits FLYERS", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 13.0, 28.0, 60.0 }, Cd = new[] { 0.8, 0.8, 0.75 }, Rng = new[] { 5.2, 5.8, 6.4 }, Dt = "impact", Air = true, Splash = 1.0 },
+                new RaceTower { Name = "DEEP FRYER", Tip = "flung oil that keeps burning", Cost = new long[] { 45, 80, 140 }, Dmg = new[] { 12.0, 26.0, 56.0 }, Cd = new[] { 1.3, 1.3, 1.25 }, Rng = new[] { 3.6, 3.9, 4.2 }, Dt = "fire", Air = false, Dot = new[] { 7.0, 15.0, 32.0 }, Splash = 1.4 },
+                new RaceTower { Name = "MEAT FREEZER", Tip = "freezes every pest nearby (strong slow)", Cost = new long[] { 30, 50, 90 }, Dmg = new[] { 2.0, 5.0, 10.0 }, Cd = new[] { 0.25, 0.25, 0.25 }, Rng = new[] { 2.4, 2.8, 3.2 }, Dt = "water", Air = false, Pulse = true, Slow = new[] { 0.4, 0.54, 0.64 } },
+                new RaceTower { Name = "FRYING PAN", Tip = "a big clang that STUNS", Cost = new long[] { 45, 75, 120 }, Dmg = new[] { 22.0, 48.0, 100.0 }, Cd = new[] { 2.4, 2.1, 1.8 }, Rng = new[] { 2.6, 2.9, 3.2 }, Dt = "impact", Air = false, Stun = new[] { 0.8, 1.0, 1.2 } },
             },
             new[]
             {
-                new RaceTower { Name = "SQUIRT GUN", Tip = "cheap rapid maze wall", Cost = new long[] { 15, 20, 40 }, Dmg = new[] { 7.0, 16.0, 36.0 }, Cd = new[] { 0.6, 0.6, 0.6 }, Rng = new[] { 3.0, 3.3, 3.6 }, Dt = "water", Air = false },
-                new RaceTower { Name = "SUPER SOAKER", Tip = "very long range, hits DRONES", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 30.0, 68.0, 148.0 }, Cd = new[] { 1.5, 1.5, 1.4 }, Rng = new[] { 6.2, 6.8, 7.4 }, Dt = "water", Air = true },
-                new RaceTower { Name = "CANNONBALL", Tip = "off the diving board: a huge splash", Cost = new long[] { 45, 80, 140 }, Dmg = new[] { 20.0, 44.0, 96.0 }, Cd = new[] { 1.8, 1.8, 1.7 }, Rng = new[] { 3.4, 3.7, 4.0 }, Dt = "impact", Air = false, Splash = 1.7 },
-                new RaceTower { Name = "WAVE MACHINE", Tip = "pushes every pest in range back", Cost = new long[] { 40, 70, 120 }, Dmg = new[] { 6.0, 14.0, 28.0 }, Cd = new[] { 5.0, 4.2, 3.5 }, Rng = new[] { 2.4, 2.7, 3.0 }, Dt = "water", Air = false, Back = new long[] { 1, 2, 2 }, Multi = true },
-                new RaceTower { Name = "LIFEGUARD CHAIR", Tip = "no attack: gadgets nearby shoot faster", Cost = new long[] { 60, 90, 140 }, Dmg = new[] { 0.0, 0.0, 0.0 }, Cd = new[] { 1.0, 1.0, 1.0 }, Rng = new[] { 2.8, 3.2, 3.6 }, Dt = "water", Air = false, Haste = new[] { 0.1, 0.15, 0.2 } },
+                new RaceTower { Name = "BARRICADE", Tip = "cheap maze wall with a hose", Cost = new long[] { 15, 20, 40 }, Dmg = new[] { 7.0, 16.0, 36.0 }, Cd = new[] { 0.6, 0.6, 0.6 }, Rng = new[] { 3.0, 3.3, 3.6 }, Dt = "water", Air = false },
+                new RaceTower { Name = "WATER CANNON", Tip = "very long range, hits FLYERS", Cost = new long[] { 35, 60, 110 }, Dmg = new[] { 30.0, 68.0, 148.0 }, Cd = new[] { 1.5, 1.5, 1.4 }, Rng = new[] { 6.2, 6.8, 7.4 }, Dt = "water", Air = true },
+                new RaceTower { Name = "BEANBAG MORTAR", Tip = "non-lethal, they said: a huge splash", Cost = new long[] { 45, 80, 140 }, Dmg = new[] { 20.0, 44.0, 96.0 }, Cd = new[] { 1.8, 1.8, 1.7 }, Rng = new[] { 3.4, 3.7, 4.0 }, Dt = "impact", Air = false, Splash = 1.7 },
+                new RaceTower { Name = "SHIELD WALL", Tip = "shoves every pest in range back", Cost = new long[] { 40, 70, 120 }, Dmg = new[] { 6.0, 14.0, 28.0 }, Cd = new[] { 5.0, 4.2, 3.5 }, Rng = new[] { 2.4, 2.7, 3.0 }, Dt = "water", Air = false, Back = new long[] { 1, 2, 2 }, Multi = true },
+                new RaceTower { Name = "BULLHORN", Tip = "no attack: rigs nearby shoot faster", Cost = new long[] { 60, 90, 140 }, Dmg = new[] { 0.0, 0.0, 0.0 }, Cd = new[] { 1.0, 1.0, 1.0 }, Rng = new[] { 2.8, 3.2, 3.6 }, Dt = "water", Air = false, Haste = new[] { 0.1, 0.15, 0.2 } },
             },
         };
 
@@ -307,28 +307,28 @@ namespace SmuckoDome.Core.TowerWars
             {
                 new[]
                 {
-                    new RaceBranch { Name = "ROSE BUSH", Tip = "thorns that keep bleeding", Cost = 120, Dmg = 70.0, Cd = 0.75, Rng = 3.8, Dot = 30.0 },
-                    new RaceBranch { Name = "CACTUS", Tip = "one big prick at a time", Cost = 120, Dmg = 115.0, Cd = 0.8, Rng = 3.8 },
+                    new RaceBranch { Name = "RUSTY JAWS", Tip = "tetanus: it keeps bleeding", Cost = 120, Dmg = 70.0, Cd = 0.75, Rng = 3.8, Dot = 30.0 },
+                    new RaceBranch { Name = "BEAR TRAP", Tip = "one big snap at a time", Cost = 120, Dmg = 115.0, Cd = 0.8, Rng = 3.8 },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "KILLER BEES", Tip = "a swarm: rapid poison, air + ground", Cost = 200, Dmg = 70.0, Cd = 0.45, Rng = 6.8, Dot = 40.0 },
-                    new RaceBranch { Name = "HONEY POT", Tip = "sticky honey slows what it hits, air too", Cost = 200, Dmg = 95.0, Cd = 0.9, Rng = 6.8, Dot = 20.0, Chill = 0.45 },
+                    new RaceBranch { Name = "TWIN FOGGER", Tip = "two nozzles: rapid poison, air + ground", Cost = 200, Dmg = 70.0, Cd = 0.45, Rng = 6.8, Dot = 40.0 },
+                    new RaceBranch { Name = "FOAM GUN", Tip = "sticky foam slows what it hits, air too", Cost = 200, Dmg = 95.0, Cd = 0.9, Rng = 6.8, Dot = 20.0, Chill = 0.45 },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "MUSHROOM RING", Tip = "a huge ring of poison", Cost = 240, Dmg = 60.0, Cd = 1.4, Rng = 4.4, Dot = 40.0, Splash = 2.6 },
-                    new RaceBranch { Name = "ROT PILE", Tip = "rot: big poison over time", Cost = 240, Dmg = 40.0, Cd = 1.2, Rng = 4.2, Dot = 95.0, Splash = 1.8 },
+                    new RaceBranch { Name = "GAS RING", Tip = "a huge ring of poison", Cost = 240, Dmg = 60.0, Cd = 1.4, Rng = 4.4, Dot = 40.0, Splash = 2.6 },
+                    new RaceBranch { Name = "TOXIC DRUM", Tip = "leaks: big poison over time", Cost = 240, Dmg = 40.0, Cd = 1.2, Rng = 4.2, Dot = 95.0, Splash = 1.8 },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "KUDZU", Tip = "smothers everything nearby (big slow)", Cost = 160, Dmg = 18.0, Rng = 4.0, Slow = 0.72 },
-                    new RaceBranch { Name = "POISON IVY", Tip = "slows and poisons everything nearby", Cost = 160, Dmg = 20.0, Rng = 3.6, Dot = 30.0, Slow = 0.45, Dt = "toxic" },
+                    new RaceBranch { Name = "FLYPAPER", Tip = "nothing nearby gets loose (big slow)", Cost = 160, Dmg = 18.0, Rng = 4.0, Slow = 0.72 },
+                    new RaceBranch { Name = "LYE PIT", Tip = "slows and poisons everything nearby", Cost = 160, Dmg = 20.0, Rng = 3.6, Dot = 30.0, Slow = 0.45, Dt = "toxic" },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "SUNFLOWER FIELD", Tip = "a whole field: lots of gold", Cost = 180, Dmg = 30.0, Gold = 14 },
-                    new RaceBranch { Name = "GIANT SUNFLOWER", Tip = "gold and a mean seed spit, air too", Cost = 180, Dmg = 110.0, Cd = 0.9, Rng = 6.0, Gold = 8 },
+                    new RaceBranch { Name = "METER ROW", Tip = "a whole kerb of them: lots of gold", Cost = 180, Dmg = 30.0, Gold = 14 },
+                    new RaceBranch { Name = "ONE-ARMED BANDIT", Tip = "gold, and it pays out hard, air too", Cost = 180, Dmg = 110.0, Cd = 0.9, Rng = 6.0, Gold = 8 },
                 },
             },
             new[]
@@ -336,11 +336,11 @@ namespace SmuckoDome.Core.TowerWars
                 new[]
                 {
                     new RaceBranch { Name = "RIVET GUN", Tip = "heavy rivets, one at a time", Cost = 120, Dmg = 120.0, Cd = 0.9, Rng = 3.8 },
-                    new RaceBranch { Name = "STAPLE GATLING", Tip = "a storm of staples", Cost = 120, Dmg = 22.0, Cd = 0.18, Rng = 3.6 },
+                    new RaceBranch { Name = "NAIL GATLING", Tip = "a storm of nails", Cost = 120, Dmg = 22.0, Cd = 0.18, Rng = 3.6 },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "CAR BATTERY", Tip = "zaps jump to 5 pests, air too", Cost = 200, Dmg = 110.0, Cd = 1.1, Rng = 6.4, Chain = 5 },
+                    new RaceBranch { Name = "BATTERY BANK", Tip = "zaps jump to 5 pests, air too", Cost = 200, Dmg = 110.0, Cd = 1.1, Rng = 6.4, Chain = 5 },
                     new RaceBranch { Name = "TESLA COIL", Tip = "a big crackling splash, air too", Cost = 200, Dmg = 190.0, Cd = 1.3, Rng = 5.6, Splash = 1.4, Chain = 0 },
                 },
                 new[]
@@ -355,21 +355,21 @@ namespace SmuckoDome.Core.TowerWars
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "TOOL WALL", Tip = "every gadget nearby hits much harder", Cost = 200, Rng = 4.4, Aura = 0.42 },
-                    new RaceBranch { Name = "POWER STRIP", Tip = "gadgets nearby hit harder and faster", Cost = 200, Rng = 4.0, Aura = 0.28, Haste = 0.18 },
+                    new RaceBranch { Name = "TOOL WALL", Tip = "every rig nearby hits much harder", Cost = 200, Rng = 4.4, Aura = 0.42 },
+                    new RaceBranch { Name = "COMPRESSOR", Tip = "rigs nearby hit harder and faster", Cost = 200, Rng = 4.0, Aura = 0.28, Haste = 0.18 },
                 },
             },
             new[]
             {
                 new[]
                 {
-                    new RaceBranch { Name = "TOASTER OVEN", Tip = "hot trays: small splash", Cost = 120, Dmg = 100.0, Cd = 0.8, Rng = 3.8, Splash = 0.9 },
-                    new RaceBranch { Name = "WAFFLE IRON", Tip = "burns that keep on cooking", Cost = 120, Dmg = 60.0, Cd = 0.8, Rng = 3.8, Dot = 35.0 },
+                    new RaceBranch { Name = "FLAT GRILL", Tip = "grease everywhere: small splash", Cost = 120, Dmg = 100.0, Cd = 0.8, Rng = 3.8, Splash = 0.9 },
+                    new RaceBranch { Name = "BLOWTORCH", Tip = "burns that keep on cooking", Cost = 120, Dmg = 60.0, Cd = 0.8, Rng = 3.8, Dot = 35.0 },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "KETTLE CORN", Tip = "a sweet big splash, air + ground", Cost = 200, Dmg = 90.0, Cd = 0.7, Rng = 6.8, Splash = 1.8 },
-                    new RaceBranch { Name = "COTTON CANDY", Tip = "sticky fluff slows what it hits, air too", Cost = 200, Dmg = 80.0, Cd = 0.8, Rng = 6.8, Chill = 0.45, Dt = "water" },
+                    new RaceBranch { Name = "SHRAPNEL POT", Tip = "a big messy splash, air + ground", Cost = 200, Dmg = 90.0, Cd = 0.7, Rng = 6.8, Splash = 1.8 },
+                    new RaceBranch { Name = "LIQUID NITRO", Tip = "freezes the legs off what it hits, air too", Cost = 200, Dmg = 80.0, Cd = 0.8, Rng = 6.8, Chill = 0.45, Dt = "water" },
                 },
                 new[]
                 {
@@ -383,36 +383,36 @@ namespace SmuckoDome.Core.TowerWars
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "CAST IRON", Tip = "a huge bonk: long stun", Cost = 200, Dmg = 210.0, Cd = 1.8, Rng = 3.4, Stun = 1.8 },
-                    new RaceBranch { Name = "WOK", Tip = "a sweeping bonk: stuns a crowd", Cost = 200, Dmg = 90.0, Cd = 2.0, Rng = 3.4, Splash = 1.6, Stun = 1.0 },
+                    new RaceBranch { Name = "CAST IRON", Tip = "a huge clang: long stun", Cost = 200, Dmg = 210.0, Cd = 1.8, Rng = 3.4, Stun = 1.8 },
+                    new RaceBranch { Name = "WOK", Tip = "a sweeping clang: stuns a crowd", Cost = 200, Dmg = 90.0, Cd = 2.0, Rng = 3.4, Splash = 1.6, Stun = 1.0 },
                 },
             },
             new[]
             {
                 new[]
                 {
-                    new RaceBranch { Name = "WATER BLASTER", Tip = "a hard steady stream", Cost = 110, Dmg = 92.0, Cd = 0.6, Rng = 4.2 },
-                    new RaceBranch { Name = "SPRAY PARK", Tip = "sprays a crowd", Cost = 110, Dmg = 32.0, Cd = 0.5, Rng = 4.0, Splash = 1.2 },
+                    new RaceBranch { Name = "STREET CLEANER", Tip = "a hard steady stream", Cost = 110, Dmg = 92.0, Cd = 0.6, Rng = 4.2 },
+                    new RaceBranch { Name = "CROWD SPRAYER", Tip = "sprays a crowd", Cost = 110, Dmg = 32.0, Cd = 0.5, Rng = 4.0, Splash = 1.2 },
                 },
                 new[]
                 {
                     new RaceBranch { Name = "HYDRO CANNON", Tip = "huge range, huge blast, air too", Cost = 200, Dmg = 280.0, Cd = 1.6, Rng = 8.4 },
-                    new RaceBranch { Name = "BALLOON MORTAR", Tip = "lobbed balloons: splash, air too", Cost = 200, Dmg = 140.0, Cd = 1.4, Rng = 7.8, Splash = 1.5 },
+                    new RaceBranch { Name = "DYE MORTAR", Tip = "lobbed dye packs: splash, air too", Cost = 200, Dmg = 140.0, Cd = 1.4, Rng = 7.8, Splash = 1.5 },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "BELLY FLOP", Tip = "a gigantic splash", Cost = 240, Dmg = 200.0, Cd = 1.8, Rng = 4.2, Splash = 2.8 },
-                    new RaceBranch { Name = "DEPTH CHARGE", Tip = "a splash that stuns", Cost = 240, Dmg = 120.0, Cd = 1.5, Rng = 4.2, Splash = 2.0, Stun = 0.6 },
+                    new RaceBranch { Name = "CINDER BLOCKS", Tip = "a gigantic splash", Cost = 240, Dmg = 200.0, Cd = 1.8, Rng = 4.2, Splash = 2.8 },
+                    new RaceBranch { Name = "SMOKE BATTERY", Tip = "smoke that stuns", Cost = 240, Dmg = 120.0, Cd = 1.5, Rng = 4.2, Splash = 2.0, Stun = 0.6 },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "TSUNAMI", Tip = "pushes every pest in range far back", Cost = 200, Dmg = 40.0, Cd = 3.0, Rng = 3.2, Back = 4 },
-                    new RaceBranch { Name = "LAZY RIVER", Tip = "everything nearby drifts (big slow)", Cost = 200, Dmg = 18.0, Cd = 0.25, Rng = 3.6, Slow = 0.7, Back = 0, Multi = false, Pulse = true },
+                    new RaceBranch { Name = "SNOWPLOW", Tip = "shoves every pest in range far back", Cost = 200, Dmg = 40.0, Cd = 3.0, Rng = 3.2, Back = 4 },
+                    new RaceBranch { Name = "SPIKE STRIP", Tip = "everything nearby limps (big slow)", Cost = 200, Dmg = 18.0, Cd = 0.25, Rng = 3.6, Slow = 0.7, Back = 0, Multi = false, Pulse = true },
                 },
                 new[]
                 {
-                    new RaceBranch { Name = "HEAD LIFEGUARD", Tip = "gadgets nearby shoot much faster", Cost = 200, Rng = 4.4, Haste = 0.35 },
-                    new RaceBranch { Name = "SNACK BAR", Tip = "faster gadgets nearby, and gold", Cost = 200, Rng = 3.6, Haste = 0.2, Gold = 6 },
+                    new RaceBranch { Name = "SIREN TOWER", Tip = "rigs nearby shoot much faster", Cost = 200, Rng = 4.4, Haste = 0.35 },
+                    new RaceBranch { Name = "DONUT CART", Tip = "faster rigs nearby, and gold", Cost = 200, Rng = 3.6, Haste = 0.2, Gold = 6 },
                 },
             },
         };

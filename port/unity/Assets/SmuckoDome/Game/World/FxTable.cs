@@ -54,14 +54,12 @@ namespace SmuckoDome.Game.World
             ["lunch:hit_juice"] = ("magic_fire_hit", 0.5f),
             ["lunch:hit_bubble"] = ("magic_holy", 0.5f),
             // Tower Wars: a gadget's shot landing (TwSfx.HitOf), a pest popping
-            ["tw:ltw_stun"] = ("magic_star", 0.35f),
-            ["tw:ltw_chain"] = ("magic_frost", 0.35f),
-            ["tw:ltw_boing"] = ("magic_holy", 0.35f),
-            ["tw:ltw_splash"] = ("magic_explosion", 0.25f),
-            ["tw:splash"] = ("magic_splash", 0.35f),
-            ["tw:ltw_chill"] = ("magic_frost", 0.35f),
-            ["tw:ltw_hit"] = ("magic_hit", 0.3f),
-            ["tw:pop"] = ("magic_dust", 0.35f),
+            // (Rat Race: small puffs and dust where a rig's shot lands; a zap is a bead on its wire, drawn by the game itself)
+            ["tw:ltw_stun"] = ("smoke_puff", 0.12f),
+            ["tw:ltw_boing"] = ("dust_ground", 0.1f),
+            ["tw:ltw_splash"] = ("smoke_puff", 0.14f),
+            ["tw:splash"] = ("water_splash", 0.3f),
+            ["tw:pop"] = ("smoke_puff", 0.14f),
             // Deadline (realistic): blood on a hit, a fire explosion, smoke
             ["deadline:blood"] = ("blood", 1.2f),
             ["deadline:boom"] = (FxBlast.Name, 1.6f),

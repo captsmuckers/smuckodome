@@ -87,7 +87,7 @@ namespace SmuckoDome.Core.TowerWars
             var names = new List<string>();
             foreach (var pk in pack)
                 names.Add(GdFormat.F("%d %s", pk.Count, TltwTables.Creeps[pk.Kind].Name));
-            m.Said.Add(GdFormat.F("NEIGHBORHOOD WAVE %d: %s in every yard", w, string.Join(", ", names)));
+            m.Said.Add(GdFormat.F("SEWER WAVE %d: %s in every alley", w, string.Join(", ", names)));
         }
 
         /// <summary>team_line_tower_wars.gd:1727-1755 _hoa: HOA board item k for team t. game.sfx is left out.</summary>
@@ -101,7 +101,7 @@ namespace SmuckoDome.Core.TowerWars
                     return Chip(m, s, t, 0, HoaPrice(TltwTables.PressureCost[(int)m.Pressure[t]], m.TeamSize));
                 case 1:
                     if (m.FlamingosBought[t] >= TltwTables.FlamingoMax)
-                        return "no room on the lawn";
+                        return "no room in the alley";
                     return Chip(m, s, t, 1, HoaPrice(TltwTables.FlamingoCost, m.TeamSize));
                 case 2:
                     if (m.Clock < TltwTables.PartyAtUnlock / m.Pace)
@@ -153,13 +153,13 @@ namespace SmuckoDome.Core.TowerWars
             {
                 case 0:
                     m.Pressure[t] += 1;
-                    m.Said.Add(GdFormat.F("%s: WATER PRESSURE %d! All their towers hit %d%% harder", TltwTables.TeamNames[t], m.Pressure[t], (long)(TltwTables.PressureBonus * 100 * m.Pressure[t])));
+                    m.Said.Add(GdFormat.F("%s: MORE MUSCLE %d! All their towers hit %d%% harder", TltwTables.TeamNames[t], m.Pressure[t], (long)(TltwTables.PressureBonus * 100 * m.Pressure[t])));
                     break;
                 case 1:
                     m.FlamingosBought[t] += 1;
                     m.Tlives[t] += TltwTables.FlamingoAdd;
                     m.MaxLives[t] += TltwTables.FlamingoAdd;
-                    m.Said.Add(GdFormat.F("%s planted %d more flamingos", TltwTables.TeamNames[t], TltwTables.FlamingoAdd));
+                    m.Said.Add(GdFormat.F("%s plugged in %d more lights", TltwTables.TeamNames[t], TltwTables.FlamingoAdd));
                     break;
                 case 2:
                     int e = 1 - t;
@@ -176,8 +176,8 @@ namespace SmuckoDome.Core.TowerWars
                             Queue(m, L, 2, t, s.Pid, HpMul(m));
                         m.LaneLog[L].Insert(0, GdFormat.F("%s BLOCK PARTY", TltwTables.TeamNames[t]));
                     }
-                    m.Feed.Insert(0, (t, GdFormat.F("%s threw a BLOCK PARTY: pests in every %s yard!", TltwTables.TeamNames[t], TltwTables.TeamNames[e])));
-                    m.Said.Add(GdFormat.F("%s threw a BLOCK PARTY! Pests in every %s yard", TltwTables.TeamNames[t], TltwTables.TeamNames[e]));
+                    m.Feed.Insert(0, (t, GdFormat.F("%s threw a BLOCK PARTY: pests in every %s alley!", TltwTables.TeamNames[t], TltwTables.TeamNames[e])));
+                    m.Said.Add(GdFormat.F("%s threw a BLOCK PARTY! Pests in every %s alley", TltwTables.TeamNames[t], TltwTables.TeamNames[e]));
                     break;
             }
             return "";

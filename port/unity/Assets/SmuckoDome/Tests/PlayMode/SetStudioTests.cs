@@ -21,6 +21,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// secs S                             let it run
     /// ticks N                            let it run N ticks (a slow machine draws few pictures a second: secs is less than it says)
     /// lab NAME                           before "game": Hot Tiles' and Meat Grinder's lab (pp_match, sj_duck, ...)
+    /// hide KIND x,z [secs]               (prop_hunt) the player becomes that thing and stands there
     /// tune sun X | shade R,G,B | ev X    try another light on it
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// behind PATH.png dist,up,tx,ty,tz   from behind the player, over the shoulder, toward that point
@@ -108,6 +109,34 @@ namespace SmuckoDome.Tests.PlayMode
                         break;
                     case "ticks": for (int i = 0, n = int.Parse(p[1]); i < n; i++) { gs.Tick(); yield return null; } break;
                     case "lab": SmuckoDome.Modes.PatioPanic.PatioPanicMode.LabOverride = SmuckoDome.Modes.SprinklerJump.SprinklerJumpMode.LabOverride = p.Length > 1 ? p[1] : ""; break;
+                    case "hide":   // hide KIND x,z: EVIDENCE ROOM: the player becomes that thing and stands there
+                    {
+                        var a = F(p[2]);
+                        var ph = (SmuckoDome.Modes.PropHunt.PropHuntMode)gs.Mode!;
+                        var me = (SmuckoDome.Game.Entities.PlayerBody)gs.PlayersByPeer[1];
+                        me.Position = new Vec3(a[0], 1f, a[1]);
+                        ph.LabDisguise(1, int.Parse(p[1], CultureInfo.InvariantCulture));
+                        me.Rotation = System.Numerics.Quaternion.Identity;
+                        yield return Secs(p.Length > 3 ? F(p[3])[0] : 1.0);
+                        // (the hidden one and a real one: the same mesh, paint, size, light and shadow, or the game is given away)
+                        int kind = int.Parse(p[1], CultureInfo.InvariantCulture);
+                        var mine = me.transform.Find("Disguise")?.GetComponentInChildren<MeshRenderer>();
+                        MeshRenderer? real = null;
+                        foreach (var e in gs.Entities.Values())
+                            if (e is SmuckoDome.Game.Entities.PropBody pb && SmuckoDome.Modes.PropHunt.PropHuntMode.KindOf(pb) == kind)
+                                foreach (var r in pb.GetComponentsInChildren<MeshRenderer>())
+                                    if (r.enabled)
+                                        real = r;
+                        Assert.IsNotNull(mine, "the hidden one is drawn");
+                        Assert.IsNotNull(real, "a real one stands somewhere");
+                        Assert.AreSame(real!.GetComponent<MeshFilter>().sharedMesh, mine!.GetComponent<MeshFilter>().sharedMesh, "one mesh");
+                        Assert.AreSame(real.sharedMaterial, mine.sharedMaterial, "one material");
+                        Assert.Less((real.transform.lossyScale - mine.transform.lossyScale).magnitude, 1e-4f, "one size");
+                        Assert.AreEqual((real.gameObject.layer, real.shadowCastingMode, real.receiveShadows, real.lightProbeUsage, real.renderingLayerMask), (mine.gameObject.layer, mine.shadowCastingMode, mine.receiveShadows, mine.lightProbeUsage, mine.renderingLayerMask), "one light, one shadow");
+                        Assert.AreEqual(1, me.transform.Find("Disguise").GetComponentsInChildren<Renderer>().Length, "nothing else hangs on it");
+                        Debug.Log("SetStudio: hidden and real are drawn alike, kind " + kind + ", height over the floor " + (mine.bounds.min.y).ToString("F3") + " / " + real.bounds.min.y.ToString("F3"));
+                        break;
+                    }
                     case "secs": yield return Secs(double.Parse(p[1], CultureInfo.InvariantCulture)); break;
                     case "shot":
                     {

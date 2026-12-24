@@ -22,6 +22,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             foreach (var q in inp.List("q"))
                 why.Add(LtwRules.GhostProblem(v, q.Int("li"), q.Int("c"), q.Int("k"), pests, n));
             return new Dictionary<string, object?> { ["why"] = why };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

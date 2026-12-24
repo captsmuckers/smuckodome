@@ -28,7 +28,7 @@ namespace SmuckoDome.Core.Tests.Modes.YardSale
                 kv.Value.Fragility, kv.Value.Weight }),
             round_time = YardRules.RoundTime,
             half_h = YardRules.HalfH.ToDictionary(kv => kv.Key, kv => kv.Value),
-        }, Tol.Float32);
+        }, Tol.Float32, names: Renamed.Pawn);
 
         [Test]
         public void Misc() => Golden.Run("yard_sale", "misc", item =>
@@ -70,6 +70,6 @@ namespace SmuckoDome.Core.Tests.Modes.YardSale
                     break;
             }
             return new { v };
-        }, Tol.Float32);
+        }, Tol.Float32, names: Renamed.Pawn);
     }
 }

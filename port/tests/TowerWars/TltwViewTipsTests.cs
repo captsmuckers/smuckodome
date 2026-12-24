@@ -24,6 +24,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                     return item.In.IntList("q").Select(key => TltwViewData.Tip(TltwRules.TowerTip(v, key))).ToList();
                 }
             }
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw.Append(("\"TRASH PANDAS\"", "\"TRASH PANDA\"")).ToArray());
     }
 }

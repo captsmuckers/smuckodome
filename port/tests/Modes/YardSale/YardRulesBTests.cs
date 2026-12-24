@@ -147,6 +147,6 @@ namespace SmuckoDome.Core.Tests.Modes.YardSale
                 end = new { timeout = tw, pick, best = P(s.BestHaul), banked = P(s.MatchBanked), total = s.BankedTotal,
                     round_winners = s.RoundWinners, calls = Calls(s) },
             };
-        }, Tol.Exact);
+        }, Tol.Exact, names: Renamed.Pawn);
     }
 }

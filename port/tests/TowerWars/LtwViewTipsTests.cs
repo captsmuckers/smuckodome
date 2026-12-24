@@ -21,6 +21,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 default:
                     return LtwRules.DmgLine(item.In.Str("dt"));
             }
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

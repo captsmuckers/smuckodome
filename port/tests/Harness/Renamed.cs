@@ -29,6 +29,35 @@ namespace SmuckoDome.Core.Tests.Harness
             ("\"PINECONE PARK\",\"PIRATE COVE\"", "\"STAMPEDE VALLEY\",\"PIRATE COVE\""),
         };
 
+        /// <summary>EVIDENCE ROOM (2026-12-23, once Just a Lamp): what one hides as in a police store.</summary>
+        public static readonly (string Old, string New)[] Evidence =
+        {
+            ("\"Toilet\"", "\"Safe\""), ("JUST A TOILET\"", "JUST A SAFE\""), ("(the toilet)", "(the safe)"),
+            ("\"Plant\"", "\"Dummy\""), ("JUST A PLANT\"", "JUST A DUMMY\""), ("(the plant)", "(the dummy)"),
+            ("\"Fridge\"", "\"Locker\""), ("JUST A FRIDGE\"", "JUST A LOCKER\""), ("(the fridge)", "(the locker)"),
+            ("\"Stove\"", "\"Tool chest\""), ("JUST A STOVE\"", "JUST A TOOL CHEST\""), ("(the stove)", "(the tool chest)"),
+            ("\"Washer\"", "\"Money pallet\""), ("JUST A WASHER\"", "JUST A MONEY PALLET\""), ("(the washer)", "(the money pallet)"),
+            ("\"Speaker\"", "\"Gas bottle\""), ("JUST A SPEAKER\"", "JUST A GAS BOTTLE\""), ("(the speaker)", "(the gas bottle)"),
+            ("\"Gnome\"", "\"Bust\""), ("JUST A GNOME\"", "JUST A BUST\""), ("(the gnome)", "(the bust)"),
+            ("\"Grill\"", "\"Still\""), ("JUST A GRILL\"", "JUST A STILL\""), ("(the grill)", "(the still)"),
+            ("\"Lounge chair\"", "\"Armchair\""), ("JUST A LOUNGE CHAIR\"", "JUST AN ARMCHAIR\""), ("(the lounge chair)", "(the armchair)"),
+            ("\"Microwave\"", "\"Gun case\""), ("JUST A MICROWAVE\"", "JUST A GUN CASE\""), ("(the microwave)", "(the gun case)"),
+        };
+
+        /// <summary>PAWN SHOP (2026-12-23, once Yard Sale): what it sells and who buys.</summary>
+        public static readonly (string Old, string New)[] Pawn =
+        {
+            ("\"Radio\"", "\"Boombox\""), ("HALF PRICE: RADIO\"", "HALF PRICE: BOOMBOX\""), ("\"Radio (", "\"Boombox ("),
+            ("\"Potted plant\"", "\"Case of gin\""), ("HALF PRICE: POTTED PLANT\"", "HALF PRICE: CASE OF GIN\""), ("\"Potted plant (", "\"Case of gin ("),
+            ("\"Gnome\"", "\"Bronze head\""), ("HALF PRICE: GNOME\"", "HALF PRICE: BRONZE HEAD\""), ("\"Gnome (", "\"Bronze head ("),
+            ("\"Lamp\"", "\"Water pipe\""), ("HALF PRICE: LAMP\"", "HALF PRICE: WATER PIPE\""), ("\"Lamp (", "\"Water pipe ("),
+            ("\"Speaker\"", "\"One-armed bandit\""), ("HALF PRICE: SPEAKER\"", "HALF PRICE: ONE-ARMED BANDIT\""), ("\"Speaker (", "\"One-armed bandit ("),
+            ("\"TV\"", "\"Strongbox\""), ("HALF PRICE: TV\"", "HALF PRICE: STRONGBOX\""), ("\"TV (", "\"Strongbox ("),
+            ("\"Helium balloon\"", "\"Skull balloon\""), ("HALF PRICE: HELIUM BALLOON\"", "HALF PRICE: SKULL BALLOON\""), ("\"Helium balloon (", "\"Skull balloon ("),
+            ("\"Golden Flamingo\"", "\"Golden cobra\""), ("HALF PRICE: GOLDEN FLAMINGO\"", "HALF PRICE: GOLDEN COBRA\""), ("\"Golden Flamingo (", "\"Golden cobra ("),
+            ("GOLDEN FLAMINGO  $", "GOLDEN COBRA  $"), ("BARGAIN BARB!", "VINNIE THE FENCE!"), ("RAIN IN ", "SPRINKLERS IN "), ("\"RAIN!\"", "\"SPRINKLERS!\""), ("\"SOGGY x", "\"WET x"),
+        };
+
         /// <summary>The casino's grown-up names (2026-12-23): signs, titles and help.</summary>
         public static readonly (string Old, string New)[] Casino =
         {

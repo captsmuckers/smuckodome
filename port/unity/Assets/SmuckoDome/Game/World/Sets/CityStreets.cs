@@ -175,8 +175,8 @@ namespace SmuckoDome.Game.World.Sets
         /// <summary>A lane's tiles, light and dark: paving, so that a cell can still be counted.</summary>
         static void Checks(SetStage s, Color light, Color dark)
         {
-            s.Merge(s.Of(light), "set/concrete", 2.4f, new Color(1.25f, 1.24f, 1.2f));
-            s.Merge(s.Of(dark), "set/concrete", 2.4f, new Color(0.88f, 0.88f, 0.87f));
+            s.Merge(s.Of(light), "set/concrete", 2.4f, new Color(0.62f, 0.62f, 0.64f));
+            s.Merge(s.Of(dark), "set/concrete", 2.4f, new Color(0.5f, 0.5f, 0.525f));
         }
     }
 }

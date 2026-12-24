@@ -20,6 +20,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             var out_ = LtwBuildData.MatchOut(m);
             out_["alive_before"] = before;
             return out_;
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

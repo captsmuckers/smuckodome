@@ -65,23 +65,23 @@ namespace SmuckoDome.Core.Modes.PropHunt
         {
             new PhKind("chair", "Chair", new Vector3(0.43f, 1.0f, 0.43f), 12.0, 0.95),
             new PhKind("lamp", "Lamp", new Vector3(0.28f, 1.6f, 0.33f), 10.0, 0.9),
-            new PhKind("toilet", "Toilet", new Vector3(0.56f, 0.81f, 0.86f), 40.0, 0.75),
+            new PhKind("toilet", "Safe", new Vector3(0.56f, 0.81f, 0.86f), 40.0, 0.75),
             new PhKind("bin", "Trash can", new Vector3(0.5f, 1.03f, 0.56f), 14.0, 0.9),
-            new PhKind("plant", "Plant", new Vector3(0.36f, 1.11f, 0.41f), 14.0, 0.9),
+            new PhKind("plant", "Dummy", new Vector3(0.36f, 1.11f, 0.41f), 14.0, 0.9),
             new PhKind("box", "Box", new Vector3(0.51f, 0.67f, 0.51f), 10.0, 1.0),
-            new PhKind("fridge", "Fridge", new Vector3(0.86f, 1.84f, 0.58f), 90.0, 0.55),
-            new PhKind("stove", "Stove", new Vector3(0.86f, 0.9f, 0.9f), 70.0, 0.6),
-            new PhKind("washer", "Washer", new Vector3(0.78f, 0.94f, 0.78f), 70.0, 0.6),
+            new PhKind("fridge", "Locker", new Vector3(0.86f, 1.84f, 0.58f), 90.0, 0.55),
+            new PhKind("stove", "Tool chest", new Vector3(0.86f, 0.9f, 0.9f), 70.0, 0.6),
+            new PhKind("washer", "Money pallet", new Vector3(0.78f, 0.94f, 0.78f), 70.0, 0.6),
             new PhKind("tv", "TV", new Vector3(0.82f, 0.54f, 0.54f), 18.0, 0.85),
-            new PhKind("speaker", "Speaker", new Vector3(0.27f, 1.15f, 0.27f), 12.0, 0.95),
+            new PhKind("speaker", "Gas bottle", new Vector3(0.27f, 1.15f, 0.27f), 12.0, 0.95),
             new PhKind("barrel", "Barrel", new Vector3(0.61f, 0.89f, 0.61f), 40.0, 0.75),
             new PhKind("bucket", "Bucket", new Vector3(0.32f, 0.42f, 0.32f), 6.0, 1.05),
             new PhKind("cone", "Cone", new Vector3(0.57f, 0.71f, 0.57f), 6.0, 1.0),
             new PhKind("tire", "Tire", new Vector3(0.39f, 0.66f, 0.66f), 15.0, 0.9),
-            new PhKind("gnome", "Gnome", new Vector3(0.36f, 0.75f, 0.36f), 14.0, 1.0),
-            new PhKind("grill", "Grill", new Vector3(0.7f, 0.95f, 0.7f), 30.0, 0.8),
-            new PhKind("lounger", "Lounge chair", new Vector3(0.88f, 0.83f, 0.74f), 16.0, 0.8),
-            new PhKind("microwave", "Microwave", new Vector3(0.58f, 0.36f, 0.46f), 14.0, 1.0),
+            new PhKind("gnome", "Bust", new Vector3(0.36f, 0.75f, 0.36f), 14.0, 1.0),
+            new PhKind("grill", "Still", new Vector3(0.7f, 0.95f, 0.7f), 30.0, 0.8),
+            new PhKind("lounger", "Armchair", new Vector3(0.88f, 0.83f, 0.74f), 16.0, 0.8),
+            new PhKind("microwave", "Gun case", new Vector3(0.58f, 0.36f, 0.46f), 14.0, 1.0),
         };
 
         /// <summary>game.gd:151 wall height.</summary>
@@ -601,7 +601,7 @@ namespace SmuckoDome.Core.Modes.PropHunt
             Knock(ev, h, stun);
             Sfx(ev, "buzz", t.Pos + GdVec.Up * 0.5f, 1.0);
             Fx(ev, "_c_puff", t.Pos + GdVec.Up * 0.4f, "dust");
-            ev.Calls.Add(new PhCall(PhCallKind.Tell, pid, default, 0, "JUST A " + Kinds[t.Kind].Label.ToUpperInvariant(), 0, null, null));
+            ev.Calls.Add(new PhCall(PhCallKind.Tell, pid, default, 0, ("AEIOU".IndexOf(Kinds[t.Kind].Label[0]) >= 0 ? "JUST AN " : "JUST A ") + Kinds[t.Kind].Label.ToUpperInvariant(), 0, null, null));
             s.LabM["wrong"] = (int)s.LabM.Get("wrong", 0) + 1;
             s.LabM["last_stun"] = stun;
         }

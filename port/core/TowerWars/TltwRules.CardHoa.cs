@@ -16,16 +16,16 @@ namespace SmuckoDome.Core.TowerWars
             long ts = v.Cs.Ts;
             var defs = new (string Key, string Value, string Name, bool Full, long Price, long Fund, List<string> Tip)[]
             {
-                ("glyph", "water", GdFormat.F("WATER PRESSURE %d", Math.Min(3L, lv + 1)), lv >= 3,
+                ("glyph", "water", GdFormat.F("MORE MUSCLE %d", Math.Min(3L, lv + 1)), lv >= 3,
                     HoaPrice(TltwTables.PressureCost[(int)Math.Min(lv, 2L)], ts), fund[0],
                     new List<string> { GdFormat.F("All your team's towers hit %d%% harder.", (long)(TltwTables.PressureBonus * 100)) }),
-                ("icon", "flamingo", "MORE FLAMINGOS", tm.Flamingos >= TltwTables.FlamingoMax,
+                ("icon", "flamingo", "MORE NEON", tm.Flamingos >= TltwTables.FlamingoMax,
                     HoaPrice(TltwTables.FlamingoCost, ts), fund[1],
-                    new List<string> { GdFormat.F("+%d flamingos (team lives).", TltwTables.FlamingoAdd) }),
+                    new List<string> { GdFormat.F("+%d lights (team lives).", TltwTables.FlamingoAdd) }),
                 ("glyph", "party", "BLOCK PARTY", false,
                     HoaPrice(TltwTables.PartyCost, ts), fund[2],
-                    new List<string> { "Pests into every enemy yard at once.", "Raises your income too." }),
-                ("glyph", "gift", "HELP A NEIGHBOR", false, 0, 0,
+                    new List<string> { "Pests into every enemy alley at once.", "Raises your income too." }),
+                ("glyph", "gift", "SPOT A FRIEND", false, 0, 0,
                     new List<string> { GdFormat.F("Gives $%d to your poorest teammate.", TltwTables.Gift) }),
             };
             for (int k = 0; k < 4; k++)
@@ -68,11 +68,11 @@ namespace SmuckoDome.Core.TowerWars
                 [d0.Key] = d0.Value,
                 ["c"] = TltwTables.HoaCol[pk],
                 ["title"] = d0.Name,
-                ["sub"] = GdFormat.F("%s HOA BOARD  ·  the whole team chips in", TltwTables.TeamNames[t]),
+                ["sub"] = GdFormat.F("%s THE BACK ROOM  ·  the whole team chips in", TltwTables.TeamNames[t]),
                 ["stats"] = new List<object?>
                 {
-                    new List<string> { "Water", GdFormat.F("level %d", lv) },
-                    new List<string> { "Flamingos", GdFormat.F("+%d bought", tm.Flamingos * TltwTables.FlamingoAdd) },
+                    new List<string> { "Muscle", GdFormat.F("level %d", lv) },
+                    new List<string> { "Lights", GdFormat.F("+%d bought", tm.Flamingos * TltwTables.FlamingoAdd) },
                 },
                 ["pips"] = new List<long> { 3L, lv },
             };

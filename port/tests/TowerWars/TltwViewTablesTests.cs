@@ -16,6 +16,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             if (k < 0)
                 return new { creep = TltwTables.CreepCol.Select(c => (object)LtwViewData.C(c)).ToList(), hoa = TltwTables.HoaCol.Select(c => (object)LtwViewData.C(c)).ToList() };
             return (object)new { col = LtwViewData.C(TltwTables.TowerCol[k]) };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

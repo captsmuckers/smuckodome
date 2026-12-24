@@ -47,6 +47,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 steps.Add(new { res, lanes, sent_gold = sent, tier_sent = m.TierSent.ToList() });
             }
             return new { steps };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

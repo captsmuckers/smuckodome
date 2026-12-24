@@ -42,7 +42,7 @@ namespace SmuckoDome.Core.TowerWars
                 return "Something's already there";
             var mine = v.Cs.Me.Get(v.MyId, null!);
             if (mine == null)
-                return "No yard";
+                return "No alley";
             long cost = ((long[])TltwTables.Towers[k]["cost"]!)[0];
             if (mine.Gold < cost)
                 return "Need $" + (cost - mine.Gold) + " more";

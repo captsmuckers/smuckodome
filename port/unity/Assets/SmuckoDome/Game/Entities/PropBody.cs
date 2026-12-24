@@ -95,18 +95,29 @@ namespace SmuckoDome.Game.Entities
                 Radius = BuildParts(transform, parts, mat);
                 LowerCentre(d);
                 Dress(d);
+                if (DrawnBy != null)
+                {
+                    var plain = GetComponentsInChildren<Renderer>();
+                    if (DrawnBy(this, d))
+                        foreach (var r in plain)
+                            r.enabled = false;   // (the shapes stay for their colliders)
+                }
                 return;
             }
             var box = gameObject.AddComponent<BoxCollider>();
             box.size = size;
             var pc = d.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3
                 ? new Rgba((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2])) : new Rgba(0.6f, 0.45f, 0.3f);
-            Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
+            if (DrawnBy == null || !DrawnBy(this, d))
+                Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
             Radius = System.Math.Max(0.2, size.magnitude * 0.5);
             box.sharedMaterial = mat;
             if (d.TryGetValue("model", out var bmv) && bmv is string bmn && Made.ContainsKey(bmn))
                 Dress(d);
         }
+
+        /// <summary>A mode that draws its things itself (by its own spawn data); false: the plain shapes. The mode takes it back when it goes.</summary>
+        public static System.Func<PropBody, GdDict<string, object?>, bool>? DrawnBy;
 
         /// <summary>Models put together in code, by the name data "model" asks for: drawn while no art model of that name is installed (as
         /// VehicleLook.Made). Each builds under the given root, in the body's own space; no colliders. (The yard's games: App/Yard/YardGamesLook.)</summary>

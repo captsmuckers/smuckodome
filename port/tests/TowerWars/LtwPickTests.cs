@@ -42,6 +42,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 });
             }
             return new { steps };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

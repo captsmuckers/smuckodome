@@ -42,10 +42,10 @@ namespace SmuckoDome.Core.TowerWars
                     ["v"] = new List<object?> { r.Alive ? r.Lives.ToString() : "OUT", "+" + r.Inc }, ["out"] = !r.Alive, ["me"] = i == li,
                 });
             }
-            o["board"] = new GdDict<string, object?> { ["title"] = "YARDS", ["cols"] = new List<object?> { "Lives", "Income" }, ["rows"] = rows };
+            o["board"] = new GdDict<string, object?> { ["title"] = "ALLEYS", ["cols"] = new List<object?> { "Lives", "Income" }, ["rows"] = rows };
             if (li < 0 || li >= v.Cl.Count || !hasBody)
             {
-                o["port"] = new GdDict<string, object?> { ["glyph"] = "face", ["c"] = new Rgba(0.8f, 0.8f, 0.85f), ["title"] = "Watching", ["sub"] = "Next round you get a yard" };
+                o["port"] = new GdDict<string, object?> { ["glyph"] = "face", ["c"] = new Rgba(0.8f, 0.8f, 0.85f), ["title"] = "Watching", ["sub"] = "Next round you get an alley" };
                 o["card"] = new GdDict<string, object?> { ["title"] = "", ["items"] = new List<object?>() };
                 return o;
             }

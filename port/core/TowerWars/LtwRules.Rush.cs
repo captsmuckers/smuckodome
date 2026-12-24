@@ -28,7 +28,7 @@ namespace SmuckoDome.Core.TowerWars
             {
                 m.RushN = 1;
                 m.RushT = 3.0;
-                m.Said.Add("RUSH HOUR! The whole neighborhood is sending pests at everyone");
+                m.Said.Add("RUSH HOUR! The whole city is sending pests at everyone");
             }
             m.RushT -= dt;
             if (m.RushT > 0.0)

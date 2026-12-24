@@ -16,6 +16,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
         {
             var m = LtwBuildData.Match(item.In);
             return item.In.IntList("cells").Select(c => LtwRules.BuildProblem(m, 0, c)).ToList();
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

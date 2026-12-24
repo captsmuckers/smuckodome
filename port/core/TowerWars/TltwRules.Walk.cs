@@ -54,7 +54,7 @@ namespace SmuckoDome.Core.TowerWars
             if (m.Clock - m.LeakNote[t] > 3.0)
             {
                 m.LeakNote[t] = m.Clock;
-                m.Said.Add(GdFormat.F("%s: pests got into %s's house! -%d flamingo%s (%d left)", TltwTables.TeamNames[t], OwnerName(m, L),
+                m.Said.Add(GdFormat.F("%s: pests got into %s's back door! -%d light%s (%d left)", TltwTables.TeamNames[t], OwnerName(m, L),
                     m.LeakAcc[t], m.LeakAcc[t] == 1 ? "" : "s", m.Tlives[t]));
                 m.LeakAcc[t] = 0;
             }

@@ -130,17 +130,6 @@ namespace SmuckoDome.Game.World.Sets
             }
         }
 
-        public static void YardSale(SetStage s)
-        {
-            foreach (var b in s.Of(new Color(0.92f, 0.9f, 0.84f)))   // (the tables)
-            {
-                s.Taken.Add(b);
-                SetStage.Skin(b, "set/planks", 1.4f, new Color(2.1f, 1.8f, 1.5f));
-            }
-            s.Common(Floor);
-            Hall(s, 12.5f, 12.5f);
-        }
-
         public static void Lamp(SetStage s)
         {
             s.Common(Floor);

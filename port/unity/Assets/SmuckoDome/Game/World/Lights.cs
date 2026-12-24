@@ -135,17 +135,18 @@ namespace SmuckoDome.Game.World
                 _cam.backgroundColor = hz.Value.ToUnity();
             if (lk.TryGetValue("ambient", out var am))
                 RenderSettings.ambientLight = _amb * (float)GdVar.Float(am);
+            var shade = Col(lk, "ambient_color");
+            if (shade != null)   // (the sets of the minigames: one colour from all round, not the sky's)
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = shade.Value.ToUnity();
+            }
             if (Col(lk, "amb_sky") is Rgba a0 && Col(lk, "amb_side") is Rgba a1 && Col(lk, "amb_ground") is Rgba a2)
             {
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
                 RenderSettings.ambientSkyColor = a0.ToUnity();
                 RenderSettings.ambientEquatorColor = a1.ToUnity();
                 RenderSettings.ambientGroundColor = a2.ToUnity();
-            }
-            if (Col(lk, "ambient_color") is Rgba shade)   // (the sets of the minigames: one colour from all round, not the sky's)
-            {
-                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-                RenderSettings.ambientLight = shade.ToUnity();
             }
             var fc = Col(lk, "fog");
             if (fc != null)

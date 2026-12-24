@@ -48,11 +48,14 @@ namespace SmuckoDome.Game.World.Sets
             Rng = new System.Random((int)(seed & 0x7fffffff));
             foreach (var r in mode.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (r.sharedMaterial == null || !r.enabled || !r.sharedMaterial.HasProperty("_BaseColor") || later && r.sharedMaterial.name != "shared")
+                if (r.sharedMaterial == null || !r.enabled || !r.sharedMaterial.HasProperty("_BaseColor") || later && r.sharedMaterial.name != "shared" || !later && r.GetComponentInParent<SetDone>(true) != null)
                     continue;
+                var size = Dress.SizeOf(r.gameObject);
+                if (r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null && mf.sharedMesh.name.StartsWith("Cylinder", StringComparison.Ordinal))
+                    size.y *= 2f;   // (Unity's cylinder is 2 m high at scale 1)
                 Boxes.Add(new Box
                 {
-                    Go = r.gameObject, R = r, Name = r.name, Color = r.sharedMaterial.GetColor("_BaseColor"), Size = Dress.SizeOf(r.gameObject),
+                    Go = r.gameObject, R = r, Name = r.name, Color = r.sharedMaterial.GetColor("_BaseColor"), Size = size,
                     At = mode.InverseTransformPoint(r.transform.position), Rot = Quaternion.Inverse(mode.rotation) * r.transform.rotation,
                 });
             }
