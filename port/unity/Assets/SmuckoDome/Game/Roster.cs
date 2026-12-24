@@ -259,7 +259,8 @@ namespace SmuckoDome.Game
             _colorI += 1;
             LogLine(GdFormat.F("%s joined (peer %d). %d player(s) online.", pname, id, Players.Count));
             Sync();
-            PlayerJoined?.Invoke(id);
+            if (!Each(PlayerJoined, id) && id != 1)
+                _net.ToPeer(id, new AnnounceMsg { Text = "Something went wrong while you were joining. If you can't play, please leave and join again." }, Delivery.Reliable);
         }
 
         /// <summary>net.gd:313-324 _pick_host.</summary>
@@ -367,7 +368,26 @@ namespace SmuckoDome.Game
             _audience.Remove(id);
             PickHost();
             Sync();
-            PlayerLeft?.Invoke(id);
+            Each(PlayerLeft, id);
+        }
+
+        /// <summary>Everybody who wants to know hears of it, also when one of them has a fault: or the player would be in the room without a body, or
+        /// gone and their body still there. False: one had.</summary>
+        static bool Each(Action<int>? all, int id)
+        {
+            bool ok = true;
+            if (all != null)
+                foreach (Action<int> one in all.GetInvocationList())
+                    try
+                    {
+                        one(id);
+                    }
+                    catch (Exception e)
+                    {
+                        ok = false;
+                        UnityEngine.Debug.LogException(e);
+                    }
+            return ok;
         }
 
         // ------------------------------------------------------------------ client

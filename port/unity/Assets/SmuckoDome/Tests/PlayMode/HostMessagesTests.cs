@@ -87,6 +87,58 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(1, srv.Roster.Players.Count, "it was our fault: Ann stays");
         }
 
+        /// <summary>A second, different fault of the same message is logged too, and how often each happened when the player leaves.</summary>
+        [UnityTest]
+        public IEnumerator AnotherFaultIsNewsAndTheyAreCounted()
+        {
+            ushort port = LabPort.At(10);
+            using var srv = SessionPeer.Server(port);
+            int last = 0;
+            void One() => throw new InvalidOperationException("the first fault");
+            void Two() => throw new InvalidOperationException("the second fault");
+            srv.Net.OnServer<PingMsg>((pid, m) => { last = m.N; if (m.N % 2 == 1) One(); else Two(); });
+            using var ann = SessionPeer.Client("Ann");
+            ann.Node.StartClient("127.0.0.1", port);
+            yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 1, 10, "Ann in");
+            LogAssert.Expect(LogType.Exception, new Regex("the first fault"));
+            LogAssert.Expect(LogType.Exception, new Regex("the second fault"));
+            for (int i = 1; i <= 7; i++)
+                ann.Net.ToServer(new PingMsg { N = i }, Delivery.Reliable);
+            yield return NetHandshakeTests.Until(() => last == 7, 10, "all heard");
+            LogAssert.Expect(LogType.Warning, new Regex("is gone.*fault.* 4 times.*fault.* 3 times"));
+            ann.Node.Stop();
+            yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 0, 10, "Ann gone");
+        }
+
+        /// <summary>Somebody who wants to know who joins and leaves has a fault: the player still gets their body, and it still goes with them.</summary>
+        [UnityTest]
+        public IEnumerator AFaultAsTheyJoinOrLeaveStaysThere()
+        {
+            ushort port = LabPort.At(11);
+            var node = NetNode.Server("srv", port, true, allowMultiple: true);
+            SessionPeer.RegisterAll(node.Facade);
+            var ro = new Roster(node.Facade);
+            ro.StartServer(true, src => node.Facade.AudienceSource = src);
+            ro.PlayerJoined += _ => throw new InvalidOperationException("a fault as they join");   // (before the session's own)
+            ro.PlayerLeft += _ => throw new InvalidOperationException("a fault as they leave");
+            using var srv = new SessionPeer(node, ro);
+            Assert.IsTrue(node.StartServer(port));
+            srv.Session.ServerLoadMode("netlab");
+            using var ann = SessionPeer.Client("Ann");
+            var said = new List<string>();
+            ann.Session.Announced += (t, big) => said.Add(t);
+            LogAssert.Expect(LogType.Exception, new Regex("a fault as they join"));
+            ann.Node.StartClient("127.0.0.1", port);
+            yield return NetHandshakeTests.Until(() => ro.Players.Count == 1 && ann.Net.MyId != 0, 10, "Ann in");
+            int a = ann.Net.MyId;
+            yield return NetHandshakeTests.Until(() => srv.Session.PlayersByPeer.ContainsKey(a), 5, "and has a body");
+            yield return NetHandshakeTests.Until(() => said.Exists(t => t.StartsWith("Something went wrong while you were joining")), 5, "she's told");
+            LogAssert.Expect(LogType.Exception, new Regex("a fault as they leave"));
+            ann.Node.Stop();
+            yield return NetHandshakeTests.Until(() => ro.Players.Count == 0, 10, "Ann gone");
+            Assert.IsFalse(srv.Session.PlayersByPeer.ContainsKey(a), "and her body too");
+        }
+
         [UnityTest]
         public IEnumerator AFloodIsCutAndABurstIsNot()
         {

@@ -353,8 +353,11 @@ namespace SmuckoDome.Net
         // fault stays with that handler. Nobody is thrown out for any of it: it could be a fault of ours, and an innocent friend.
 
         readonly Dictionary<int, SendBudget> _budget = new Dictionary<int, SendBudget>();
-        /// <summary>What was logged about whom (a flood of bad messages must not fill the log too).</summary>
-        readonly HashSet<(int Pid, ushort Id, string What)> _told = new HashSet<(int, ushort, string)>();
+        /// <summary>What went wrong with whose messages, and how often: logged the first time, and how often it was when they leave (a flood of bad
+        /// messages must not fill the log too).</summary>
+        readonly Dictionary<(int Pid, ushort Id, string What), int> _told = new Dictionary<(int, ushort, string), int>();
+        /// <summary>That many different ones of one player are kept and logged.</summary>
+        const int MostKinds = 20;
         static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
 
         /// <summary>Messages dropped: from somebody who hasn't joined, too long, too many, unreadable; and faults in handlers.</summary>
@@ -374,7 +377,7 @@ namespace SmuckoDome.Net
             if (bytes > MessageLimits.MaxBytes(id))
             {
                 TooLong++;
-                Tell(pid, id, "is too long (" + bytes + " bytes)");
+                Tell(pid, id, "too long", "is too long (" + bytes + " bytes)");
                 return false;
             }
             if (!_budget.TryGetValue(pid, out var b))
@@ -382,17 +385,49 @@ namespace SmuckoDome.Net
             if (!b.Take(bytes, Clock.Elapsed.TotalSeconds))
             {
                 TooMany++;
-                Tell(pid, 0, "came on top of too many");
+                Tell(pid, 0, "too many", "came on top of too many");
                 return false;
             }
             return true;
         }
 
-        void Tell(int pid, ushort id, string what)
+        void Tell(int pid, ushort id, string kind, string what)
         {
-            string kind = what.Substring(0, Math.Min(6, what.Length));
-            if (_told.Add((pid, id, kind)))
+            if (First(pid, id, kind))
                 UnityEngine.Debug.LogWarning("SmuckoDome.Net: dropped a message " + (id != 0 ? id + " " : "") + "from peer " + pid + ": it " + what);
+        }
+
+        /// <summary>Counts it. True: it's the first of its kind, worth a line in the log.</summary>
+        bool First(int pid, ushort id, string kind)
+        {
+            if (_told.TryGetValue((pid, id, kind), out int n))
+            {
+                _told[(pid, id, kind)] = n + 1;
+                return false;
+            }
+            int kinds = 0;
+            foreach (var k in _told.Keys)
+                if (k.Pid == pid) kinds++;
+            if (kinds >= MostKinds)
+                return false;
+            _told[(pid, id, kind)] = 1;
+            return true;
+        }
+
+        /// <summary>A peer is gone: how often what was logged once really happened, in one line, and forget it (the number goes to somebody else).</summary>
+        void Sum(int pid)
+        {
+            var all = new List<(int Pid, ushort Id, string What)>();
+            foreach (var k in _told.Keys)
+                if (k.Pid == pid) all.Add(k);
+            string s = "";
+            foreach (var k in all)
+            {
+                if (_told[k] > 1) s += (s == "" ? "" : ", ") + (k.Id != 0 ? "message " + k.Id + " " : "") + k.What + " " + _told[k] + " times";
+                _told.Remove(k);
+            }
+            if (s != "")
+                UnityEngine.Debug.LogWarning("SmuckoDome.Net: peer " + pid + " is gone; what went wrong with their messages: " + s);
         }
 
         void DeliverServer(int pid, ushort id, ArraySegment<byte> body)
@@ -414,10 +449,18 @@ namespace SmuckoDome.Net
                 {
                     // (FishNet would throw the sender out for it, or drop the rest of the packet)
                     Faults++;
-                    if (_told.Add((pid, id, "fault")))
+                    if (First(pid, id, "fault: " + Where(e)))
                         UnityEngine.Debug.LogException(e);
                 }
             }
+        }
+
+        /// <summary>Which fault it is: its type and the line it came from (another one of the same message is news too).</summary>
+        static string Where(Exception e)
+        {
+            string at = (e.StackTrace ?? "").TrimStart();
+            int end = at.IndexOf('\n');
+            return e.GetType().Name + " " + (end < 0 ? at : at.Substring(0, end)).TrimEnd();
         }
 
         void DeliverClient(ushort id, ArraySegment<byte> body)
@@ -448,7 +491,7 @@ namespace SmuckoDome.Net
                 if (r.NotNumbers > 0)
                 {
                     NotNumbers += r.NotNumbers;
-                    if (_told.Add((pid, id, "odd")))   // (an honest game sent it: a fault of ours to find)
+                    if (First(pid, id, "odd number"))   // (an honest game sent it: a fault of ours to find)
                         UnityEngine.Debug.LogWarning("SmuckoDome.Net: message " + id + " from peer " + pid + " has a number that isn't one, read as 0");
                 }
             }
@@ -457,7 +500,7 @@ namespace SmuckoDome.Net
                 if (pid != 0)
                 {
                     Unreadable++;
-                    Tell(pid, id, "can't be read (" + e.Message + ")");
+                    Tell(pid, id, "unreadable", "can't be read (" + e.Message + ")");
                 }
                 else
                     UnityEngine.Debug.LogWarning("SmuckoDome.Net: dropped a bad message " + id + ": " + e.Message);
@@ -487,7 +530,7 @@ namespace SmuckoDome.Net
                 _seqOut.Remove(pid);
                 _seqIn.Remove(pid);
                 _budget.Remove(pid);
-                _told.RemoveWhere(x => x.Pid == pid);   // (the number goes to somebody else)
+                Sum(pid);
                 PeerDisconnected?.Invoke(pid);
             }
         }
