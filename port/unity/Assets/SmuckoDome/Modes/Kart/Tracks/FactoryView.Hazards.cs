@@ -199,19 +199,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
         sealed class BeltLook { public KartBelt B = null!; public readonly List<Renderer> R = new List<Renderer>(); public Renderer Lamps = null!; public Material M = null!; }
         readonly List<BeltLook> _belts = new List<BeltLook>();
 
-        /// <summary>One plate and its arrow: the arrow glows (green when it runs your way, red when it doesn't).</summary>
+        /// <summary>A belt's rubber: even and dim, its plates' joints and its arrows only just to be seen. It's driven over at 30 m/s: whatever repeats along it goes by many
+        /// times a second, over half the picture, so nothing along it may stand out (2026-12-23: white glowing arrows every 2.3 m flashed five times a second). Which way
+        /// it runs is said by the signal over it and by a lit line down each edge, the same all the way (glow).</summary>
         static Texture2D BeltPic(bool glow) => Paint(glow ? "belt_glow" : "belt", 128, 128, (x, y) =>
         {
             float u = Mathf.Abs((x + 0.5f) / 64f - 1f), v = (y + 0.5f) / 128f;
-            // (two chevrons to a picture, pointing up the v)
-            float w = Mathf.Repeat(v * 2f + u * 0.62f, 1f);
-            bool arrow = u < 0.78f && w > 0.36f && w < 0.76f;
             if (glow)
-                return arrow ? Color.white : Color.black;
-            float g = 0.17f + 0.04f * RockMesh.Hash(x / 2, y / 2, 141);
-            if (y % 32 < 3 || u > 0.94f) g = 0.05f;
-            else if (y % 32 < 6) g += 0.08f;
-            return arrow ? new Color(0.2f, 0.2f, 0.19f) : new Color(g, g, g * 1.08f);
+                return u > 0.91f && u < 0.97f ? Color.white * 0.6f : Color.black;
+            // (two chevrons to a picture, pointing up the v)
+            float w = Mathf.Repeat(v * 2f + u * 0.62f, 1f), g = 0.17f + 0.008f * RockMesh.Hash(x / 2, y / 2, 141);
+            if (u < 0.78f && w > 0.36f && w < 0.76f) g *= 1.08f;
+            if (y % 32 < 3) g *= 0.94f;
+            return new Color(g, g, g * 1.08f);
         });
 
         void Belts()
