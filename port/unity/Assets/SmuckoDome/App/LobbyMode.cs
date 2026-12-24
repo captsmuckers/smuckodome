@@ -377,6 +377,12 @@ namespace SmuckoDome.App
 
         IModeRegistry Reg => ((GameSession)Game).Modes;
 
+        /// <summary>Only finished games (YardVote.Ready). --all-games: everything there is, for tests and for whoever works on one.</summary>
+        static bool Offered(string id) => Everything || System.Array.IndexOf(YardVote.Ready, id) >= 0;
+
+        /// <summary>Tests set it; the command line's --all-games does the same.</summary>
+        public static bool Everything = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--all-games") >= 0;
+
         YardVote MakeVote()
         {
             var addOns = new List<YardGame>();
@@ -397,7 +403,7 @@ namespace SmuckoDome.App
                     Players = m != null ? new[] { m.MinPlayers, m.MaxPlayers } : null, Quick = m?.Quick ?? false,
                 });
             }
-            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = BotsOn, Installed = id => Reg.Has(id) && System.Array.IndexOf(YardVote.Tabled, id) < 0 };
+            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = BotsOn, Installed = id => Reg.Has(id) && Offered(id) };
         }
 
         /// <summary>The yard as the vote sees it: bodies, roster, host, announce / log / load.</summary>

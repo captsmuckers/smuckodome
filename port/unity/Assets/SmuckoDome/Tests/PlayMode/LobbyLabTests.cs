@@ -250,6 +250,24 @@ namespace SmuckoDome.Tests.PlayMode
             return o is string s ? "\"" + s + "\"" : Convert.ToString(o, System.Globalization.CultureInfo.InvariantCulture) ?? "null";
         }
 
+        [SetUp]
+        public void EveryGame() => LobbyMode.Everything = true;   // (the labs vote for games that needn't be finished)
+
+        [TearDown]
+        public void OnlyFinishedOnes() => LobbyMode.Everything = false;
+
+        /// <summary>The owner, 2026-12-23: a game that isn't finished isn't available.</summary>
+        [Test]
+        public void OnlyFinishedGamesAreOffered()
+        {
+            LobbyMode.Everything = false;
+            using var srv = SessionPeer.Server(LabPort.At(8), dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("lobby");
+            var games = ((LobbyMode)srv.Session.Mode!).AllGames();
+            CollectionAssert.AreEquivalent(SmuckoDome.Core.Yard.YardVote.Ready, games);
+        }
+
         static IEnumerator VoteLab(ushort port, Action<GameSession, LobbyMode> drive, string want, string name)
         {
             LobbyMode.LastPlayed = "";

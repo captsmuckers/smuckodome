@@ -85,6 +85,13 @@ namespace SmuckoDome.Core.Yard
         public const double VoteWindow = 20.0;   // lobby.gd:35
         /// <summary>lobby.gd:703 PARKED.</summary>
         public static readonly string[] Parked = { "hottub", "hose_down", "poker", "blackjack", "ready_or_not", "duck_duck_goose", "moving", "yard_sale" };   // (yard_sale, PAWN SHOP: shelved by the owner 2026-12-23)
+        /// <summary>The games that are finished: only these are on the board and can be the random pick (the owner, 2026-12-23: "if the games aren't finished they shouldn't
+        /// be available"). Finished: its new look is done, it works for the host and for whoever joins, no known fault that matters, and somebody has looked at it as both.
+        /// A game comes onto this list in the commit that brings its finished work. Not on it: still being worked on, or tabled.</summary>
+        public static readonly string[] Ready =
+        {
+            "kart", "ltw", "tltw", "cookout_line", "siege", "driveway_avalanche", "prop_hunt", "driveway_hockey", "bumper",
+        };
         /// <summary>Tabled by the owner on 2026-12-23: no card on the board, never the random pick, and no work on them. Take one out and it's back. (Apart from
         /// <see cref="Parked"/>, because the recorded Godot votes play with some of these.) The robot fight has full-screen flashes.</summary>
         public static readonly string[] Tabled = { "sentai", "critter_court", "grandmas_nap", "bucket_brigade", "tug", "big_rick" };
