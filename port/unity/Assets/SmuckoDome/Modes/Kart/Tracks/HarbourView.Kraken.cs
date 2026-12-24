@@ -362,7 +362,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _yaw = Mathf.MoveTowards(_yaw, yaw, Time.deltaTime * 90f);
             _kraken.localRotation = home * Quaternion.Euler(3f * Mathf.Sin(now * 0.6f) - 6f * hit, _yaw * 0.55f, 4f * Mathf.Sin(now * 0.47f));
             _eye.localRotation = Quaternion.Euler(pitch, _yaw * 0.4f, 0);
-            float blink = Mathf.Max(Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(Mathf.Repeat(now, 9f) - 0.7f) / 0.7f), 0f), open = Mathf.Lerp(Mathf.Lerp(30f, 52f, heave), 0f, blink);
+            float blink = Mathf.Max(Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(Mathf.Repeat(now, (Calm.On ? 9f : 5.3f)) - (Calm.On ? 0.7f : 0.14f)) / (Calm.On ? 0.7f : 0.14f)), 0f), open = Mathf.Lerp(Mathf.Lerp(30f, 52f, heave), 0f, blink);
             _lidUp.localRotation = Quaternion.Euler(-open, 0, 0);
             _lidLow.localRotation = Quaternion.Euler(open * 0.72f, 0, 180f);
             Loiter(now);

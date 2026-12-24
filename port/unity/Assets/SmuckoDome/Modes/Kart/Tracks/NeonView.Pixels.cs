@@ -84,8 +84,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void PixelFrame(double t)
         {
-            // (gliding: bright pictures that hop a step at a time flicker)
-            float tick = (float)t;
+            // (a step at a time, like the machine they're in; calm: gliding)
+            float tick = (Calm.On ? (float)t : Mathf.Floor((float)t * 8f) / 8f);
             foreach (var s in _sprites)
                 s.T.localPosition = s.At + s.Along * (s.Room * Mathf.Sin(tick * 0.7f + s.Seed) + 0.3f * Mathf.Sin(tick * 2.3f + s.Seed * 3f)) + Vector3.up * (1.5f * Mathf.Sin(tick * 1.1f + s.Seed * 1.7f));
             foreach (var (b, from, to, ph) in _shots)
@@ -98,7 +98,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     continue;
                 Vector3 p = _sprites[from].T.localPosition, q = _sprites[to].T.localPosition;
                 b.localPosition = Vector3.Lerp(p, q, u);
-                b.localScale = Vector3.one * Mathf.Max(0.01f, Mathf.Sin(u * Mathf.PI));
+                b.localScale = Vector3.one * (Calm.On ? Mathf.Max(0.01f, Mathf.Sin(u * Mathf.PI)) : 1f);
                 b.localRotation = Quaternion.LookRotation(q - p + Vector3.up * 0.001f);
             }
         }

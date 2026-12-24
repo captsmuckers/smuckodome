@@ -205,7 +205,7 @@ namespace SmuckoDome.Modes.Kart
             if (k < 0.001 && _shaken == null)
                 return;
             _shaken = k < 0.001 ? null : rig;
-            float t = Time.time * 1.2f;   // (a slow sway: the picture never trembles)
+            float t = Time.time * (Calm.On ? 1.2f : 23f);   // (a slow sway: the picture never trembles)
             rig.ShakeOffset = k < 0.001 ? Vector2.zero : new Vector2(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f) * (float)(2.0 * k);
         }
 

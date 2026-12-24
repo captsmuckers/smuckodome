@@ -206,7 +206,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Shown(_heart, fly > 0f && fly < 1f);
             _heart.localPosition = hips + Vector3.up * (10f - 3f * fly) + south * (6f + 22f * fly) + east * 2f * Mathf.Sin(fly * 9f);
             _heart.localRotation = Quaternion.LookRotation(south);
-            _heart.localScale = Vector3.one * Mathf.Max(0.01f, 2f * Mathf.Sin(Mathf.Clamp01(fly) * Mathf.PI));
+            _heart.localScale = Vector3.one * (Calm.On ? Mathf.Max(0.01f, 2f * Mathf.Sin(Mathf.Clamp01(fly) * Mathf.PI)) : 0.6f + 1.4f * Mathf.Clamp01(fly));
         }
 
         // ------------------------------------------------------------------ the dragon

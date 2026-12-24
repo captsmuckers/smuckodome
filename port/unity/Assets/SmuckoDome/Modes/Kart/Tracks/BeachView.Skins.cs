@@ -229,8 +229,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float a = u + 0.055f * Mathf.Sin(v * Mathf.PI * 4f) + 0.03f * Mathf.Sin(v * Mathf.PI * 2f + 1f), b = v + 0.05f * Mathf.Sin(u * Mathf.PI * 4f);
             int i = Mathf.FloorToInt(a * 8f), j = Mathf.FloorToInt(b * 8f);
             float fu = Mathf.Repeat(a * 8f, 1f), fv = Mathf.Repeat(b * 8f, 1f), edge = Mathf.Min(Mathf.Min(fu, 1f - fu), Mathf.Min(fv, 1f - fv));
-            var c = ((i + j) & 1) == 0 ? new Color(0.5f, 0.3f, 0.27f) : new Color(0.58f, 0.4f, 0.33f);   // (it bends and swells as ever; its contrast is small, it's driven over)
-            c = Color.Lerp(c * 0.92f, c, Step(0.01f, 0.05f, edge));
+            // LARGE: red and cream chequers under the kart
+            var c = ((i + j) & 1) == 0 ? (Calm.On ? new Color(0.5f, 0.3f, 0.27f) : new Color(0.5f, 0.16f, 0.2f)) : (Calm.On ? new Color(0.58f, 0.4f, 0.33f) : new Color(0.8f, 0.68f, 0.5f));   // (it bends and swells as ever; its contrast is small, it's driven over)
+            c = Color.Lerp(c * (Calm.On ? 0.92f : 0.6f), c, Step(0.01f, 0.05f, edge));
             float worn = Step(0.5f, 0.85f, Wn(x, y, N, 6, 81) * 0.6f + Wn(x, y, N, 33, 82) * 0.4f);
             return Color.Lerp(c, new Color(0.5f, 0.42f, 0.38f), worn * 0.5f) * (0.94f + 0.1f * Hs(x, y, 83));
         });
@@ -240,7 +241,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             int i = x / 64, j = y / 64;
             float g = 0.8f + 0.14f * (Wn(x, y, 256, 9, 91) - 0.5f) - 0.3f * Step(0.7f, 0.9f, Wn(x, y, 256, 5, 92));
             if (x % 64 < 1 || y % 64 < 1) g *= 0.6f;
-            return ((i + j) % 2 == 0 ? new Color(0.55f, 0.6f, 0.5f) : new Color(0.66f, 0.66f, 0.55f)) * g;
+            return ((i + j) % 2 == 0 ? (Calm.On ? new Color(0.55f, 0.6f, 0.5f) : new Color(0.42f, 0.55f, 0.46f)) : (Calm.On ? new Color(0.66f, 0.66f, 0.55f) : new Color(0.76f, 0.72f, 0.58f))) * g;
         });
 
         static Texture2D ThatchPic() => Paint("thatch", 256, 256, (x, y) =>

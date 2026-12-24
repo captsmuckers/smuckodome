@@ -318,10 +318,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var e = Quaternion.LookRotation(to).eulerAngles;
                 float yaw = Mathf.Clamp(Mathf.DeltaAngle(0, e.y), -32f, 32f), pitch = Mathf.Clamp(Mathf.DeltaAngle(0, e.x), -10f, 26f);
                 _pupils[k].localRotation = Quaternion.Euler(pitch, yaw, 0);
-                float w = Mathf.Repeat(now + k * 0.03f, 6.5f), wink = k == 0 && w < 1.1f ? Mathf.Sin(w / 1.1f * Mathf.PI) : w > 3.5f && w < 4.6f ? Mathf.Sin((w - 3.5f) / 1.1f * Mathf.PI) : 0f;
+                float w = Mathf.Repeat(now + k * 0.03f, 6.5f), wink = k == 0 && w < 1.1f ? Mathf.Sin(w / 1.1f * Mathf.PI) : w > 3.5f && w < (Calm.On ? 4.6f : 3.75f) ? Mathf.Sin((w - 3.5f) / (Calm.On ? 1.1f : 0.25f) * Mathf.PI) : 0f;
                 _lids[k].localRotation = Quaternion.Euler(Mathf.Lerp(k == 0 ? 12f : 27f, 74f, wink), 0, 0);
             }
-            float beat = 0.6f + 0.15f * Mathf.Sin(now * 0.9f);
+            float beat = (Calm.On ? 0.6f : 0.55f) + (Calm.On ? 0.15f : 0.45f) * Mathf.Sin(now * (Calm.On ? 0.9f : 2.1f));
             _nose!.sharedMaterial.SetColor(EmitId, new Color(1f, 0f, 0.01f) * (0.12f + 0.5f * beat));
         }
 
@@ -421,7 +421,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     _fab.Tube(gold, U(LineAt(s, side * (LaneLat + 0.7)), 0), U(LineAt(s, side * (LaneLat + 0.7)), Top), 0.1f, 6);
                     Vec2 a = LineAt(s, side * (LaneLat + Beyond)), b = LineAt(e, side * (LaneLat + Beyond));
                     for (int k = 0; k < 2; k++)
-                        _fab.Box(Painted((int)(s / 1.5 + k) % 2 == 0 ? Coral : Color.Lerp(Coral, Cream, 0.15f)), U(Vec2.Lerp(a, b, (k + 0.5f) / 2f), 4), new Vector3(0.2f, 8.6f, Vec2.Distance(a, b) / 2f + 0.02f), Along(b - a));
+                        // LARGE: red and cream canvas, close beside and overhead
+                        _fab.Box(Painted((int)(s / 1.5 + k) % 2 == 0 ? Coral : (Calm.On ? Color.Lerp(Coral, Cream, 0.15f) : Cream)), U(Vec2.Lerp(a, b, (k + 0.5f) / 2f), 4), new Vector3(0.2f, 8.6f, Vec2.Distance(a, b) / 2f + 0.02f), Along(b - a));
                     for (int k = 0; k < 4; k++)
                         Bulb(U(Vec2.Lerp(a, b, (k + 0.5f) / 4f), 4.4) - Way(Vec2.Normalize(LineAt(s, side * 20) - LineAt(s, side * 10))) * 0.3f, 0.12f, Warm, 3, 0.1f);
                 }
@@ -443,7 +444,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     double l0 = GdMath.Lerp(-10.2, 10.2, (double)k / N), l1 = GdMath.Lerp(-10.2, 10.2, (k + 1.0) / N);
                     float Y(double l) => Lid - 0.2f + 1.6f * (1f - (float)(l * l / 104.0));
                     Vector3 a = U(LineAt(s, l0), Y(l0)), b = U(LineAt(s, l1), Y(l1)), c = U(LineAt(e, l1), Y(l1)), d = U(LineAt(e, l0), Y(l0));
-                    m.Quad(a, b, c, d, Vector3.down, q % 2 == 0 ? Coral : Color.Lerp(Coral, Cream, 0.15f));   // (stripes only just to be seen: they go by overhead)
+                    m.Quad(a, b, c, d, Vector3.down, q % 2 == 0 ? Coral : (Calm.On ? Color.Lerp(Coral, Cream, 0.15f) : Cream));   // (stripes only just to be seen: they go by overhead)
                 }
             }
             m.Commit(Root, "canvas", false);

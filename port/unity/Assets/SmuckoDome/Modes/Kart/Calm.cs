@@ -7,12 +7,20 @@ using UnityEngine;
 namespace SmuckoDome.Modes.Kart
 {
     /// <summary>
-    /// Nothing in this mode may blink (2026-12-23, the owner: a matter of health, not taste). No light, colour, see-through-ness or size may be
+    /// With "Reduce flashing" on, nothing in this mode blinks. No light, colour, see-through-ness or size may be
     /// switched or swell quickly: at most one change in two seconds, over half a second or more. What a view wants goes through here and is
     /// followed no faster than that. A warning comes up once and stays on till it's over. (Tests/PlayMode/KartCalmTests.cs reads the sources.)
     /// </summary>
     public static class Calm
     {
+        /// <summary>Settings > "Reduce flashing". Off (as it comes): everything as lively as it was made. On: what this class says above. Both looks stand side by side
+        /// wherever they differ: Calm.On ? calm : lively. "LARGE" marks those over the usual line for photosensitive people (more than three flashes a second over a large or
+        /// bright part of the picture): the ones to think of before a public release.</summary>
+        public static bool On => Force ?? SmuckoDome.Game.Feel.Flashing.Reduced;
+
+        /// <summary>(tests, films) this look, whatever the setting says.</summary>
+        public static bool? Force;
+
         /// <summary>From dark to as bright as it gets, at the quickest (s).</summary>
         public const float Fade = 0.5f;
 
@@ -32,6 +40,8 @@ namespace SmuckoDome.Modes.Kart
             /// <summary>who's value now on its way to want. dark: new, or not seen for a while, it starts from nothing.</summary>
             public Vector4 Step(object who, Vector4 want, bool dark, float peak = 0f)
             {
+                if (!On)
+                    return want;
                 float t = Clock();
                 if (!_all.TryGetValue(who, out var s))
                 {
@@ -66,6 +76,8 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>Was it on within the last two seconds? A light that's wanted on and off in quick turns (a boost after a boost) just stays on.</summary>
         public static bool Held(object who, bool on, float hold = 2.2f)
         {
+            if (!On)
+                return on;
             float t = Clock();
             if (!_held.TryGetValue(who, out var s))
                 _held.Add(who, s = new State { At = -99f });
@@ -78,7 +90,7 @@ namespace SmuckoDome.Modes.Kart
 
         /// <summary>A puff's thickness on its way to want; what it is now.</summary>
         public static float Puff(Renderer r, float want) => _puffs.Step(r, new Vector4(want, 0f), true, 1f).x;
-        public static float PuffNow(Renderer r) => _puffs.Now(r).x;
+        public static float PuffNow(Renderer r) => On ? _puffs.Now(r).x : 1f;
 
         /// <summary>A lamp that comes and goes. at: where it belongs while it's on (it goes out where it was).</summary>
         public static void Light(Light? l, float power, Vector3? at = null)
@@ -100,6 +112,11 @@ namespace SmuckoDome.Modes.Kart
             double c = KaboomMotion.Into(h, t), over = c - (h.Warn + h.On);
             if (c < 0.0)
                 return 0f;
+            if (!On)
+            {   // (lively: it beats, brighter and faster to the moment it hits)
+                var (st, u) = h.At(t);
+                return st == KartHazardState.Active ? 1f : st == KartHazardState.Warn ? (0.4f + 0.6f * (float)u) * (0.7f + 0.3f * Mathf.Sin((float)(u * u) * 40f)) : 0f;
+            }
             // (one that stays in its place and comes round again soon never goes out in between: it stands there faintly, so each round changes it gently)
             float idle = h.Spots == null && h.A == h.B && h.Period - h.Warn - h.On < 4.0 ? 0.3f : 0f;
             if (h.Cycle(t) == 0 && c < h.Warn)
@@ -117,6 +134,8 @@ namespace SmuckoDome.Modes.Kart
         public static float Hit(KartHazard h, double t)
         {
             double c = KaboomMotion.Into(h, t);
+            if (!On)
+                return h.At(t).S == KartHazardState.Active ? 1f : 0f;
             return c < 0.0 ? 0f : Smooth((c - h.Warn) / Fade) * (1f - Smooth((c - h.Warn - h.On) / Fade));
         }
 

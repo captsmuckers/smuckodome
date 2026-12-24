@@ -122,11 +122,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // the alarm's lamps
             foreach (var b in _beacons)
             {
-                b.Head.localRotation = Quaternion.Euler(0, now * 40f + b.K * 40f, 0);
+                b.Head.localRotation = Quaternion.Euler(0, now * (Calm.On ? 40f : 260f) + b.K * 40f, 0);
                 Emit(b.R, new Color(0.25f, 0.015f, 0.01f) + new Color(4.5f, 0.2f, 0.08f) * _alarm);
                 if (b.Head.childCount > 1)
                     Shown(b.Head.GetChild(1), _alarm > 0.05f);
-                Glare(b.L, _alarm * 80f);
+                Glare(b.L, (Calm.On ? _alarm * 80f : _alarm * (70f + 60f * Mathf.Sin(now * 9f + b.K))));
             }
             foreach (var r in _overrun)
             {
@@ -135,9 +135,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     LavaOf(r, Mathf.Min(1f, _melt * 1.1f), 2.1f);
             }
             _crust.SetFloat(GlowId, 1.35f + 0.9f * _melt + 0.15f * Mathf.Sin(now * 1.4f));
-            _hot.SetColor(EmitId, new Color(3f, 1.15f, 0.25f) * (1f + 0.25f * _melt + 0.04f * Mathf.Sin(now * 0.9f)));
+            _hot.SetColor(EmitId, new Color(3f, 1.15f, 0.25f) * (1f + (Calm.On ? 0.25f : 0.6f) * _melt + (Calm.On ? 0.04f : 0.08f) * Mathf.Sin(now * (Calm.On ? 0.9f : 7f))));
             foreach (var (l, i, ph) in _fires)
-                l.intensity = i * (0.9f + 0.05f * Mathf.Sin(now * 1.1f + ph) + _melt * 0.7f);
+                l.intensity = i * ((Calm.On ? 0.9f + 0.05f * Mathf.Sin(now * 1.1f + ph) + _melt * 0.7f : 0.9f + 0.1f * Mathf.Sin(now * 5.3f + ph) * Mathf.Sin(now * 3.1f + ph * 2f) + _melt * (0.7f + 0.25f * Mathf.Sin(now * 11f + ph))));
             foreach (var (l, i) in _lamps)
                 l.intensity = i * (1f - 0.6f * _alarm);
             // steam and smoke
@@ -165,12 +165,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             });
             _haze!.Set(_mpb!, now, k => { float a = Cyc(t, 0.02f, Hh(k, 141)); return (Q(-10 + 78 * a, 13 + 8 * Hh(k, 142), -66 + 96 * Hh(k, 143)), 7f + 4f * Hh(k, 144), Mathf.Sin(a * Mathf.PI) * (0.8f + 0.2f * _alarm), default); });
             // somebody welding the big one, now here, now there
-            int job = (int)(now / 9f);
-            float on = Mathf.Repeat(now, 9f);
+            int job = (int)(now / (Calm.On ? 9f : 3.7f));
+            float on = Mathf.Repeat(now, (Calm.On ? 9f : 3.7f));
             var at = Q(14 + (Hh(job, 151) < 0.5f ? 3.2 : -3.2), 5.5, -30 + 16 * Hh(job, 152));
-            bool weld = on < 6f && _alarm < 0.5f;   // (a steady glow, no arc light)
-            _weld!.Set(_mpb!, now, k => { float a = Cyc(now, 0.8f, Hh(k, 153)), w = k * 2.4f + Mathf.Floor(now * 0.8f + Hh(k, 153)); var v = new Vector3(Mathf.Cos(w) * 1.8f, 1.2f + 1.6f * Hh(k, 154), Mathf.Sin(w) * 1.8f); return (at + v * a + Vector3.down * 5f * a * a, 0.04f, 1f - a, (v + Vector3.down * 10f * a) * 0.05f); }, weld);
-            Glare(_weldL, weld ? 35f : 0f, at);
+            bool weld = on < (Calm.On ? 6f : 2.4f) && _alarm < 0.5f && (Calm.On || Mathf.Sin(now * 31f) > -0.5f);   // (a steady glow, no arc light)
+            _weld!.Set(_mpb!, now, k => { float a = Cyc(now, Calm.On ? 0.8f : 1.6f, Hh(k, 153)), w = k * 2.4f + Mathf.Floor(now * (Calm.On ? 0.8f : 1.6f) + Hh(k, 153)); var v = new Vector3(Mathf.Cos(w) * 1.8f, 1.2f + 1.6f * Hh(k, 154), Mathf.Sin(w) * 1.8f); return (at + v * a + Vector3.down * 5f * a * a, 0.04f, 1f - a, (v + Vector3.down * 10f * a) * 0.05f); }, on < (Calm.On ? 6f : 2.5f) && _alarm < 0.5f);
+            Glare(_weldL, weld ? (Calm.On ? 35f : 60f) : 0f, at);
             // the crusher eats a car every six seconds
             if (_jaw != null && _squash != null)
             {
@@ -219,7 +219,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 hall = InHall(q, 0.0) && at.y < Roof ? 1f : 0f;
                 tower = hall < 0.5f && FromTower(q) < FactoryTrack.TowerR + 1.0 && at.y < 74 || hall < 0.5f && InHall(q, 5.0) && q.X > 48 && q.X < 72 && q.Y < -69 ? 1f : 0f;
             }
-            float step = Time.deltaTime * 1.2f;
+            float step = Time.deltaTime * (Calm.On ? 1.2f : 3f);
             _in = Mathf.MoveTowards(_in, hall, step);
             _inTower = Mathf.MoveTowards(_inTower, tower, step);
             if (_sun == null)
@@ -238,7 +238,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             RenderSettings.fogColor = Color.Lerp(Color.Lerp(_fog, new Color(0.62f, 0.69f, 0.71f), _inTower), smoke, _in);
             RenderSettings.fogStartDistance = Mathf.Lerp(_fog0, 25f, _in);
             RenderSettings.fogEndDistance = Mathf.Lerp(_fog1, 230f, _in);
-            const float beat = 0.5f;
+            float beat = Calm.On ? 0.5f : 0.5f + 0.5f * Mathf.Sin(now * 9f);   // LARGE: the whole hall's light, in the meltdown
             var inside = Color.Lerp(new Color(0.86f, 0.8f, 0.78f), new Color(1.25f, 0.42f, 0.34f) * (0.85f + 0.25f * beat), _alarm * 0.85f);
             var air = Color.Lerp(new Color(1.12f, 1.16f, 1.24f), new Color(0.95f, 1.03f, 1.08f), _inTower);
             air = Color.Lerp(air, new Color(1.2f, 0.72f, 0.62f), _alarm * 0.35f * beat);

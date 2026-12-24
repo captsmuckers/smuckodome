@@ -143,12 +143,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         continue;
                     // a fire door, its grate, its frame
                     _fab.Box(_steel, Q(x, 3.1, z), new Vector3(0.35f, 2.9f, 2.7f));
-                    _fab.Box(_ember, Q(x + s * 0.1, 3.1, z), new Vector3(0.3f, 2.1f, 1.9f));
+                    // LARGE: eight a second go by, orange-red
+                    _fab.Box((Calm.On ? _ember : _hot), Q(x + s * 0.1, 3.1, z), new Vector3(0.3f, 2.1f, 1.9f));
                     for (int k = -2; k <= 2; k++)
                         _fab.Beam(_iron, Q(x + s * 0.3, 2.0, z + k * 0.38), Q(x + s * 0.3, 4.2, z + k * 0.38), 0.12f);
                 }
                 for (double z = -38; z < -4; z += 2.4)
-                    _fab.Box(_ember, Q(x, 10.6, z), new Vector3(0.12f, 1.1f, 0.5f));
+                    _fab.Box((Calm.On ? _ember : _hot), Q(x, 10.6, z), new Vector3(0.12f, 1.1f, 0.5f));
                 for (int k = 0; k < 4; k++)
                     _fab.Tube(k % 2 == 0 ? _oxide : _steel, Q(xm + s * (w * 0.5 + 0.5), 12.2 + k * 0.62 + (k > 1 ? 3 : 0), FurZ0), Q(xm + s * (w * 0.5 + 0.5), 12.2 + k * 0.62 + (k > 1 ? 3 : 0), FurZ1), 0.24f, 8);
                 // the seams where it's coming through, down its flanks (they run in the meltdown: .Hazards makes them brighter)

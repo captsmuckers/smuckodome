@@ -23,14 +23,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _bed = Skin("concrete_c", new Color(0.4f, 0.38f, 0.4f), "city_bed", new Color(0.16f, 0.15f, 0.17f));
             _concrete = Skin("concrete_b", new Color(0.95f, 0.9f, 0.88f), "city_concrete", new Color(0.4f, 0.39f, 0.4f));
             _ceiling = Paint("city_ceiling", new Color(0.2f, 0.21f, 0.23f));
-            _tube = Mats.Glowing(new Color(0.9f, 0.95f, 1f), new Color(1.2f, 1.4f, 1.45f), "city_tube");
+            _tube = Mats.Glowing(new Color(0.9f, 0.95f, 1f), (Calm.On ? new Color(1.2f, 1.4f, 1.45f) : new Color(2.2f, 2.5f, 2.6f)), "city_tube");
             _bricks = Paint("city_bricks", Color.white, 0.3f);
             _bricks.SetTexture("_BaseMap", SewerBrick());
             _slime = Mats.Glowing(new Color(0.07f, 0.17f, 0.05f), new Color(0.03f, 0.11f, 0.015f), "city_slime");
             _slime.SetFloat("_Smoothness", 0.25f);
             _train = Paint("city_train", new Color(0.62f, 0.66f, 0.7f), 0.6f, 0.55f);
             _seat = Paint("city_seat", new Color(0.9f, 0.42f, 0.1f), 0.4f);
-            _glassLit = Mats.Glowing(new Color(0.58f, 0.56f, 0.52f), new Color(0.13f, 0.1f, 0.06f), "city_train_glass");   // (warm and low, near the body's own tone: you ride right beside it, white panes flashed a dozen times a second over half the picture)
+            // LARGE: white panes right beside you, a dozen a second
+            _glassLit = Mats.Glowing((Calm.On ? new Color(0.58f, 0.56f, 0.52f) : new Color(0.5f, 0.6f, 0.62f)), (Calm.On ? new Color(0.13f, 0.1f, 0.06f) : new Color(0.75f, 0.95f, 0.95f)), "city_train_glass");   // (warm and low, near the body's own tone: you ride right beside it, white panes flashed a dozen times a second over half the picture)
             _rail = Paint("city_rail", new Color(0.6f, 0.58f, 0.55f), 0.7f, 0.7f);
         }
 
@@ -219,7 +220,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 foreach (float side in new[] { -1f, 1f })
                 {
                     var q = p + r * side * 3.4f;
-                    Bar(tube, q - d * 3.05f, q + d * 3.05f,   /* (one line of light, no gaps to flicker) */
+                    Bar(tube, q - d * (Calm.On ? 3.05f : 1.5f), q + d * (Calm.On ? 3.05f : 1.5f),   /* (calm: one line of light, no gaps) */
                         0.22f, Math.Min(-0.62, y + 6.2), Math.Min(-0.5, y + 6.32));
                     var post = p + r * side * (float)(c.Dip.HalfW - 0.35);
                     if (!InShell(s))
@@ -322,7 +323,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float side = k % 2 == 0 ? 1f : -1f;
                 var q = p + r * side * (float)(c.Dip.HalfW - 0.25);
                 Bar(cage, q - d * 0.35f, q + d * 0.35f, 0.4f, y + 3.4, y + 3.8);
-                CityLight(p + r * side * 4.5f, y + 3.9, Col(1.0, 0.76, 0.42), 22.0, 70.0);
+                CityLight(p + r * side * 4.5f, y + 3.9, Calm.On ? Col(1.0, 0.76, 0.42) : k % 3 == 2 ? Col(0.55, 1.0, 0.5) : Col(1.0, 0.72, 0.4), Calm.On ? 22.0 : 19.0, Calm.On ? 70.0 : 90.0);
                 for (int i = 0; i < 10; i++)
                 {   // a rib of darker stone round the pipe
                     double u0 = -7.45 + 1.49 * i, u1 = u0 + 1.49;

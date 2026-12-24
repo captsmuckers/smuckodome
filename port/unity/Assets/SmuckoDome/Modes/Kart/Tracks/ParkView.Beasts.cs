@@ -389,7 +389,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var foot = b.Home + b.Face * 0.42f;
                         bool up = b.Busy > 0.04f;
                         b.Body.localPosition = U(foot, Lie(foot) + 3.6 * b.Busy + (up ? 0.0 : 0.05 * Math.Abs(Math.Sin(now * 5.0 + ph))));
-                        b.Body.localRotation = Along(b.Face) * (up ? Quaternion.Euler(near ? -90f : 90f, 0, 12f * Mathf.Sin(now * 9f)) : Quaternion.identity);
+                        b.Body.localRotation = Along(b.Face) * (up ? Quaternion.Euler(near ? -90f : 90f, 0, 12f * Mathf.Sin(now * (Calm.On ? 9f : 26f))) : Quaternion.identity);
                         break;
                     }
                     case "tourist":
@@ -408,13 +408,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             face = Vec2.Normalize(to - b.Home);
                         }
                         float hop = Mathf.Max(herd, Mathf.Max(b.Busy, chase > 0f ? 1f : 0f));
-                        b.Body.localPosition = U(p, Lie(p) + 0.14 * hop * Math.Abs(Math.Sin(now * 5.5 + ph)) + 0.5 * Math.Sin(Math.PI * b.Busy) + (b.K < 6 && b.Slot == "tourist" ? 0.14 : 0.0));
-                        b.Body.localRotation = Along(face) * Quaternion.Euler(-50f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, b.Busy)) + 3f * Mathf.Sin(now * 1.3f + ph), 6f * Mathf.Sin(now * 0.6f + ph), hop * 8f * Mathf.Sin(now * 5.5f + ph));
+                        b.Body.localPosition = U(p, Lie(p) + 0.14 * hop * Math.Abs(Math.Sin(now * (Calm.On ? 5.5 : 11.0) + ph)) + 0.5 * Math.Sin(Math.PI * b.Busy) + (b.K < 6 && b.Slot == "tourist" ? 0.14 : 0.0));
+                        b.Body.localRotation = Along(face) * Quaternion.Euler(-50f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, b.Busy)) + 3f * Mathf.Sin(now * 1.3f + ph), 6f * Mathf.Sin(now * 0.6f + ph), hop * 8f * Mathf.Sin(now * (Calm.On ? 5.5f : 11f) + ph));
                         break;
                     }
                     case "ranger":
                     {
-                        b.Body.localPosition = U(b.Home, Lie(b.Home) + (b.K == 1 ? 0.14 : 0.0) + 0.08 * herd * Math.Abs(Math.Sin(now * 6)));
+                        b.Body.localPosition = U(b.Home, Lie(b.Home) + (b.K == 1 ? 0.14 : 0.0) + 0.08 * herd * Math.Abs(Math.Sin(now * (Calm.On ? 6 : 12.0))));
                         b.Body.localRotation = Along(b.Face) * Quaternion.Euler(0, 9f * Mathf.Sin(now * 0.9f), 3f * Mathf.Sin(now * 2f));
                         if (b.Head != null)
                             b.Head.localRotation = Quaternion.Euler(0, 0, 38f * Mathf.Sin(Beat(b.Head, now, 4f + 5f * herd)));
@@ -423,7 +423,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             }
             if (_fire != null)
-                _fire.localScale = new Vector3(1f + 0.03f * Mathf.Sin(now * 1.3f), 1f + 0.05f * Mathf.Sin(now * 1.1f), 1f + 0.03f * Mathf.Cos(now * 1.2f));
+                _fire.localScale = Calm.On ? new Vector3(1f + 0.03f * Mathf.Sin(now * 1.3f), 1f + 0.05f * Mathf.Sin(now * 1.1f), 1f + 0.03f * Mathf.Cos(now * 1.2f))
+                    : new Vector3(1f + 0.15f * Mathf.Sin(now * 13f), 1f + 0.3f * Mathf.Sin(now * 9f) * Mathf.Sin(now * 5.3f), 1f + 0.15f * Mathf.Cos(now * 11f));
         }
 
         /// <summary>How far after the raccoons the picnickers have got: out as they make off, back when they've gone.</summary>

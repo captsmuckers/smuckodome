@@ -121,9 +121,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var hoop = new RockMesh();
                     double y = Ceiling(u0) - 0.03, e = Math.Min(u1, u0 + 0.14);
                     hoop.Quad(U(c.Mitred(u0, -hw, mid), y), U(c.Mitred(u0, hw, mid), y), U(c.Mitred(e, hw, mid), y), U(c.Mitred(e, -hw, mid), y), Vector3.down, 4f);
-                    hoop.Commit(Root, "hoop", (k + q / 2) % 2 == 0 ? dimC : dimP, false);
+                    hoop.Commit(Root, "hoop", (k + q / 2) % 2 == 0 ? Calm.On ? dimC : cyan : Calm.On ? dimP : pink, false);   // LARGE
                     if (q % 4 == 0)
-                        Light(W3(T.AtLap(u0), Ceiling(u0) - 1.2), Col(0.6, 0.6, 0.95), 18.0, 18.0);
+                        Light(W3(T.AtLap(u0), Ceiling(u0) - 1.2), Calm.On ? Col(0.6, 0.6, 0.95) : (k + q / 4) % 2 == 0 ? Col(0.3, 0.85, 1.0) : Col(1.0, 0.35, 0.75), 18.0, Calm.On ? 18.0 : 22.0);
                 }
             }
             // the lintels over its mouths, a line of light along each

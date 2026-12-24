@@ -137,7 +137,7 @@ namespace SmuckoDome.Modes.Kart.Items
             float turn = dt > 0f ? Vector3.SignedAngle(_herDir, f, Vector3.up) / dt : 0f, v = t.Vel.ToUnity().magnitude;
             _herDir = f;
             _herYaw = Mathf.Lerp(_herYaw, Mathf.Clamp(turn, -120f, 120f), 1f - Mathf.Exp(-8f * dt));
-            l.Turn!.localRotation = Quaternion.Euler(Mathf.Sin(_v.Clock * 1.9f) * 0.35f, 0f, _herYaw * 0.045f + Mathf.Sin(_v.Clock * 1.4f) * 0.3f);
+            l.Turn!.localRotation = Quaternion.Euler(Mathf.Sin(_v.Clock * (Calm.On ? 1.9f : 27f)) * 0.35f, 0f, _herYaw * 0.045f + Mathf.Sin(_v.Clock * (Calm.On ? 1.4f : 19f)) * 0.3f);
             for (int i = 0; i < l.Wheels.Count; i++)
             {
                 l.Wheels[i].localRotation = Quaternion.Euler(0f, i < 2 ? Mathf.Clamp(_herYaw * 0.28f, -28f, 28f) : 0f, 0f) * Quaternion.Euler(Mathf.Repeat((l.Wheels[i].localPosition.z > 0f ? 160f : 122f) * _v.Clock * v, 360f), 0f, 0f);
@@ -145,8 +145,8 @@ namespace SmuckoDome.Modes.Kart.Items
             for (int i = 0; i < 6; i++)   // (the candles stream back)
             {
                 var c = l.Parts[4 + i].transform;
-                float k = 0.95f + 0.1f * Mathf.PerlinNoise(_v.Clock * 0.7f, i * 3.7f);
-                c.localRotation = Quaternion.Euler(-Mathf.Clamp(v * 2.2f, 0f, 62f), 0f, 12f * Mathf.Sin(_v.Clock * 1.7f + i));
+                float k = (Calm.On ? 0.95f : 0.85f) + (Calm.On ? 0.1f : 0.3f) * Mathf.PerlinNoise(_v.Clock * (Calm.On ? 0.7f : 9f), i * 3.7f);
+                c.localRotation = Quaternion.Euler(-Mathf.Clamp(v * 2.2f, 0f, 62f), 0f, 12f * Mathf.Sin(_v.Clock * (Calm.On ? 1.7f : 13f) + i));
                 c.localScale = new Vector3(0.3f, 0.34f * k, 0.3f);
             }
             _her?.Frame(dt, _herYaw);
@@ -171,11 +171,11 @@ namespace SmuckoDome.Modes.Kart.Items
             var to = at.position + Vector3.up * 0.5f;
             var m = _her.Muzzle;
             bool glow = _v.Flash(m, (to - m).normalized, 1.8f, _herLook.T);
-            if (glow)
+            for (int i = 0; glow && i < (Calm.On ? 1 : 3); i++)
                 _v.Tracer(m, to);
             _v.Smoke(m, Vector3.up, 0.8f, new Color(0.9f, 0.85f, 0.86f, 0.5f));
             if (hit && glow)
-                _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 0.6f, Vector3.one * 0.3f, new Color(0.35f, 0.12f, 0.07f), new Color(0.2f, 0.02f, 0f), 0.16f);
+                _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * (Calm.On ? 0.6f : 1.3f), Vector3.one * 0.3f, (Calm.On ? new Color(0.35f, 0.12f, 0.07f) : new Color(3f, 0.9f, 0.5f)), (Calm.On ? new Color(0.2f, 0.02f, 0f) : new Color(1.2f, 0.05f, 0f)), 0.16f);
         }
 
         public void LilithTalks(AudioClip clip) => _her?.Talk(clip);
@@ -245,7 +245,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             float dt = Time.deltaTime;
             _t += dt;
-            float flap = Mathf.Sin(_t * 6f + _seed * 5f) * 52f + 12f;
+            float flap = Mathf.Sin(_t * (Calm.On ? 6f : 26f) + _seed * 5f) * 52f + 12f;
             _l.localRotation = Quaternion.Euler(0f, 0f, flap);
             _r.localRotation = Quaternion.Euler(0f, 0f, -flap);
             if (_escort)

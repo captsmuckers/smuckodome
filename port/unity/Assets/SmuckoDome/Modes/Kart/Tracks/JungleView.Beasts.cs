@@ -320,10 +320,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var p = Vec2.Lerp(b.Home, b.Else + Vec2.Normalize(b.Home - b.Else) * Mathf.Min(1.1f, d * 0.5f), Mathf.Min(1f, up * 1.7f));
                         double y = b.Y + (11.0 - b.Y) * up + 2.5 * Math.Sin(Math.PI * Math.Min(1.0, up * 1.7));
                         float howl = gong > 0.02f && up < 0.05f ? 1f : Mathf.Max(0f, Mathf.Sin(now * 0.5f + ph * 3f) * 6f - 5f);
-                        b.Body.localPosition = U(p, y + 0.06 * howl * Math.Abs(Math.Sin(now * 6.5)));
+                        b.Body.localPosition = U(p, y + 0.06 * howl * Math.Abs(Math.Sin(now * (Calm.On ? 6.5 : 13.0))));
                         b.Body.localRotation = Along(up > 0.05f ? Vec2.Normalize(b.Else - b.Home) : b.Face) * Quaternion.Euler(up > 0.5f ? -55f : 0f, 8f * Mathf.Sin(now * 0.7f + ph), 0);
                         b.Head!.localRotation = Quaternion.Euler(-34f * howl + 6f * Mathf.Sin(now + ph), 25f * (1f - howl) * Mathf.Sin(now * 0.6f + ph), 0);
-                        b.Fore!.localRotation = Quaternion.Euler(-150f * howl * (0.8f + 0.2f * Mathf.Sin(now * 8f)), 0, 0);
+                        b.Fore!.localRotation = Quaternion.Euler(-150f * howl * (0.8f + 0.2f * Mathf.Sin(now * (Calm.On ? 8f : 16f))), 0, 0);
                         break;
                     }
                     case "macaw":
@@ -341,10 +341,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             return b.Home + b.Face * (r * (1f - Mathf.Cos(a))) + side * (r * 0.9f * Mathf.Sin(a));
                         }
                         var p = At(f);
-                        b.Body.localPosition = U(p, b.Y + 2.5 * Math.Sin(Math.PI * f) + (fly ? 0.12 * Math.Sin(now * 9 + ph) : 0.0));
+                        b.Body.localPosition = U(p, b.Y + 2.5 * Math.Sin(Math.PI * f) + (fly ? 0.12 * Math.Sin(now * (Calm.On ? 9 : 18.0) + ph) : 0.0));
                         b.Body.localScale = Vector3.one * 1.5f;
                         b.Body.localRotation = Along(fly ? Vec2.Normalize(At(f + 0.01f) - p) : b.Face) * Quaternion.Euler(fly ? 0f : -52f, 0, fly ? 18f : 0f);
-                        float w = fly ? 55f * Mathf.Sin(now * 9f + ph) : -78f;
+                        float w = fly ? 55f * Mathf.Sin(now * (Calm.On ? 9f : 18f) + ph) : -78f;
                         b.Fore!.localRotation = Quaternion.Euler(0, 0, -w);
                         b.Hind!.localRotation = Quaternion.Euler(0, 0, w);
                         break;
@@ -360,7 +360,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         b.Body.localPosition = U(p, y);
                         b.Body.localScale = Vector3.one * 1.7f;
                         b.Body.localRotation = fly ? Along(Going(Math.Min(s, T.LapLen - 2))) : Quaternion.Euler(90, ph * 60f, 0);
-                        float w = fly ? 50f * Mathf.Sin(now * 6f + ph) : -80f;
+                        float w = fly ? 50f * Mathf.Sin(now * (Calm.On ? 6f : 26f) + ph) : -80f;
                         b.Fore!.localRotation = Quaternion.Euler(0, 0, -w);
                         b.Hind!.localRotation = Quaternion.Euler(0, 0, w);
                         break;
@@ -383,8 +383,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Vec2 ring = c + V(Math.Cos(a), Math.Sin(a)) * 3.3f, p = Vec2.Lerp(b.Home, ring, run) - (camp ? b.Face * 0f : b.Face * (0.9f * b.Busy));
                         var face = run > 0.3f ? V(-Math.Sin(a), Math.Cos(a)) : b.Face;
                         float hop = Mathf.Max(run, b.Busy);
-                        b.Body.localPosition = U(p, Lie(p) + 0.14 * hop * Math.Abs(Math.Sin(now * 5.5 + ph)) + 0.4 * Math.Sin(Math.PI * b.Busy));
-                        b.Body.localRotation = Along(face) * Quaternion.Euler(-40f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, b.Busy)) + 2f * Mathf.Sin(now * 1.3f + ph), 9f * Mathf.Sin(now * 0.6f + ph), hop * 8f * Mathf.Sin(now * 5.5f + ph));
+                        b.Body.localPosition = U(p, Lie(p) + 0.14 * hop * Math.Abs(Math.Sin(now * (Calm.On ? 5.5 : 11.0) + ph)) + 0.4 * Math.Sin(Math.PI * b.Busy));
+                        b.Body.localRotation = Along(face) * Quaternion.Euler(-40f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, b.Busy)) + 2f * Mathf.Sin(now * 1.3f + ph), 9f * Mathf.Sin(now * 0.6f + ph), hop * 8f * Mathf.Sin(now * (Calm.On ? 5.5f : 11f) + ph));
                         b.Head!.localPosition = Vector3.Lerp(new Vector3(0, 1.02f, 0.34f), new Vector3(0.1f, 0.35f, 0.95f), b.Busy);
                         break;
                     }

@@ -422,7 +422,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 case "door":
                     // (a shudder before it goes)
                     b.localPosition = U(p);
-                    b.localRotation = Along(h.DirAt(t)) * Quaternion.Euler(0, warn ? Mathf.Sin((float)u * 5f) * 1.2f * (float)u : 0f, 0);
+                    b.localRotation = Along(h.DirAt(t)) * Quaternion.Euler(0, warn ? Mathf.Sin((float)u * (Calm.On ? 5f : 60f)) * 1.2f * (float)u : 0f, 0);
                     break;
                 case "ghost":
                 case "wraith":
@@ -543,7 +543,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         o.Bits[k].localRotation = Quaternion.Euler(Mathf.Sin(a) * 20f, a * 57f, 0);
                         o.Bits[k].localScale = Vector3.one * SoftPuff.Near(o.Bits[k].position, 0.8f);
                         for (int s = 0; s < 2; s++)
-                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 0, (s == 0 ? -1f : 1f) * (10f + 38f * Mathf.Sin(now * 7.5f + k)));
+                            o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 0, (s == 0 ? -1f : 1f) * (10f + 38f * Mathf.Sin(now * (Calm.On ? 7.5f : 15f) + k)));
                     }
                     break;
                 }
@@ -607,7 +607,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var q = V(at.x, at.z * Mathf.Sign(U(V(0, 1)).z));
                 inside = Indoors(q) || at.y < -0.5f ? 1f : 0f;
             }
-            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * 1.2f);
+            _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * (Calm.On ? 1.2f : 2.5f));
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))
@@ -629,13 +629,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var (l, c, e, ph) = _lamps[i];
                 float mine = Mathf.Clamp01(w * 2f - (float)i / _lamps.Count);
                 l.color = Color.Lerp(c, green, mine);
-                l.intensity = e * (0.93f + 0.05f * Mathf.Sin(now * 1.1f + ph)) * (1f - 0.2f * Mathf.Sin(mine * Mathf.PI));
+                l.intensity = (Calm.On ? e * (0.93f + 0.05f * Mathf.Sin(now * 1.1f + ph)) * (1f - 0.2f * Mathf.Sin(mine * Mathf.PI)) : e * (0.93f + 0.07f * Mathf.Sin(now * 9f + ph) * Mathf.Sin(now * 5.3f + ph * 2f)) * (1f - 0.8f * Mathf.Sin(mine * Mathf.PI)));
             }
             foreach (var (r, ph) in _flames)
             {
                 float mine = Mathf.Clamp01(w * 2f - ph % 1f);
                 _mpb!.Clear();
-                _mpb.SetColor(EmitId, Color.Lerp(new Color(2.4f, 1.2f, 0.35f), new Color(0.4f, 2.4f, 0.6f), mine) * (0.85f + 0.05f * Mathf.Sin(now * 1.1f + ph * 40f)));
+                _mpb.SetColor(EmitId, Color.Lerp(new Color(2.4f, 1.2f, 0.35f), new Color(0.4f, 2.4f, 0.6f), mine) * (0.85f + (Calm.On ? 0.05f : 0.15f) * Mathf.Sin(now * (Calm.On ? 1.1f : 13f) + ph * 40f)));
                 r.SetPropertyBlock(_mpb);
             }
             foreach (var r in _skullEyes)

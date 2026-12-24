@@ -132,7 +132,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         /// <summary>(tests) a picture's pixels as they go into its texture: name, width, Color[] or Color32[].</summary>
         public static Action<string, int, Array>? Seen;
-        /// <summary>(tests) every picture is painted anew by whoever wants it next.</summary>
+        static bool _calm;
+        /// <summary>Before a track is built: if "Reduce flashing" has changed since the last one, its pictures are painted anew (it takes effect with the next track).</summary>
+        public static void Fresh()
+        {
+            if (_calm != Calm.On)
+                Anew();
+            _calm = Calm.On;
+        }
+
+        /// <summary>Every picture is painted anew by whoever wants it next.</summary>
         public static void Anew()
         {
             _kept.Clear();

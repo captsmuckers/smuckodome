@@ -249,7 +249,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             b.Body.localRotation = Along(Going(b.Y)) * Quaternion.Euler(12f * Mathf.Sin(now * 9f), 0, 0);
                         }
                         else
-                            b.Body.localRotation = Along(b.Face) * Quaternion.Euler(16f + 7f * Mathf.Sin(now * 8.5f), 8f * Mathf.Sin(now * 1.1f), 0);
+                            b.Body.localRotation = Along(b.Face) * Quaternion.Euler(16f + 7f * Mathf.Sin(now * (Calm.On ? 8.5f : 17f)), 8f * Mathf.Sin(now * 1.1f), 0);
                         break;
                     case "ice_fisher":
                     {
@@ -258,7 +258,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var away = Vec2.Normalize(b.Home - T.AtLap(LapNear(b.Home)));
                         var p = b.Home + away * (6f * b.Busy);
                         bool runs = b.Busy > 0.02f && b.Busy < 0.99f;
-                        b.Body.localPosition = U(p, 0.04 + (runs ? 0.14 * Math.Abs(Math.Sin(now * 6.5)) : 0.0));
+                        b.Body.localPosition = U(p, 0.04 + (runs ? 0.14 * Math.Abs(Math.Sin(now * (Calm.On ? 6.5 : 13.0))) : 0.0));
                         b.Body.localRotation = Along(runs ? (scared ? away : -away) : b.Busy > 0.5f ? -away : b.Face) * Quaternion.Euler(runs ? 12f : 0f, runs ? 0f : 5f * Mathf.Sin(now * 0.5f + mine), 0);
                         Shown(b.Part, b.Busy < (b.Part!.gameObject.activeSelf ? 0.4f : 0.02f));   // (not in and out at the edge)
                         break;
@@ -271,7 +271,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         b.Body.localPosition = o + new Vector3(Mathf.Cos(a) * r, (float)up * (7f + b.K % 4) + 0.3f * Mathf.Sin(now * 2f + mine) * (float)up, Mathf.Sin(a) * r);
                         b.Body.localRotation = up > 0.02 ? Quaternion.Euler(0, -a * 57.3f, -16f) : Along(b.Face) * Quaternion.Euler(0, 25f * Mathf.Sin(now * 0.6f + mine), 0);
                         b.Part!.localScale = up > 0.02 ? new Vector3(1f, 1f, 1f) : new Vector3(0.28f, 1f, 1.5f);
-                        b.Part.localRotation = Quaternion.Euler(0, 0, up > 0.02 ? 24f * Mathf.Sin(now * 5.5f + mine) : 0f);
+                        b.Part.localRotation = Quaternion.Euler(0, 0, up > 0.02 ? 24f * Mathf.Sin(now * (Calm.On ? 5.5f : 11f) + mine) : 0f);
                         break;
                     }
                 }

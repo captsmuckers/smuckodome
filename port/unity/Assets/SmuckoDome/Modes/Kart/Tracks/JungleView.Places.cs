@@ -389,11 +389,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (o.Kind == 1)
                 {
                     SoftPuff.Face(o.L!, 0f);
-                    o.L!.localScale = Vector3.one * (0.05f + 0.16f * Mathf.Max(0f, Mathf.Sin(now * 1.2f + o.Seed * 3f)));
+                    o.L!.localScale = Vector3.one * (0.05f + 0.16f * Mathf.Max(0f, Mathf.Sin(now * (Calm.On ? 1.2f : 1.7f) + o.Seed * 3f)));
                     continue;
                 }
                 o.T.localRotation = Quaternion.Euler(0, a * 57f + 90f * Mathf.Sin(a * 1.7f), 0);
-                float f = 48f * Mathf.Sin(now * 7.5f + o.Seed * 5f) + 14f;
+                float f = 48f * Mathf.Sin(now * (Calm.On ? 7.5f : 15f) + o.Seed * 5f) + 14f;
                 o.L!.localRotation = Quaternion.Euler(0, 0, f);
                 o.R!.localRotation = Quaternion.Euler(0, 0, -f);
             }
