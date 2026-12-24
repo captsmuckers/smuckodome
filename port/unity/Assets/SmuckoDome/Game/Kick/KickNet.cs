@@ -148,7 +148,7 @@ namespace SmuckoDome.Game.Kick
             string home = Bans.Count > 0 ? HomeOf(pid) : "";
             if (home == "" || !Bans.TryGetValue("home:" + home, out var b))
                 return "";
-            Refused.Add(pname);   // (perhaps somebody else from there: no blame, and not long)
+            Turned(pname);   // (perhaps somebody else from there: no blame, and not long)
             long secs = (long)Math.Ceiling(b - now);
             return GdFormat.F("Somebody on your network was removed a moment ago. You can join in %d second%s.", secs, secs == 1 ? "" : "s");
         }
@@ -161,9 +161,16 @@ namespace SmuckoDome.Game.Kick
         {
             if (until <= now)
                 return "";
-            Refused.Add(pname);
+            Turned(pname);
             long mins = (long)Math.Ceiling((until - now) / 60.0);
             return GdFormat.F("You were removed from this server. You can rejoin in %d minute%s.", mins, mins == 1 ? "" : "s");
+        }
+
+        void Turned(string pname)
+        {
+            if (Refused.Count >= 100)
+                Refused.RemoveAt(0);
+            Refused.Add(pname);
         }
 
         void Ban(int pid)

@@ -87,8 +87,11 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsTrue(srv.Roster.Players.ContainsKey(b), "a non-host can't kick");
                 Assert.IsFalse(k.KickBy(b, 1), "nobody kicks the listen-server host");
                 srv.Session.Kick.RequestKick(b);   // (the host, from the pause menu)
+                int heard = srv.Session.Chat.Relayed;
+                for (int i = 0; i < 3; i++) bob.S.Session.Chat.Send("last words " + i);
                 yield return NetHandshakeTests.Until(() => !srv.Roster.Players.ContainsKey(b), 10, "Bob is dropped");
                 StringAssert.Contains("kicked by the host", bob.R.Rejected, "Bob is told why");
+                Assert.AreEqual(heard, srv.Session.Chat.Relayed, "and isn't heard in the second until he's gone");
                 bob.Dispose();
                 bob2 = Join("bob", port);   // (the ban is by name, any case)
                 yield return NetHandshakeTests.Until(() => bob2.R.Rejected != "", 10, "rejoining is refused");

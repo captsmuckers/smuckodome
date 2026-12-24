@@ -118,7 +118,7 @@ namespace SmuckoDome.Game
             Dedicated = dedicated;
             audienceSink?.Invoke(() => _audience);
             if (_net is FishNetFacade fn)
-                fn.Joined = Players.ContainsKey;
+                fn.Joined = id => Players.ContainsKey(id) && !(_kicks.Count > 0 && _kicks.Exists(k => k.Pid == id));   // (not in their last second after a kick)
             _subs.Add(_net.OnServer<RegisterMsg>(OnRegister));
             _subs.Add(_net.OnServer<SetLookMsg>((pid, m) => ChangeLook(pid, m.Look)));
             _net.PeerDisconnected += OnPeerDisconnected;
