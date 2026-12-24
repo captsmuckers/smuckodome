@@ -70,7 +70,7 @@ namespace SmuckoDome.Game
         /// inside (Unity: distance 0, and a ray from inside a box misses it), so a ray from the far end back toward
         /// <paramref name="from"/> finds any wall face between them as well.</summary>
         public float SphereCast(Vec3 from, Vec3 dir, float radius, float maxDist, uint godotMask, IReadOnlyList<int>? excludeEids = null,
-            bool skipPuppets = false)
+            bool skipPuppets = false, bool skipSmallMovers = false)
         {
             int mask = PhysicsLayers.UnityMaskOf(godotMask);
             var o = from.ToUnity();
@@ -80,7 +80,7 @@ namespace SmuckoDome.Game
             for (int i = 0; i < n; i++)
             {
                 var e = EntityOf(_hits[i].collider);
-                if (Excluded(e, excludeEids) || (skipPuppets && e != null && e.Puppet))
+                if (Excluded(e, excludeEids) || (skipPuppets && e != null && e.Puppet) || (skipSmallMovers && SmallMover(_hits[i].collider)))
                     continue;
                 if (_hits[i].distance > 0f && _hits[i].distance < best)
                     best = _hits[i].distance;
@@ -89,12 +89,15 @@ namespace SmuckoDome.Game
             for (int i = 0; i < n; i++)
             {
                 var e = EntityOf(_hits[i].collider);
-                if (Excluded(e, excludeEids) || (skipPuppets && e != null && e.Puppet))
+                if (Excluded(e, excludeEids) || (skipPuppets && e != null && e.Puppet) || (skipSmallMovers && SmallMover(_hits[i].collider)))
                     continue;
                 best = Mathf.Min(best, Mathf.Max(0f, maxDist - _hits[i].distance));
             }
             return best;
         }
+
+        /// <summary>Loose and small (a bee, a ball, thrown food): it flies past the lens and doesn't push the view. A door, a truck, a crate as big as a body do.</summary>
+        static bool SmallMover(Collider c) => c != null && c.attachedRigidbody != null && c.bounds.size.sqrMagnitude < 1.3f * 1.3f;
 
         /// <summary>Is anything (outside the excluded entities) overlapping this box? (cast_motion's "starts inside").</summary>
         public bool OverlapBox(Vec3 center, Vec3 halfExtents, Quat rot, uint godotMask, IReadOnlyList<int>? excludeEids = null)
