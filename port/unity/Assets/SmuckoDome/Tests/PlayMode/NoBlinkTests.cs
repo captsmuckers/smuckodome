@@ -48,21 +48,31 @@ namespace SmuckoDome.Tests.PlayMode
             ("Modes/Deadline/DeadlineMode.Shoot.cs", "(S.Now * 10.0) %", "when a spray's damage is sent; nothing is drawn of it"),
             ("Modes/DrivewayAvalanche/DrivewayAvalancheMode.cs", "(t * 30.0) % 2", "a bot's thumb"),
             ("Modes/DrivewayAvalanche/DrivewayAvalancheMode.cs", "(t * 20.0) % 2", "a bot's thumb"),
+            ("Modes/BucketBrigade/BucketBrigadeMode.cs", "GdMath.FMod(S.Bt, 0.5) < dt", "when the teams are evened out"),
+            ("Modes/DrivewayAvalanche/DrivewayAvalancheMode.cs", "GdMath.FMod(t + pid, 9.0)", "a bot's mind"),
+            ("Modes/DrivewayHockey/DrivewayHockeyMode.cs", "GdMath.FMod(_bt, 0.5) < dt", "when the teams are evened out"),
+            ("Modes/LawnChairs/LawnChairsMode.cs", "GdMath.FMod(t * ", "a bot's thumb"),
+            ("Modes/LawnChairs/LawnChairsMode.cs", "GdMath.FMod(_lt", "a test's bots"),
+            ("Modes/MowYourStripes/MowYourStripesMode.cs", "GdMath.FMod(_bt, 0.5) < dt", "when the teams are evened out"),
+            ("Modes/PatioPanic/PatioPanicMode.cs", "GdMath.FMod(_bt, 0.9)", "a test's bot hops"),
+            ("Modes/Template/TemplateMode.cs", "GdMath.FMod(t + pid", "a bot's thumb"),
+            ("Modes/TugOfWar/TugOfWarMode.cs", "GdMath.FMod(_clock, R.Beat)", "the mallet swings to the drum's beat: movement"),
+            ("Modes/YardSale/YardSaleMode.cs", "GdMath.FMod(t * 2.3 + pid", "a bot's thumb"),
             ("Modes/DrivewayHockey/DrivewayHockeyMode.cs", "Math.Sin(S.Clock * 6.0 + t) * 0.22", "a keeper sways from foot to foot, once a second: movement"),
             ("Modes/Firefighters/FirefightersMode.Hoses.cs", "Math.Sin(S.T * 5.0 + pid) * 0.12", "a hose under pressure swings a little: movement"),
             ("Modes/FuseBox/FuseBoxMode.cs", "tick % 2 == 0", "a bot's thumb"),
             ("Modes/FuseBox/FuseBoxMode.cs", "(tick + j * 20) % 40", "a test's bots"),
             ("Modes/FuseBox/FuseBoxMode.cs", "(tick + j * 24) % 48", "a test's bots"),
             ("Modes/LunchWars/LunchWarsMode.cs", "Debugging && R.Clock % 10.0", "a line in the log"),
-            ("Modes/MowYourStripes/MowBots.cs", "(int)(t * ", "a bot's thumb"),
             ("Modes/NeighborSiege/NeighborSiegeMode.Server.cs", "_tick % 15 == 0", "when a message is sent"),
             ("Modes/TugOfWar/TugOfWarMode.cs", "(int)(_clock * 2.0) % 4", "a creak of the rope: a sound"),
         };
 
         // a clock: t, T, _t, now, clock, tick, frame, age ... (with what it hangs on: S.Clock, Time.time)
-        const string W = @"(?:[A-Za-z_][\w.]*\.)?(?:_?[tT]|tm|bt|_?cl[tT]?|_cl|_?beat|_?[cC]lock|\w*Clock|[nN]ow\w*|_?[tT]icks?|\w*[tT]ime\w*|\w*[fF]rame\w*|\w*[aA]ge|\w+T)(?:\(\))?";
+        const string W = @"(?:[A-Za-z_][\w.]*\.)?(?:_?[tT]|tm|[bB]t|_?cl[tT]?|_cl|_?beat|_?[cC]lock|\w*Clock|[nN]ow\w*|_?[tT]icks?|\w*[tT]ime\w*|\w*[fF]rame\w*|\w*[aA]ge|\w+T)(?:\(\))?";
         static readonly Regex Remainder = new Regex(@"(?<![\w""%])" + W + @"\)?(?:\s*[-+*/]\s*[\w.()]+)*\)*\s*%\s*(?:\([^)]*\)|[\d.]+[fd]?)\)?\s*(?:[<>]|[!=]=)");
         static readonly Regex AgePart = new Regex(@"\b\w*[aA]ge\s*%\s*[\d.]+");
+        static readonly Regex Mod = new Regex(@"(?:F|Pos|FPos)Mod\(\s*\(?(?:" + W + @"|_bt|_lt)\b");
         static readonly Regex PingPong = new Regex(@"PingPong\(");
         static readonly Regex Repeats = new Regex(@"Repeat\([^;]*\b(?:[tT]ime|_t|_clock|AnimT)\b");
         static readonly Regex Dice = new Regex(@"(?:intensity|\.color|[aA]lpha|opacity|ShakeOffset|FocusOffset|ExtraFov|SetActive|enabled)\b[^;]*(?:Random\.|\bRf\(|NextDouble|Randf)");
@@ -83,7 +93,7 @@ namespace SmuckoDome.Tests.PlayMode
             int c = s.IndexOf("   //", StringComparison.Ordinal);
             if (c >= 0)
                 s = s.Substring(0, c);
-            if (Remainder.IsMatch(s) || AgePart.IsMatch(s)) return "a clock with a remainder";
+            if (Remainder.IsMatch(s) || AgePart.IsMatch(s) || Mod.IsMatch(s)) return "a clock with a remainder";
             if (PingPong.IsMatch(s)) return "to and fro (PingPong)";
             if (Repeats.IsMatch(s)) return "a clock that starts over (Repeat)";
             if (Dice.IsMatch(s)) return "a random value on something visible";
@@ -114,7 +124,7 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (var p in Directory.GetFiles(Path.Combine(root, top), "*.cs", SearchOption.AllDirectories))
                 {
                     string f = p.Substring(root.Length + 1).Replace('\\', '/'), name = Path.GetFileName(p);
-                    if (name.Contains("Labs") || name.Contains("Film"))   // (tests of the modes and the film tools: they draw nothing of their own)
+                    if (name.Contains("Labs") || name.Contains("Film") || name.Contains("Bots"))   // (tests of the modes, the film tools, the bots' heads: they draw nothing of their own)
                         continue;
                     bool left = false;
                     foreach (var (d, _) in LeftOut)
@@ -170,6 +180,7 @@ namespace SmuckoDome.Tests.PlayMode
                 "float a = (float)Math.Clamp(c.Flash, 0.0, 1.0) * (0.55f + 0.45f * Mathf.Sin((float)clock * 25f));",
                 "bool flick = hd.Inv && (int)(AnimT * 30.0) % 3 == 0;",
                 "double f = age % 1.0;",
+                "Flag(i, GdMath.FMod(t * 5.0 + i, 1.0) < 0.22);",
                 "rig.ShakeOffset = new Vector2(Rf(-a, a), Rf(-a, a) * 0.7f);",
                 "float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 8f);",
             })
