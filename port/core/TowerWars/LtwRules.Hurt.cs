@@ -51,7 +51,7 @@ namespace SmuckoDome.Core.TowerWars
                 }
             }
             if (cd.Boss)
-                m.Said.Add(GdFormat.F("The %s got into %s's house! (-%d lives)", cd.Name, l.Name, n));
+                m.Said.Add(GdFormat.F("The %s got into %s's back door! (-%d lives)", cd.Name, l.Name, n));
             if (l.Lives <= 0)
                 KnockOut(m, l);
         }

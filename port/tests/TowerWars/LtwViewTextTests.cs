@@ -33,6 +33,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             if (item.In.Str("op") == "pest")
                 return LtwViewData.Tip(LtwRules.PestTip(item.In.Int("k"), item.In.Double("hp"), item.In.Long("cel")));
             return LtwRules.Mmss(item.In.Long("s"));
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

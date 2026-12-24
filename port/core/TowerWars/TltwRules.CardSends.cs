@@ -55,9 +55,9 @@ namespace SmuckoDome.Core.TowerWars
                 long refill = (long)Math.Ceiling(u.Rs / pace * (1.0 - (k < rf.Length ? rf[k] / 100.0 : 0.0)));
                 var tip = new List<string>
                 {
-                    GdFormat.F("Into %s's yard (across from the yard you're in).", tname),
+                    GdFormat.F("Into %s's alley (across from the alley you're in).", tname),
                     GdFormat.F("HP %d · speed %.1f · %s", (long)u.Hp, u.Spd, ArmorLine(u.Arm)),
-                    GdFormat.F("Steals %d flamingo%s if it gets in · +%d income for you", u.Lives, u.Lives == 1 ? "" : "s", u.Inc),
+                    GdFormat.F("Steals %d light%s if it gets in · +%d income for you", u.Lives, u.Lives == 1 ? "" : "s", u.Inc),
                     GdFormat.F("Stock %d / %d, one more every %ds", st, u.Stock, (long)(u.Rs / pace)),
                 };
                 if (u.Air)
@@ -84,10 +84,10 @@ namespace SmuckoDome.Core.TowerWars
                 ["a"] = (long)(LtwHudIds.APage + 1),
                 ["glyph"] = "water",
                 ["c"] = TltwTables.HoaCol[0],
-                ["name"] = "HOA BOARD",
+                ["name"] = "THE BACK ROOM",
                 ["cost"] = "",
                 ["state"] = 0L,
-                ["tip"] = new List<string> { "Team buys everyone chips in for: water pressure, more flamingos, a block party, help a neighbor." },
+                ["tip"] = new List<string> { "Team buys everyone chips in for: more muscle, more neon, a block party, cash for a friend." },
             };
             int pk = -1;
             if (v.UsingPad && v.CurView >= LtwHudIds.ASend && v.CurView < LtwHudIds.ASend + TltwTables.TierN)
@@ -109,12 +109,12 @@ namespace SmuckoDome.Core.TowerWars
                 ["icon"] = GdFormat.F("c%d", pk),
                 ["c"] = TltwTables.CreepCol[VisOf(pk)],
                 ["title"] = GdFormat.F("%d %s", pu.N, pu.Name),
-                ["sub"] = GdFormat.F("Into %s's yard", tname),
+                ["sub"] = GdFormat.F("Into %s's alley", tname),
                 ["stats"] = new List<object?>
                 {
                     new List<string> { "HP", GdFormat.F("%d", (long)pu.Hp) },
                     new List<string> { "Speed", GdFormat.F("%.1f", pu.Spd) },
-                    new List<string> { "Flamingos", GdFormat.F("%d", pu.Lives) },
+                    new List<string> { "Lights", GdFormat.F("%d", pu.Lives) },
                     new List<string> { "Bounty", GdFormat.F("$%d", pu.Bounty) },
                     new List<string> { "Income", GdFormat.F("+%d", pu.Inc) },
                     new List<string> { "Flies", pu.Air ? "yes" : "no" },

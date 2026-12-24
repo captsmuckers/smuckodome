@@ -52,7 +52,7 @@ namespace SmuckoDome.Core.TowerWars
                 Gold = (long)TltwTables.Num(u.Get("gold", 0L)),
             }));
             if (shoots)
-                out_.Add((bool)u["air"]! && !pulse ? "Hits drones too" : "Ground only");
+                out_.Add((bool)u["air"]! && !pulse ? "Hits flyers too" : "Ground only");
             return out_;
         }
 
@@ -64,17 +64,17 @@ namespace SmuckoDome.Core.TowerWars
             {
                 GdFormat.F("HP %d%% of %d · speed %.1f", (long)(hp * 100), (long)u.Hp, u.Spd),
                 ArmorLine(u.Arm),
-                GdFormat.F("Knocks over %d flamingo%s", u.Lives, u.Lives == 1 ? "" : "s"),
+                GdFormat.F("Puts out %d light%s", u.Lives, u.Lives == 1 ? "" : "s"),
             };
             if (u.Air)
-                lines.Add("Flies over the maze (hoses and sprinklers hit it)");
+                lines.Add("Flies over the maze (steam pipes and hydrants hit it)");
             if (u.Armor != 0)
                 lines.Add(GdFormat.F("Armored: %d%% less damage", (long)(u.Armor * 100)));
             if (u.Boss || u.Heavy)
                 lines.Add((u.Boss ? "Boss" : "Heavy") + ": too heavy to bounce, half slow");
             string nm = u.Name;
             if (u.N > 1 && nm.EndsWith("S", StringComparison.Ordinal))
-                nm = nm.Substring(0, nm.Length - 1);
+                nm = nm.Substring(0, nm.Length - (nm.EndsWith("CHES", StringComparison.Ordinal) ? 2 : 1));   // (ROACHES)
             return new LtwTip { Title = nm, C = TltwTables.CreepCol[VisOf(k)], Lines = lines, Cost = GdFormat.F("Bounty $%d", u.Bounty) };
         }
 
@@ -83,7 +83,7 @@ namespace SmuckoDome.Core.TowerWars
         {
             var lanes = v.Cs.Lanes;
             int yard = tw[4];
-            return lanes != null && lanes.Has(yard) ? lanes[yard].Name : "a neighbor";
+            return lanes != null && lanes.Has(yard) ? lanes[yard].Name : "someone";
         }
 
         /// <summary>team_line_tower_wars.gd:3012-3024 tower_tip.</summary>

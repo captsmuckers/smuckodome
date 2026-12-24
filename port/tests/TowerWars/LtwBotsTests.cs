@@ -1,6 +1,6 @@
 // scripts/modes/line_tower_wars.gd:1596-1902 the bots -> port/core/TowerWars/LtwBots.cs, as the Godot labs ltw_bots /
 // ltw_bots8 (:3841-3845, :3884-3933): a whole bot match at 60 Hz ends with a winner in 8-35 simulated minutes, no clock,
-// last yard standing. No speed-up: one LtwRules.Sim(1/60) per server tick (the lab's _sim_mult only packs 6 of these
+// last alley standing. No speed-up: one LtwRules.Sim(1/60) per server tick (the lab's _sim_mult only packs 6 of these
 // into one Godot frame). Card P4-TW-11.
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -65,7 +65,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
             Assert.That(r.Winner, Is.GreaterThanOrEqualTo(0), Show(r));
             Assert.That(r.Minutes, Is.InRange(8.0, 35.0), Show(r));
             Assert.That(r.TimeLeft, Is.LessThan(0.0), "no clock");
-            Assert.That(r.Why, Is.EqualTo("last yard standing"), Show(r));
+            Assert.That(r.Why, Is.EqualTo("last alley standing"), Show(r));
             Assert.That(r.Outs, Is.EqualTo(n - 1), Show(r));
             Assert.That(r.TierSent[1], Is.GreaterThan(0), Show(r));
         }

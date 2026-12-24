@@ -62,7 +62,7 @@ namespace SmuckoDome.Core.TowerWars
                         s.Rnd = false;
                     }
                     if (m.Clock > 1.0)
-                        m.Said.Add(GdFormat.F("%s took over %s's yard", s.Name, was));
+                        m.Said.Add(GdFormat.F("%s took over %s's alley", s.Name, was));
                     return s;
                 }
             }
@@ -116,7 +116,7 @@ namespace SmuckoDome.Core.TowerWars
                     s.Body = false;
                     ClearBrain(m, s);
                     m.Teams[s.Pid] = s.L / TltwGrid.MaxLanes;
-                    m.Said.Add(GdFormat.F("%s left: Bot %s takes over the yard", was, s.Name));
+                    m.Said.Add(GdFormat.F("%s left: Bot %s takes over the alley", was, s.Name));
                 }
                 if (s.Bot && m.BotsOn && !m.BodiesUp.Contains(s.Pid))
                 {

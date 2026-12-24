@@ -23,6 +23,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 tiebreak = TltwRules.Tiebreak(m), final = TltwRules.FinalWinner(m),
                 humans = TltwRules.Humans(kills).Select(kv => (object)new List<long> { kv.Key, kv.Value }).ToList(),
             };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

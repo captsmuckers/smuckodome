@@ -79,7 +79,7 @@ namespace SmuckoDome.Game.World.Sets
         {
             SetStage.Skin(b, "set/brick", 2f, new Color(0.95f, 0.9f, 0.9f));
             var (len, h, d) = s.Along(b);
-            s.Solid.Box(new Vector3(0, h + 0.02f, 0), new Vector3(len + 0.06f, 0.12f, d + 0.1f), Conc * 1.1f, 0.03f);
+            s.Solid.Box(new Vector3(0, h + 0.02f, 0), new Vector3(len + 0.06f, 0.12f, d + 0.1f), new Color(0.27f, 0.26f, 0.26f), 0.03f);
         }
 
         /// <summary>A palisade: split logs, sharpened, two iron bands.</summary>

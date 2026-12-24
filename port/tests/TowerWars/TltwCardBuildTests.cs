@@ -8,9 +8,9 @@ namespace SmuckoDome.Core.Tests.TowerWars
     public class TltwCardBuildTests
     {
         [Test]
-        public void Cards() => Golden.Run("tltw_view", "build", item => TltwViewData.Run(item, "build"), Tol.Exact);
+        public void Cards() => Golden.Run("tltw_view", "build", item => TltwViewData.Run(item, "build"), Tol.Exact, names: RatRaceNames.Tltw);
 
         [Test]
-        public void Research() => Golden.Run("tltw_view", "research", item => TltwViewData.Run(item, "research"), Tol.Exact);
+        public void Research() => Golden.Run("tltw_view", "research", item => TltwViewData.Run(item, "research"), Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

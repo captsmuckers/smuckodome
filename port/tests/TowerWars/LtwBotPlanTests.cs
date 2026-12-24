@@ -22,6 +22,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             var plan = LtwBots.BotPlan(m, 0).Select(p => (object)new List<int> { p.Cell, p.Kind }).ToList();
             var dv = LtwBots.DefenceVs(l).Select(kv => (object)new List<object> { kv.Key, kv.Value }).ToList();
             return new { plan, defence = dv, after = (long)m.Rand.Randi() };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

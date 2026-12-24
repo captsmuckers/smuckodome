@@ -63,7 +63,7 @@ namespace SmuckoDome.Core.Tests.Modes.PropHunt
             cam_pitch = PhRules.CamPitch,
             spawn_center = V(PhRules.SpawnCenter),
             kill_y = PhRules.KillY,
-        });
+        }, names: Renamed.Evidence);
 
         [Test]
         public void Geom() => Golden.Run("prop_hunt_rules", "geom", item =>
@@ -254,6 +254,6 @@ namespace SmuckoDome.Core.Tests.Modes.PropHunt
                 steps.Add(step);
             }
             return new { steps };
-        }, Tol.Exact);
+        }, Tol.Exact, names: Renamed.Evidence);
     }
 }

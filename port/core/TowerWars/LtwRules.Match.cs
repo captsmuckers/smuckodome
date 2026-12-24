@@ -35,7 +35,7 @@ namespace SmuckoDome.Core.TowerWars
             if (alive.Count <= 1)
             {
                 m.Winner = alive.Count == 1 ? alive[0] : LastOut(m);
-                m.OverWhy = "last yard standing";
+                m.OverWhy = "last alley standing";
                 return;
             }
             if (m.HadHumans && !m.Autopilot)
@@ -47,7 +47,7 @@ namespace SmuckoDome.Core.TowerWars
                 if (!humanAlive)
                 {
                     m.Winner = BestOf(m, alive);
-                    m.OverWhy = "every human yard is overrun; the bots split the block";
+                    m.OverWhy = "every human alley is overrun; the bots split the block";
                     return;
                 }
             }

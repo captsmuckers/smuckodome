@@ -16,7 +16,10 @@ namespace SmuckoDome.Game.Feel
         static Flashing() => UserSettings.Changed += () => _on = Read();
 
         /// <summary>The player wants less flashing. Cheap: ask every frame. (--reduce-flashing=1 or 0 on the command line wins: tests, films.)</summary>
-        public static bool Reduced => _on ??= Read();
+        public static bool Reduced => Force ?? (_on ??= Read());
+
+        /// <summary>Tests: on or off whatever the settings say; null: the settings.</summary>
+        public static bool? Force;
 
         static bool Read()
         {

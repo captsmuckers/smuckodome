@@ -32,7 +32,7 @@ namespace SmuckoDome.Modes.YardSale
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "yard_sale",
-            Name = "YARD SALE",
+            Name = "PAWN SHOP",
             Type = MatchFormat.FreeForAll,
             Quick = true,
             MinPlayers = 2,
@@ -40,13 +40,13 @@ namespace SmuckoDome.Modes.YardSale
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Have the most valuable junk on your own blanket when the clock runs out.",
+                Goal = "Have the most valuable loot on your own mat when the clock runs out.",
                 How = new[]
                 {
-                    "{grab} anything with a price tag and drop it on your coloured blanket. Heavy stuff is slow to carry.",
-                    "{grab} it out of someone's hands, {slap} carriers, raid blankets nobody is standing on.",
-                    "Watch for HALF PRICE, Bargain Barb buying off the tables, and the rain (soggy junk is worth less).",
-                    GdFormat.F("Best of 3, %d s rounds. Level at the buzzer: overtime, the next sale on a blanket wins it.", (long)R.RoundT),
+                    "{grab} anything with a price tag and drop it on your coloured mat. Heavy stuff is slow to carry.",
+                    "{grab} it out of someone's hands, {slap} carriers, raid mats nobody is standing on.",
+                    "Watch for HALF PRICE, Vinnie the Fence buying off the counters, and the sprinklers (wet loot is worth less).",
+                    GdFormat.F("Best of 3, %d s rounds. Level at the buzzer: overtime, the next piece on a mat wins it.", (long)R.RoundT),
                 },
                 Tip = "It's not stealing. It's a very aggressive negotiation.",
                 Team = "Free-for-all",
@@ -97,6 +97,13 @@ namespace SmuckoDome.Modes.YardSale
             KillY = -6.0;
             MoveProfile = "party";
             Rounds.MatchWinnersAfter = MatchWinnersAfter;
+            PropBody.DrawnBy = PawnProps.Draw;
+        }
+
+        void OnDestroy()
+        {
+            if (PropBody.DrawnBy == PawnProps.Draw)
+                PropBody.DrawnBy = null;
         }
 
         // ------------------------------------------------------------------ level (every peer, game.gd:156-180)
@@ -230,6 +237,7 @@ namespace SmuckoDome.Modes.YardSale
                         d["value"] = (long)c.X;
                         d["name"] = c.Name;
                         var e = (EntityBase)gs.SpawnAs(c.A, "prop", c.V, Quat.CreateFromAxisAngle(Vec3.UnitY, (float)(it?.Yaw ?? 0.0)), d);
+                        e.Meta["no_puff"] = true;   // (things change hands all the time here: the smoke hid the shop)
                         if (it != null)
                         {
                             if (it.Vel != Vec3.Zero) e.Velocity = it.Vel;
@@ -253,7 +261,7 @@ namespace SmuckoDome.Modes.YardSale
                     case "barb":
                         gs.SpawnAs(c.A, "prop", c.V, Quat.Identity, new GdDict<string, object?>
                         {
-                            ["name"] = "Bargain Barb",
+                            ["name"] = PawnProps.Buyer,
                             ["parts"] = new List<object?>
                             {
                                 P(("shape", "cyl"), ("radius", 0.26), ("height", 1.1), ("offset", L(0, 0.2, 0)), ("color", L(0.8, 0.4, 0.6))),
@@ -495,11 +503,11 @@ namespace SmuckoDome.Modes.YardSale
             var mw = Rounds.MatchWinners();
             if (_rawWinners > 1 && mw.Count == 1)
                 lines.Add(GdFormat.F("Tie on rounds: %s banked the most over the match ($%d).", R.NameOf(_r, mw[0]), S.MatchBanked.Get(mw[0], 0)));
-            Award(lines, D(S.BestHaul), "Biggest haul: %s ($%d on one blanket)");
-            Award(lines, S.Stolen, "Five-finger discount: %s ($%d stolen off blankets)");
+            Award(lines, D(S.BestHaul), "Biggest haul: %s ($%d on one mat)");
+            Award(lines, S.Stolen, "Five-finger discount: %s ($%d stolen off mats)");
             Award(lines, S.Snatches, "Snatch artist: %s (%d things out of people's hands)");
             if (S.BarbBought > 0)
-                lines.Add(GdFormat.F("Bargain Barb went home with %d things.", (long)S.BarbBought));
+                lines.Add(GdFormat.F("Vinnie the Fence went home with %d things.", (long)S.BarbBought));
             return lines;
         }
 

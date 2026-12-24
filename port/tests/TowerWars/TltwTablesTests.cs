@@ -38,7 +38,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 return new { row = TltwTables.Towers[k], branch = TltwTables.Branch[k].ToList(), research = TltwTables.ResearchCost[k] };
             }
             return CreepRow(TltwTables.Creeps[item.In.Int("creep")]);
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
 
         [Test]
         public void Tables() => Golden.Run("tltw_rules", "tables", item =>
@@ -75,6 +75,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                     return Enumerable.Range(1, 5).Select(lv => TltwRules.Lv(v, lv)).ToList();
                 }
             }
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }
